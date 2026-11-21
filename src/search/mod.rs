@@ -1,5 +1,8 @@
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use std::io::Write as _;
 
 use rusqlite::Connection;
 use tantivy::{
@@ -38,6 +41,62 @@ struct SearchIndex {
 
 lazy_static::lazy_static! {
     static ref SEARCH_INDEX: Mutex<Option<SearchIndex>> = Mutex::new(None);
+}
+
+static INDEX_WATERMARK_PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
+static REINDEX_QUEUE: OnceLock<Arc<ReindexQueue>> = OnceLock::new();
+
+const REINDEX_DEBOUNCE: Duration = Duration::from_millis(120);
+const REINDEX_CHUNK_SIZE: usize = 32;
+
+#[derive(Default)]
+struct PendingReindex {
+    target_tx: i64,
+    coalesced_notifications: u64,
+    explicit_subjects: std::collections::HashSet<String>,
+    access_counts: std::collections::HashMap<String, u64>,
+}
+
+impl PendingReindex {
+    fn track_access(&mut self, iri: &str) {
+        let count = self.access_counts.entry(iri.to_string()).or_default();
+        *count = count.saturating_add(1);
+        self.explicit_subjects.insert(iri.to_string());
+    }
+
+    fn enqueue_subjects(&mut self, subjects: &[String]) {
+        self.explicit_subjects.extend(subjects.iter().cloned());
+    }
+
+    fn note_tx(&mut self, tx: i64) {
+        if tx <= 0 {
+            return;
+        }
+        self.target_tx = self.target_tx.max(tx);
+        self.coalesced_notifications = self.coalesced_notifications.saturating_add(1);
+    }
+}
+
+struct ReindexQueue {
+    pending: Mutex<PendingReindex>,
+    changed: tokio::sync::Notify,
+    started: AtomicBool,
+}
+
+impl Default for ReindexQueue {
+    fn default() -> Self {
+        Self {
+            pending: Mutex::new(PendingReindex::default()),
+            changed: tokio::sync::Notify::new(),
+            started: AtomicBool::new(false),
+        }
+    }
+}
+
+fn reindex_queue() -> Arc<ReindexQueue> {
+    REINDEX_QUEUE
+        .get_or_init(|| Arc::new(ReindexQueue::default()))
+        .clone()
 }
 
 const NGRAM_TOKENIZER_NAME: &str = "ngram_label";
@@ -92,13 +151,248 @@ pub fn ensure_access_table(conn: &Connection) -> Result<(), rusqlite::Error> {
     )
 }
 
-pub fn track_access(conn: &Connection, iri: &str) {
-    let _ = conn.execute(
-        "INSERT INTO entity_access_count (iri, count) VALUES (?1, 1)
-         ON CONFLICT(iri) DO UPDATE SET count = count + 1",
-        [iri],
-    );
-    reindex_subjects(conn, &[iri.to_string()]);
+/// Queue a popularity increment without writing through a reader connection.
+/// The app starts the single worker after constructing its DbExecutor.
+pub fn track_access(iri: &str) {
+    let queue = reindex_queue();
+    if let Ok(mut pending) = queue.pending.lock() {
+        pending.track_access(iri);
+    }
+    queue.changed.notify_one();
+}
+
+pub fn enqueue_reindex_subjects(subjects: &[String]) {
+    if subjects.is_empty() {
+        return;
+    }
+    let queue = reindex_queue();
+    if let Ok(mut pending) = queue.pending.lock() {
+        pending.enqueue_subjects(subjects);
+    }
+    queue.changed.notify_one();
+}
+
+pub fn note_committed_tx(tx: i64) {
+    if tx <= 0 {
+        return;
+    }
+    let queue = reindex_queue();
+    if let Ok(mut pending) = queue.pending.lock() {
+        pending.note_tx(tx);
+    }
+    queue.changed.notify_one();
+}
+
+/// Start the single coalescing search-index worker. The tx watermark makes
+/// pending committed changes recoverable after an app restart.
+pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
+    let queue = reindex_queue();
+    if queue
+        .started
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+
+    tokio::spawn(async move {
+        let mut startup_recovery_done = false;
+        loop {
+            if !startup_recovery_done {
+                if !is_initialized() || INDEX_WATERMARK_PATH.get().is_none() {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    continue;
+                }
+                let watermark = read_index_watermark();
+                match executor
+                    .read(|conn| {
+                        conn.query_row("SELECT COALESCE(MAX(tx), 0) FROM triples", [], |row| {
+                            row.get::<_, i64>(0)
+                        })
+                        .map_err(|error| error.to_string())
+                    })
+                    .await
+                {
+                    Ok(max_tx) => {
+                        if max_tx > watermark {
+                            note_committed_tx(max_tx);
+                        }
+                        startup_recovery_done = true;
+                    }
+                    Err(error) => {
+                        log_backend(
+                            "warn",
+                            &format!("[SEARCH] Startup index recovery check failed: {error}"),
+                        );
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        continue;
+                    }
+                }
+            }
+
+            queue.changed.notified().await;
+            tokio::time::sleep(REINDEX_DEBOUNCE).await;
+            let mut work = match queue.pending.lock() {
+                Ok(mut pending) => std::mem::take(&mut *pending),
+                Err(_) => {
+                    log_backend("error", "[SEARCH] Reindex queue mutex poisoned");
+                    continue;
+                }
+            };
+            if work.target_tx == 0
+                && work.explicit_subjects.is_empty()
+                && work.access_counts.is_empty()
+            {
+                continue;
+            }
+            if !is_initialized() {
+                requeue_work(&queue, work);
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            }
+
+            let access_updates = work.access_counts.len();
+            if access_updates > 0 {
+                let access_counts = work.access_counts.clone();
+                let access_write = executor
+                    .write(move |conn| {
+                        ensure_access_table(conn).map_err(|error| error.to_string())?;
+                        let mut statement = conn
+                            .prepare_cached(
+                                "INSERT INTO entity_access_count (iri, count) VALUES (?1, ?2)
+                                 ON CONFLICT(iri) DO UPDATE SET count = count + excluded.count",
+                            )
+                            .map_err(|error| error.to_string())?;
+                        for (iri, count) in access_counts {
+                            statement
+                                .execute(rusqlite::params![iri, count.min(i64::MAX as u64) as i64])
+                                .map_err(|error| error.to_string())?;
+                        }
+                        Ok("access counts persisted".to_string())
+                    })
+                    .await;
+                if let Err(error) = access_write {
+                    log_backend("warn", &format!("[SEARCH] Access counter batch failed: {error}"));
+                    requeue_work(&queue, work);
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    continue;
+                }
+                work.access_counts.clear();
+            }
+
+            let start = std::time::Instant::now();
+            let watermark = read_index_watermark();
+            let mut subjects = work.explicit_subjects.clone();
+            if work.target_tx > watermark {
+                let from_tx = watermark;
+                let to_tx = work.target_tx;
+                match executor
+                    .read(move |conn| {
+                        let mut statement = conn
+                            .prepare("SELECT DISTINCT subject FROM triples WHERE tx > ?1 AND tx <= ?2")
+                            .map_err(|error| error.to_string())?;
+                        let rows = statement
+                            .query_map(rusqlite::params![from_tx, to_tx], |row| row.get(0))
+                            .map_err(|error| error.to_string())?;
+                        rows.collect::<rusqlite::Result<Vec<String>>>()
+                            .map_err(|error| error.to_string())
+                    })
+                    .await
+                {
+                    Ok(changed) => subjects.extend(changed),
+                    Err(error) => {
+                        log_backend("warn", &format!("[SEARCH] Changed-subject scan failed: {error}"));
+                        requeue_work(&queue, work);
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        continue;
+                    }
+                }
+            }
+
+            let mut ordered_subjects: Vec<String> = subjects.into_iter().collect();
+            ordered_subjects.sort_unstable();
+            let mut failed = false;
+            for chunk in ordered_subjects.chunks(REINDEX_CHUNK_SIZE) {
+                let chunk = chunk.to_vec();
+                match executor
+                    .read(move |conn| reindex_subjects_now(conn, &chunk))
+                    .await
+                {
+                    Ok(()) => {}
+                    Err(error) => {
+                        log_backend("warn", &format!("[SEARCH] Reindex chunk failed: {error}"));
+                        failed = true;
+                        break;
+                    }
+                }
+                tokio::task::yield_now().await;
+            }
+
+            if failed {
+                requeue_work(&queue, work);
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            }
+            if work.target_tx > watermark {
+                if let Err(error) = write_index_watermark(work.target_tx) {
+                    log_backend("warn", &format!("[SEARCH] Index watermark write failed: {error}"));
+                    requeue_work(&queue, work);
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    continue;
+                }
+            }
+            log_backend(
+                "info",
+                &format!(
+                    "[SEARCH] Coalesced reindex complete: subjects={} tx={} duration_ms={} access_updates={} write_batches={}",
+                    ordered_subjects.len(),
+                    work.target_tx,
+                    start.elapsed().as_millis(),
+                    access_updates,
+                    work.coalesced_notifications,
+                ),
+            );
+        }
+    });
+}
+
+fn requeue_work(queue: &ReindexQueue, work: PendingReindex) {
+    if let Ok(mut pending) = queue.pending.lock() {
+        pending.target_tx = pending.target_tx.max(work.target_tx);
+        pending.coalesced_notifications = pending
+            .coalesced_notifications
+            .saturating_add(work.coalesced_notifications);
+        pending.explicit_subjects.extend(work.explicit_subjects);
+        for (iri, count) in work.access_counts {
+            let current = pending.access_counts.entry(iri).or_default();
+            *current = current.saturating_add(count);
+        }
+    }
+    queue.changed.notify_one();
+}
+
+fn read_index_watermark() -> i64 {
+    INDEX_WATERMARK_PATH
+        .get()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .unwrap_or(0)
+}
+
+fn write_index_watermark(tx: i64) -> Result<(), String> {
+    let path = INDEX_WATERMARK_PATH
+        .get()
+        .ok_or_else(|| "search index path is not initialized".to_string())?;
+    let mut marker = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .open(path)
+        .map_err(|error| error.to_string())?;
+    marker
+        .write_all(tx.to_string().as_bytes())
+        .map_err(|error| error.to_string())?;
+    marker.sync_all().map_err(|error| error.to_string())
 }
 
 fn get_access_count(conn: &Connection, iri: &str) -> u64 {
@@ -150,6 +444,7 @@ fn get_class_iris(conn: &Connection, subject: &str) -> Vec<String> {
 }
 
 pub fn init(index_dir: &Path, conn: &Connection) {
+    let _ = INDEX_WATERMARK_PATH.set(index_dir.join("foundation-indexed-tx"));
     let mut guard = match SEARCH_INDEX.lock() {
         Ok(g) => g,
         Err(_) => return,
@@ -345,7 +640,15 @@ fn try_open_index(
     };
 
     if needs_rebuild {
+        // Capture the source snapshot boundary before rebuilding. If normal
+        // writes arrive while this background init runs, their tx remains above
+        // this watermark and the worker will replay them after startup.
+        let rebuild_start_tx: i64 = conn
+            .query_row("SELECT COALESCE(MAX(tx), 0) FROM triples", [], |row| row.get(0))?;
         do_full_rebuild(&mut idx, conn)?;
+        if let Err(error) = write_index_watermark(rebuild_start_tx) {
+            log_backend("warn", &format!("[SEARCH] Could not persist rebuild watermark: {error}"));
+        }
     }
 
     Ok(idx)
@@ -690,42 +993,21 @@ fn extract_content_text(raw: &str) -> String {
 }
 
 pub fn remove_from_index(subjects: &[String]) {
-    if subjects.is_empty() {
-        return;
-    }
-    let mut guard = match SEARCH_INDEX.lock() {
-        Ok(g) => g,
-        Err(_) => return,
-    };
-    let idx = match guard.as_mut() {
-        Some(idx) => idx,
-        None => return,
-    };
-    for subject in subjects {
-        let term = Term::from_field_text(idx.f_iri, subject);
-        idx.writer.delete_term(term);
-    }
-    if let Err(e) = idx.writer.commit() {
-        log_backend("warn", &format!("Search index commit failed: {}", e));
-        return;
-    }
-    if let Err(e) = idx.reader.reload() {
-        log_backend("warn", &format!("Search index reader reload failed: {}", e));
-    }
+    enqueue_reindex_subjects(subjects);
 }
 
-pub fn reindex_subjects(conn: &Connection, subjects: &[String]) {
+fn reindex_subjects_now(conn: &Connection, subjects: &[String]) -> Result<(), String> {
     if subjects.is_empty() {
-        return;
+        return Ok(());
     }
 
     let mut guard = match SEARCH_INDEX.lock() {
         Ok(g) => g,
-        Err(_) => return,
+        Err(_) => return Err("search index mutex poisoned".to_string()),
     };
     let idx = match guard.as_mut() {
         Some(idx) => idx,
-        None => return,
+        None => return Err("search index is not initialized".to_string()),
     };
 
     let unique: std::collections::HashSet<&String> = subjects.iter().collect();
@@ -736,22 +1018,19 @@ pub fn reindex_subjects(conn: &Connection, subjects: &[String]) {
 
         let is_class = subject_is_class(conn, subject);
         if let Some(doc) = build_document(idx, conn, subject, is_class) {
-            if let Err(e) = idx.writer.add_document(doc) {
-                log_backend(
-                    "warn",
-                    &format!("Search index: failed to add {}: {}", subject, e),
-                );
-            }
+            idx.writer
+                .add_document(doc)
+                .map_err(|error| format!("failed to add {subject}: {error}"))?;
         }
     }
 
-    if let Err(e) = idx.writer.commit() {
-        log_backend("warn", &format!("Search index commit failed: {}", e));
-        return;
-    }
-    if let Err(e) = idx.reader.reload() {
-        log_backend("warn", &format!("Search index reader reload failed: {}", e));
-    }
+    idx.writer
+        .commit()
+        .map_err(|error| format!("search index commit failed: {error}"))?;
+    idx.reader
+        .reload()
+        .map_err(|error| format!("search index reader reload failed: {error}"))?;
+    Ok(())
 }
 
 pub fn search(query: &str, class_iri: Option<&str>, limit: usize) -> Vec<String> {
@@ -1016,5 +1295,51 @@ fn sanitize_query(query: &str) -> String {
             .join(" ")
     } else {
         query.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{reindex_queue, track_access, PendingReindex, SEARCH_INDEX};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn track_access_updates_counter_without_waiting_for_search_index_lock() {
+        let index_guard = SEARCH_INDEX.lock().expect("lock search index");
+        let (completed_tx, completed_rx) = mpsc::channel();
+
+        let worker = std::thread::spawn(move || {
+            track_access("foundation:access-test");
+            let queue = reindex_queue();
+            let pending = queue.pending.lock().expect("read pending queue");
+            completed_tx
+                .send(pending.access_counts["foundation:access-test"])
+                .expect("send queued access count");
+        });
+
+        assert_eq!(
+            completed_rx
+                .recv_timeout(Duration::from_secs(1))
+                .expect("access tracking must not wait for the Tantivy mutex"),
+            1u64
+        );
+        drop(index_guard);
+        worker.join().expect("join access tracking worker");
+    }
+
+    #[test]
+    fn queue_deduplicates_subjects_and_keeps_highest_committed_tx() {
+        let mut pending = PendingReindex::default();
+        let first = "foundation:reindex-queue-test-a".to_string();
+        let second = "foundation:reindex-queue-test-b".to_string();
+        pending.enqueue_subjects(&[first.clone(), first.clone(), second.clone()]);
+        pending.note_tx(12);
+        pending.note_tx(9);
+        assert_eq!(pending.explicit_subjects.len(), 2);
+        assert_eq!(pending.target_tx, 12);
+        assert_eq!(pending.coalesced_notifications, 2);
+        assert!(pending.explicit_subjects.contains(&first));
+        assert!(pending.explicit_subjects.contains(&second));
     }
 }

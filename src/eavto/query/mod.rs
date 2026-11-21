@@ -2,11 +2,13 @@ mod entity_revision;
 mod execution_history;
 mod find;
 mod records;
+mod related_projection;
 
 pub use entity_revision::*;
 pub use execution_history::*;
 pub use find::*;
 pub use records::*;
+pub use related_projection::*;
 
 pub fn current_snapshot_tx(conn: &Connection) -> Result<i64> {
     Ok(
@@ -26,6 +28,234 @@ pub fn get_origin_name(conn: &Connection, origin_id: i64) -> Result<Option<Strin
         Ok(name) => Ok(Some(name)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
         Err(error) => Err(Box::new(error)),
+    }
+}
+
+#[cfg(test)]
+mod related_projection_tests {
+    use super::*;
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
+
+    #[test]
+    fn incoming_latest_projection_is_batched_bounded_and_snapshot_scoped() {
+        let mut conn = setup_test_db();
+        let triples = [
+            Triple::new(
+                "test:item-a",
+                "rdf:type",
+                Object::Iri("test:IngestionItem".into()),
+            ),
+            Triple::new(
+                "test:item-b",
+                "rdf:type",
+                Object::Iri("test:IngestionItem".into()),
+            ),
+            Triple::new(
+                "test:item-c",
+                "rdf:type",
+                Object::Iri("test:IngestionItem".into()),
+            ),
+            Triple::new(
+                "test:item-other-class",
+                "rdf:type",
+                Object::Iri("test:Other".into()),
+            ),
+            Triple::new(
+                "test:item-a",
+                "test:source",
+                Object::Iri("test:message-a".into()),
+            ),
+            Triple::new(
+                "test:item-b",
+                "test:source",
+                Object::Iri("test:message-a".into()),
+            ),
+            Triple::new(
+                "test:item-c",
+                "test:source",
+                Object::Iri("test:message-b".into()),
+            ),
+            Triple::new(
+                "test:item-other-class",
+                "test:source",
+                Object::Iri("test:message-a".into()),
+            ),
+            Triple::new(
+                "test:message-a",
+                "test:relatedItem",
+                Object::Iri("test:item-a".into()),
+            ),
+            Triple::new(
+                "test:item-a",
+                "test:receivedAt",
+                Object::Literal {
+                    value: "2026-01-01T00:00:00Z".into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:item-b",
+                "test:receivedAt",
+                Object::Literal {
+                    value: "2026-01-02T00:00:00Z".into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:item-c",
+                "test:receivedAt",
+                Object::Literal {
+                    value: "2026-01-03T00:00:00Z".into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:item-a",
+                "test:status",
+                Object::Literal {
+                    value: "Pending".into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:item-b",
+                "test:status",
+                Object::Literal {
+                    value: "Completed".into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:item-c",
+                "test:status",
+                Object::Literal {
+                    value: "Failed".into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            ),
+        ];
+        store::assert_triples(&mut conn, &triples, "related-projection-test").unwrap();
+        let snapshot_tx = current_snapshot_tx(&conn).unwrap();
+
+        let page = get_related_projection_page(
+            &conn,
+            &["test:message-a".to_string(), "test:message-b".to_string()],
+            "test:source",
+            "incoming",
+            "test:IngestionItem",
+            "test:receivedAt",
+            "desc",
+            &[RelatedProjectionField {
+                key: "status".into(),
+                predicate: "test:status".into(),
+            }],
+            1,
+            snapshot_tx,
+        )
+        .unwrap();
+
+        assert_eq!(page.len(), 2);
+        let message_a = page
+            .iter()
+            .find(|row| row.parent_iri == "test:message-a")
+            .unwrap();
+        assert_eq!(message_a.related_entity_iri, "test:item-b");
+        assert_eq!(
+            message_a
+                .fields
+                .get("status")
+                .map(|value| value.value.as_str()),
+            Some("Completed")
+        );
+        let message_b = page
+            .iter()
+            .find(|row| row.parent_iri == "test:message-b")
+            .unwrap();
+        assert_eq!(message_b.related_entity_iri, "test:item-c");
+
+        let outgoing = get_related_projection_page(
+            &conn,
+            &["test:message-a".to_string()],
+            "test:relatedItem",
+            "outgoing",
+            "test:IngestionItem",
+            "test:receivedAt",
+            "desc",
+            &[RelatedProjectionField {
+                key: "status".into(),
+                predicate: "test:status".into(),
+            }],
+            1,
+            snapshot_tx,
+        )
+        .unwrap();
+        assert_eq!(outgoing.len(), 1);
+        assert_eq!(outgoing[0].related_entity_iri, "test:item-a");
+
+        store::assert_triples(
+            &mut conn,
+            &[Triple::new(
+                "test:item-b",
+                "test:status",
+                Object::Literal {
+                    value: "Failed".into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            )],
+            "related-projection-test",
+        )
+        .unwrap();
+        let frozen_page = get_related_projection_page(
+            &conn,
+            &["test:message-a".to_string()],
+            "test:source",
+            "incoming",
+            "test:IngestionItem",
+            "test:receivedAt",
+            "desc",
+            &[RelatedProjectionField {
+                key: "status".into(),
+                predicate: "test:status".into(),
+            }],
+            1,
+            snapshot_tx,
+        )
+        .unwrap();
+        assert_eq!(
+            frozen_page[0]
+                .fields
+                .get("status")
+                .map(|value| value.value.as_str()),
+            Some("Completed")
+        );
+    }
+
+    #[test]
+    fn related_projection_rejects_unbounded_page_or_per_parent_limit() {
+        let conn = setup_test_db();
+        let result = get_related_projection_page(
+            &conn,
+            &["test:parent".to_string()],
+            "test:related",
+            "incoming",
+            "test:Related",
+            "test:date",
+            "desc",
+            &[RelatedProjectionField {
+                key: "status".into(),
+                predicate: "test:status".into(),
+            }],
+            MAX_RELATED_PROJECTION_PER_PARENT + 1,
+            0,
+        );
+        assert!(result.is_err());
     }
 }
 
@@ -768,6 +998,58 @@ pub fn get_by_predicate_object(
     Ok(QueryResult::new(triples))
 }
 
+/// Returns current literal triples matching a predicate and literal value.
+pub fn get_by_predicate_literal_value(
+    conn: &Connection,
+    predicate: &str,
+    value: &str,
+) -> Result<QueryResult> {
+    let sql = format!(
+        "SELECT subject, predicate, object, object_value, object_datatype, object_language,
+                object_type, object_number, object_integer, object_boolean,
+                tx, origin_id, retracted, created_at
+         FROM triples t
+         WHERE t.predicate = ?1 AND t.object_value = ?2 AND t.retracted = 0
+         {} ORDER BY t.tx DESC",
+        AND_IS_CURRENT
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let triples = stmt
+        .query_map([predicate, value], row_to_triple)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(QueryResult::new(triples))
+}
+
+/// Counts current subjects by their literal value for one predicate.
+pub fn get_literal_value_counts_by_predicate(
+    conn: &Connection,
+    predicate: &str,
+) -> Result<std::collections::HashMap<String, usize>> {
+    let mut stmt = conn.prepare(
+        "SELECT object_value, COUNT(DISTINCT subject)
+         FROM triples_current
+         WHERE predicate = ?1 AND object_type = 'literal' AND object_value IS NOT NULL
+         GROUP BY object_value",
+    )?;
+    let counts = stmt
+        .query_map([predicate], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, usize>(1)?))
+        })?
+        .collect::<std::result::Result<std::collections::HashMap<_, _>, _>>()?;
+    Ok(counts)
+}
+
+/// Sums current integer literal values for one predicate.
+pub fn sum_integer_values_by_predicate(conn: &Connection, predicate: &str) -> Result<i64> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(SUM(COALESCE(object_integer, CAST(object_value AS INTEGER))), 0)
+         FROM triples_current
+         WHERE predicate = ?1 AND object_type = 'literal'",
+        [predicate],
+        |row| row.get(0),
+    )?)
+}
+
 #[derive(Debug, Clone)]
 pub struct BacklinkRow {
     pub subject: String,
@@ -979,6 +1261,333 @@ pub fn get_backlinks_page(
         x
     };
     Ok(rows)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomingRelationPage {
+    pub items: Vec<(String, String)>,
+    pub total_count: usize,
+    pub has_more: bool,
+}
+
+/// Lists entities that point to `target` through `link_predicate`, ordered by a
+/// literal sort property and stable subject IRI tie-breaker. All membership and
+/// ordering values are read as of the same immutable store snapshot.
+pub fn get_incoming_relation_page(
+    conn: &Connection,
+    target: &str,
+    link_predicate: &str,
+    source_class: &str,
+    sort_predicate: &str,
+    direction: &str,
+    after_cursor: Option<(String, String)>,
+    total_count_hint: Option<usize>,
+    limit: usize,
+    snapshot_tx: i64,
+) -> Result<IncomingRelationPage> {
+    if !matches!(direction, "asc" | "desc") {
+        return Err("direction must be 'asc' or 'desc'".into());
+    }
+    if limit == 0 {
+        return Err("limit must be positive".into());
+    }
+    if snapshot_tx < 0 {
+        return Err("snapshot_tx must be non-negative".into());
+    }
+
+    let sort_operator = if direction == "asc" { ">" } else { "<" };
+    let sort_order = if direction == "asc" { "ASC" } else { "DESC" };
+    let matching_ctes = format!(
+        "WITH current_link_tx AS (
+            SELECT subject, MAX(tx) AS tx FROM triples
+            WHERE predicate = ?1 AND tx <= ?5 GROUP BY subject
+        ), links AS (
+            SELECT t.subject FROM current_link_tx l
+            JOIN triples t ON t.subject = l.subject AND t.predicate = ?1 AND t.tx = l.tx
+            WHERE t.object = ?2 AND t.object_type = 'iri' AND t.retracted = 0
+        ), current_type_tx AS (
+            SELECT subject, MAX(tx) AS tx FROM triples
+            WHERE predicate = 'rdf:type' AND tx <= ?5 GROUP BY subject
+        ), typed AS (
+            SELECT t.subject FROM current_type_tx ty
+            JOIN triples t ON t.subject = ty.subject AND t.predicate = 'rdf:type' AND t.tx = ty.tx
+            WHERE t.object = ?3 AND t.object_type = 'iri' AND t.retracted = 0
+        ), current_sort_tx AS (
+            SELECT subject, MAX(tx) AS tx FROM triples
+            WHERE predicate = ?4 AND tx <= ?5 GROUP BY subject
+        ), keyed AS (
+            SELECT s.subject,
+                   COALESCE(s.object_value, CAST(s.object_integer AS TEXT),
+                            CAST(s.object_number AS TEXT), s.object) AS sort_value
+            FROM current_sort_tx st
+            JOIN triples s ON s.subject = st.subject AND s.predicate = ?4 AND s.tx = st.tx
+            JOIN links l ON l.subject = s.subject
+            JOIN typed ty ON ty.subject = s.subject
+            WHERE s.retracted = 0
+              AND COALESCE(s.object_value, CAST(s.object_integer AS TEXT),
+                           CAST(s.object_number AS TEXT), s.object) IS NOT NULL
+        )"
+    );
+
+    let total_count = if let Some(total_count) = total_count_hint {
+        total_count
+    } else {
+        let count_sql = format!("{matching_ctes} SELECT COUNT(*) FROM keyed");
+        conn.query_row(
+            &count_sql,
+            rusqlite::params![
+                link_predicate,
+                target,
+                source_class,
+                sort_predicate,
+                snapshot_tx
+            ],
+            |row| row.get(0),
+        )?
+    };
+
+    let fetch_limit = limit
+        .checked_add(1)
+        .and_then(|value| i64::try_from(value).ok())
+        .ok_or("limit is too large")?;
+    let page_sql = if after_cursor.is_some() {
+        format!(
+            "{matching_ctes}
+             SELECT subject, sort_value FROM keyed
+             WHERE sort_value {sort_operator} ?6
+                OR (sort_value = ?6 AND subject {sort_operator} ?7)
+             ORDER BY sort_value {sort_order}, subject {sort_order}
+             LIMIT ?8"
+        )
+    } else {
+        format!(
+            "{matching_ctes}
+             SELECT subject, sort_value FROM keyed
+             ORDER BY sort_value {sort_order}, subject {sort_order}
+             LIMIT ?6"
+        )
+    };
+    let mut stmt = conn.prepare(&page_sql)?;
+    let mut items = if let Some((cursor_value, cursor_subject)) = after_cursor {
+        stmt.query_map(
+            rusqlite::params![
+                link_predicate,
+                target,
+                source_class,
+                sort_predicate,
+                snapshot_tx,
+                cursor_value,
+                cursor_subject,
+                fetch_limit
+            ],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+    } else {
+        stmt.query_map(
+            rusqlite::params![
+                link_predicate,
+                target,
+                source_class,
+                sort_predicate,
+                snapshot_tx,
+                fetch_limit
+            ],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let has_more = items.len() > limit;
+    if has_more {
+        items.pop();
+    }
+    Ok(IncomingRelationPage {
+        items,
+        total_count,
+        has_more,
+    })
+}
+
+#[cfg(test)]
+mod incoming_relation_page_tests {
+    use super::*;
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
+
+    #[test]
+    fn keyset_pages_are_chronological_stable_and_snapshot_scoped() {
+        let mut conn = setup_test_db();
+        let triples = [
+            Triple::new("test:m1", "rdf:type", Object::Iri("test:Message".into())),
+            Triple::new("test:m2", "rdf:type", Object::Iri("test:Message".into())),
+            Triple::new("test:m3", "rdf:type", Object::Iri("test:Message".into())),
+            Triple::new("test:ignored", "rdf:type", Object::Iri("test:Other".into())),
+            Triple::new("test:m1", "test:conversation", Object::Iri("test:c".into())),
+            Triple::new("test:m2", "test:conversation", Object::Iri("test:c".into())),
+            Triple::new("test:m3", "test:conversation", Object::Iri("test:c".into())),
+            Triple::new(
+                "test:ignored",
+                "test:conversation",
+                Object::Iri("test:c".into()),
+            ),
+            Triple::new(
+                "test:m1",
+                "test:sentAt",
+                Object::Literal {
+                    value: "2026-01-01T00:00:00Z".into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:m2",
+                "test:sentAt",
+                Object::Literal {
+                    value: "2026-01-02T00:00:00Z".into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:m3",
+                "test:sentAt",
+                Object::Literal {
+                    value: "2026-01-03T00:00:00Z".into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ),
+            Triple::new(
+                "test:ignored",
+                "test:sentAt",
+                Object::Literal {
+                    value: "2026-01-04T00:00:00Z".into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ),
+        ];
+        store::assert_triples(&mut conn, &triples, "incoming-relation-page-test").unwrap();
+        let snapshot_tx = current_snapshot_tx(&conn).unwrap();
+        let first = get_incoming_relation_page(
+            &conn,
+            "test:c",
+            "test:conversation",
+            "test:Message",
+            "test:sentAt",
+            "asc",
+            None,
+            None,
+            2,
+            snapshot_tx,
+        )
+        .unwrap();
+        assert_eq!(first.total_count, 3);
+        assert!(first.has_more);
+        assert_eq!(
+            first
+                .items
+                .iter()
+                .map(|(iri, _)| iri.as_str())
+                .collect::<Vec<_>>(),
+            vec!["test:m1", "test:m2"]
+        );
+
+        let second = get_incoming_relation_page(
+            &conn,
+            "test:c",
+            "test:conversation",
+            "test:Message",
+            "test:sentAt",
+            "asc",
+            first
+                .items
+                .last()
+                .map(|(iri, value)| (value.clone(), iri.clone())),
+            Some(first.total_count),
+            2,
+            snapshot_tx,
+        )
+        .unwrap();
+        assert_eq!(second.total_count, 3);
+        assert!(!second.has_more);
+        assert_eq!(
+            second
+                .items
+                .iter()
+                .map(|(iri, _)| iri.as_str())
+                .collect::<Vec<_>>(),
+            vec!["test:m3"]
+        );
+    }
+
+    #[test]
+    fn large_incoming_relation_has_accurate_count_and_no_page_gaps_or_duplicates() {
+        const MESSAGE_COUNT: usize = 4_672;
+        const PAGE_SIZE: usize = 25;
+        let mut conn = setup_test_db();
+        let mut triples = Vec::with_capacity(MESSAGE_COUNT * 3);
+        for index in 0..MESSAGE_COUNT {
+            let subject = format!("test:message-{index:04}");
+            let hour = index / 3_600;
+            let minute = (index % 3_600) / 60;
+            let second = index % 60;
+            triples.push(Triple::new(
+                &subject,
+                "rdf:type",
+                Object::Iri("test:Message".into()),
+            ));
+            triples.push(Triple::new(
+                &subject,
+                "test:conversation",
+                Object::Iri("test:conversation-1".into()),
+            ));
+            triples.push(Triple::new(
+                &subject,
+                "test:sentAt",
+                Object::Literal {
+                    value: format!("2026-01-01T{hour:02}:{minute:02}:{second:02}Z"),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            ));
+        }
+        store::assert_triples(&mut conn, &triples, "incoming-relation-page-test").unwrap();
+        let snapshot_tx = current_snapshot_tx(&conn).unwrap();
+        let mut cursor = None;
+        let mut total_count_hint = None;
+        let mut seen = Vec::with_capacity(MESSAGE_COUNT);
+        loop {
+            let page = get_incoming_relation_page(
+                &conn,
+                "test:conversation-1",
+                "test:conversation",
+                "test:Message",
+                "test:sentAt",
+                "asc",
+                cursor,
+                total_count_hint,
+                PAGE_SIZE,
+                snapshot_tx,
+            )
+            .unwrap();
+            assert_eq!(page.total_count, MESSAGE_COUNT);
+            assert_eq!(page.has_more, seen.len() + page.items.len() < MESSAGE_COUNT);
+            total_count_hint = Some(page.total_count);
+            seen.extend(page.items.iter().map(|(subject, _)| subject.clone()));
+            if !page.has_more {
+                break;
+            }
+            cursor = page
+                .items
+                .last()
+                .map(|(subject, value)| (value.clone(), subject.clone()));
+        }
+        assert_eq!(seen.len(), MESSAGE_COUNT);
+        assert_eq!(seen.first().map(String::as_str), Some("test:message-0000"));
+        assert_eq!(seen.last().map(String::as_str), Some("test:message-4671"));
+        let unique = seen.iter().collect::<std::collections::HashSet<_>>();
+        assert_eq!(unique.len(), MESSAGE_COUNT);
+    }
 }
 
 /// One row returned by [`get_property_values_grouped_limited`] and [`get_property_values_page`].
@@ -1663,6 +2272,132 @@ mod tests {
 
         let result = get_by_predicate(&conn, "rdf:type").unwrap();
         assert_eq!(result.triples.len(), 1);
+    }
+
+    #[test]
+    fn predicate_literal_query_matches_current_literal_values() {
+        let mut conn = setup_test_db();
+        assert_triples(
+            &mut conn,
+            &[
+                Triple::new(
+                    "test:message",
+                    "test:key",
+                    crate::eavto::Object::Literal {
+                        value: "message-1|participant@lid|false".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+                Triple::new(
+                    "test:other",
+                    "test:key",
+                    crate::eavto::Object::Literal {
+                        value: "message-2|participant@lid|false".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+            ],
+            "test",
+        )
+        .unwrap();
+
+        let result =
+            get_by_predicate_literal_value(&conn, "test:key", "message-1|participant@lid|false")
+                .unwrap();
+        assert_eq!(result.triples.len(), 1);
+        assert_eq!(result.triples[0].subject, "test:message");
+    }
+
+    #[test]
+    fn literal_value_counts_only_include_current_subject_states() {
+        let mut conn = setup_test_db();
+        assert_triples(
+            &mut conn,
+            &[
+                Triple::new(
+                    "test:message-a",
+                    "test:mediaStatus",
+                    crate::eavto::Object::Literal {
+                        value: "retry_pending_http_403".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+                Triple::new(
+                    "test:message-b",
+                    "test:mediaStatus",
+                    crate::eavto::Object::Literal {
+                        value: "downloaded".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+            ],
+            "test",
+        )
+        .unwrap();
+        assert_triples(
+            &mut conn,
+            &[Triple::new(
+                "test:message-a",
+                "test:mediaStatus",
+                crate::eavto::Object::Literal {
+                    value: "unavailable_not_found".into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            )],
+            "test",
+        )
+        .unwrap();
+
+        let counts = get_literal_value_counts_by_predicate(&conn, "test:mediaStatus").unwrap();
+        assert_eq!(counts.get("retry_pending_http_403"), None);
+        assert_eq!(counts.get("downloaded"), Some(&1));
+        assert_eq!(counts.get("unavailable_not_found"), Some(&1));
+    }
+
+    #[test]
+    fn integer_value_sum_uses_current_values() {
+        let mut conn = setup_test_db();
+        assert_triples(
+            &mut conn,
+            &[Triple::new(
+                "test:message",
+                "test:attempts",
+                crate::eavto::Object::Literal {
+                    value: "2".into(),
+                    datatype: Some("xsd:integer".into()),
+                    language: None,
+                },
+            )],
+            "test",
+        )
+        .unwrap();
+        assert_eq!(
+            sum_integer_values_by_predicate(&conn, "test:attempts").unwrap(),
+            2
+        );
+        assert_triples(
+            &mut conn,
+            &[Triple::new(
+                "test:message",
+                "test:attempts",
+                crate::eavto::Object::Literal {
+                    value: "3".into(),
+                    datatype: Some("xsd:integer".into()),
+                    language: None,
+                },
+            )],
+            "test",
+        )
+        .unwrap();
+        assert_eq!(
+            sum_integer_values_by_predicate(&conn, "test:attempts").unwrap(),
+            3
+        );
     }
 
     #[test]

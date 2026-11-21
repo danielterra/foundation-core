@@ -61,172 +61,21 @@ impl Individual {
     }
 
     pub fn get(conn: &Connection, iri: impl Into<String>) -> Result<Option<Self>> {
-        let iri = iri.into();
-        let t0 = std::time::Instant::now();
-
-        let all_triples = query::get_by_entity(conn, &iri)?;
-        if all_triples.triples.is_empty() {
-            return Ok(None);
-        }
-
-        let label = all_triples
-            .triples
-            .iter()
-            .find(|t| t.predicate == rdfs::LABEL)
-            .and_then(|t| t.object.as_literal());
-
-        let icon = query::get_by_entity_predicate(conn, &iri, "foundation:hasIcon")
-            .ok()
-            .and_then(|r| r.triples.into_iter().next())
-            .and_then(|t| match t.object {
-                Object::Iri(iri) => crate::owl::icon_iri_to_display(conn, &iri),
-                Object::Literal { value, .. } => Some(crate::owl::icon_literal_to_display(&value)),
-                _ => None,
-            });
-
-        let comment = all_triples
-            .triples
-            .iter()
-            .find(|t| t.predicate == rdfs::COMMENT)
-            .and_then(|t| t.object.as_literal());
-
-        let types: Vec<Thing> = all_triples
-            .triples
-            .iter()
-            .filter(|t| t.predicate == rdf::TYPE)
-            .filter_map(|t| t.object.as_iri())
-            .map(|type_iri| Thing::get(conn, type_iri))
-            .collect();
-
-        const FORWARD_LIMIT_PER_GROUP: usize = 5;
-        const BACKLINK_LIMIT_PER_GROUP: usize = 5;
-
-        // System predicates handled separately above (label/comment/icon/types) — supply
-        // them to the query so the eavto layer stays free of Foundation-specific IRIs.
-        let excluded: &[&str] = &[rdfs::LABEL, rdfs::COMMENT, "foundation:hasIcon", rdf::TYPE];
-
-        // Load the bounded summary (group totals + ordering keys per predicate).
-        // We do NOT reconstruct Object from PropertyValueRow to avoid losing type fidelity
-        // (integer/boolean columns are not selected by the summary query). Instead we use
-        // the summary only to learn which predicates are truncated and their boundary cursors,
-        // then truncate the fully-typed triples already loaded by get_by_entity above.
-        let fwd_summary = query::get_property_values_grouped_limited(
+        let snapshot_tx = query::current_snapshot_tx(conn)?;
+        Self::get_with_property_page(
             conn,
-            &iri,
-            FORWARD_LIMIT_PER_GROUP,
-            excluded,
-        )?;
-
-        // Collect group totals and per-predicate boundary cursors.
-        // Rows are globally ordered by `value_tx DESC, COALESCE(object, object_value) ASC`.
-        // Within each truncated predicate the N-th row (N = FORWARD_LIMIT_PER_GROUP) in
-        // iteration order is the boundary item whose (value_tx, obj_key) the command layer
-        // exposes as `property_next_cursor`.
-        let mut forward_group_totals: std::collections::HashMap<String, usize> =
-            std::collections::HashMap::new();
-        let mut forward_value_cutoffs: std::collections::HashMap<String, (i64, String)> =
-            std::collections::HashMap::new();
-        let mut pred_seen: std::collections::HashMap<String, usize> =
-            std::collections::HashMap::new();
-        for row in &fwd_summary {
-            if row.group_total > FORWARD_LIMIT_PER_GROUP {
-                forward_group_totals.insert(row.predicate.clone(), row.group_total);
-                let seen = pred_seen.entry(row.predicate.clone()).or_insert(0);
-                *seen += 1;
-                if *seen <= FORWARD_LIMIT_PER_GROUP {
-                    let obj_key = row
-                        .object
-                        .clone()
-                        .or_else(|| row.object_value.clone())
-                        .unwrap_or_default();
-                    forward_value_cutoffs.insert(row.predicate.clone(), (row.value_tx, obj_key));
-                }
-            }
-        }
-
-        // Build fully-typed properties from the triples already loaded, but truncate each
-        // predicate group to FORWARD_LIMIT_PER_GROUP in the canonical order
-        // (value_tx DESC, object_key ASC) so the snapshot matches what the summary query saw.
-        let raw_prop_triples: Vec<_> = all_triples
-            .triples
-            .into_iter()
-            .filter(|t| {
-                t.predicate != rdfs::LABEL
-                    && t.predicate != rdfs::COMMENT
-                    && t.predicate != "foundation:hasIcon"
-                    && t.predicate != rdf::TYPE
-            })
-            .collect();
-
-        let mut per_pred: std::collections::HashMap<String, Vec<_>> =
-            std::collections::HashMap::new();
-        for triple in raw_prop_triples {
-            per_pred
-                .entry(triple.predicate.clone())
-                .or_default()
-                .push(triple);
-        }
-
-        let mut properties: Vec<(String, Object)> = Vec::new();
-        let mut property_tx: Vec<i64> = Vec::new();
-
-        for (pred, mut triples) in per_pred {
-            if forward_group_totals.contains_key(&pred) {
-                triples.sort_by(|a, b| {
-                    let key_a = a
-                        .object
-                        .as_iri()
-                        .map(|s| s.to_string())
-                        .or_else(|| a.object.as_literal())
-                        .unwrap_or_default();
-                    let key_b = b
-                        .object
-                        .as_iri()
-                        .map(|s| s.to_string())
-                        .or_else(|| b.object.as_literal())
-                        .unwrap_or_default();
-                    b.tx.cmp(&a.tx).then_with(|| key_a.cmp(&key_b))
-                });
-                triples.truncate(FORWARD_LIMIT_PER_GROUP);
-            }
-            for triple in triples {
-                property_tx.push(triple.tx);
-                properties.push((triple.predicate, triple.object));
-            }
-        }
-
-        let backlinks = query::get_backlinks_grouped_limited(conn, &iri, BACKLINK_LIMIT_PER_GROUP)?;
-
-        let elapsed = t0.elapsed().as_millis();
-        if elapsed > 30 {
-            crate::diagnostics::log_backend(
-                "debug",
-                &format!(
-                    "[OWL] Individual::get({}) props={} backlinks={} {}ms",
-                    iri,
-                    properties.len(),
-                    backlinks.len(),
-                    elapsed
-                ),
-            );
-        }
-
-        Ok(Some(Self {
-            iri: iri.clone(),
-            label,
-            icon,
-            comment,
-            types,
-            properties,
-            property_tx,
-            backlinks,
-            forward_group_totals,
-            forward_value_cutoffs,
-        }))
+            iri,
+            snapshot_tx,
+            rdfs::LABEL,
+            rdfs::COMMENT,
+            "foundation:hasIcon",
+            rdf::TYPE,
+            5,
+        )
     }
 
     /// Load an entity shell and the first page of values for each property at a stable snapshot.
-    /// Unlike [`Individual::get`], this does not materialize every value before truncating.
+    /// Values are fetched in bounded pages so large collections are never materialized here.
     /// The caller supplies system predicate IRIs so the generic OWL layer does not depend on a
     /// domain vocabulary.
     pub fn get_with_property_page(

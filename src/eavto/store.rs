@@ -964,7 +964,7 @@ pub fn rename_iri(conn: &mut Connection, old_iri: &str, new_iri: &str, origin: &
         do_rename_iri(&tx, old_iri, new_iri, origin)?;
         tx.commit()?;
     }
-    crate::search::reindex_subjects(conn, &[old_iri.to_string(), new_iri.to_string()]);
+    crate::search::enqueue_reindex_subjects(&[old_iri.to_string(), new_iri.to_string()]);
     Ok(())
 }
 

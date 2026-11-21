@@ -15,6 +15,22 @@
       "predicate": "foundation:includesIndividual",
       "object": {
         "type": "iri",
+        "value": "foundation:SemanticComponentDefinition_Comparison_v2"
+      }
+    },
+    {
+      "subject": "foundation:CoreOntologyRegistry",
+      "predicate": "foundation:includesIndividual",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition_Comparison_v3"
+      }
+    },
+    {
+      "subject": "foundation:CoreOntologyRegistry",
+      "predicate": "foundation:includesIndividual",
+      "object": {
+        "type": "iri",
         "value": "foundation:SemanticComponentDefinition_Confirmation_v1"
       }
     },
@@ -39,7 +55,31 @@
       "predicate": "foundation:includesIndividual",
       "object": {
         "type": "iri",
-        "value": "foundation:SemanticComponentDefinition_Information_v4"
+        "value": "foundation:SemanticComponentDefinition_Distribution_v1"
+      }
+    },
+    {
+      "subject": "foundation:CoreOntologyRegistry",
+      "predicate": "foundation:includesIndividual",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition_Distribution_v2"
+      }
+    },
+    {
+      "subject": "foundation:CoreOntologyRegistry",
+      "predicate": "foundation:includesIndividual",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition_Information_v0"
+      }
+    },
+    {
+      "subject": "foundation:CoreOntologyRegistry",
+      "predicate": "foundation:includesIndividual",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition_Records_v1"
       }
     },
     {
@@ -152,6 +192,218 @@
       "object": {
         "type": "literal",
         "value": "Action v1",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentActionsSchema",
+      "object": {
+        "type": "literal",
+        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentContractHash",
+      "object": {
+        "type": "literal",
+        "value": "sha256:8c41753a792882a11f1bb7079b8ea758ad775a172a2c4aaa4c3b8fc8fa23512e",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentContractVersion",
+      "object": {
+        "type": "literal",
+        "value": "2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentExamples",
+      "object": {
+        "type": "literal",
+        "value": "{\"elements\":{\"monthly-income-comparison\":{\"bindings\":{\"current\":{\"propertyIri\":\"foundation:totalActualIncome\",\"source\":\"entity\"},\"periodEnd\":{\"propertyIri\":\"foundation:budgetEndDate\",\"source\":\"entity\"},\"periodStart\":{\"propertyIri\":\"foundation:budgetStartDate\",\"source\":\"entity\"},\"reference\":{\"propertyIri\":\"foundation:previousMonthActualIncome\",\"source\":\"entity\"}},\"children\":[],\"props\":{\"currentPeriod\":\"Mês atual até hoje\",\"favorableDirection\":\"higher\",\"metric\":\"Receita\",\"referencePeriod\":\"Mesmo intervalo do mês anterior\",\"title\":\"Receita realizada\"},\"type\":\"Comparison\"}},\"root\":\"monthly-income-comparison\"}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentId",
+      "object": {
+        "type": "literal",
+        "value": "Comparison",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentIntent",
+      "object": {
+        "type": "literal",
+        "value": "Compara valores de períodos equivalentes com barras pareadas em escala comum, valores, variação e interpretação favorável, desfavorável ou neutra; omite comparação quando período, unidade ou baseline não permitem uma leitura válida.",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentManifestVersion",
+      "object": {
+        "type": "literal",
+        "value": "2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:componentPropsSchema",
+      "object": {
+        "type": "literal",
+        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"currentPeriod\":{\"type\":\"string\"},\"favorableDirection\":{\"enum\":[\"higher\",\"lower\",\"neutral\"],\"type\":\"string\"},\"metric\":{\"type\":\"string\"},\"referencePeriod\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"unavailableBaselineMessage\":{\"type\":\"string\"}},\"required\":[\"title\",\"metric\",\"currentPeriod\",\"referencePeriod\",\"favorableDirection\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"current\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"periodEnd\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"periodStart\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"reference\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"}},\"type\":\"object\"}}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "foundation:hasStatus",
+      "object": {
+        "type": "iri",
+        "value": "foundation:Status_1781300928499"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "rdf:type",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v2",
+      "predicate": "rdfs:label",
+      "object": {
+        "type": "literal",
+        "value": "Comparison v2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentActionsSchema",
+      "object": {
+        "type": "literal",
+        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentContractHash",
+      "object": {
+        "type": "literal",
+        "value": "sha256:7c9cdc3afcb086fd75f06f2b222691b5b7dc3566e4fd467f950537caff920d7d",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentContractVersion",
+      "object": {
+        "type": "literal",
+        "value": "3",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentExamples",
+      "object": {
+        "type": "literal",
+        "value": "{\"elements\":{\"monthly-income-comparison\":{\"bindings\":{\"current\":{\"propertyIri\":\"foundation:totalActualIncome\",\"source\":\"entity\"},\"periodEnd\":{\"propertyIri\":\"foundation:budgetEndDate\",\"source\":\"entity\"},\"periodStart\":{\"propertyIri\":\"foundation:budgetStartDate\",\"source\":\"entity\"},\"reference\":{\"propertyIri\":\"foundation:previousMonthActualIncome\",\"source\":\"entity\"}},\"children\":[],\"props\":{\"currentPeriod\":\"Mês atual até hoje\",\"favorableDirection\":\"higher\",\"metric\":\"Receita\",\"referencePeriod\":\"Mesmo intervalo do mês anterior\",\"title\":\"Receita realizada\"},\"type\":\"Comparison\"}},\"root\":\"monthly-income-comparison\"}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentId",
+      "object": {
+        "type": "literal",
+        "value": "Comparison",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentIntent",
+      "object": {
+        "type": "literal",
+        "value": "Compara valores de períodos equivalentes com números identificados por período e variação absoluta e percentual; a direção e a cor indicam se a mudança é favorável, desfavorável ou neutra. Omite a comparação quando período, unidade ou baseline não permitem uma leitura válida.",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentManifestVersion",
+      "object": {
+        "type": "literal",
+        "value": "2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:componentPropsSchema",
+      "object": {
+        "type": "literal",
+        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"currentPeriod\":{\"type\":\"string\"},\"favorableDirection\":{\"enum\":[\"higher\",\"lower\",\"neutral\"],\"type\":\"string\"},\"metric\":{\"type\":\"string\"},\"referencePeriod\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"unavailableBaselineMessage\":{\"type\":\"string\"}},\"required\":[\"title\",\"metric\",\"currentPeriod\",\"referencePeriod\",\"favorableDirection\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"current\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"periodEnd\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"periodStart\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"reference\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"}},\"type\":\"object\"}}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "foundation:hasStatus",
+      "object": {
+        "type": "iri",
+        "value": "foundation:Status_1781300928499"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "rdf:type",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Comparison_v3",
+      "predicate": "rdfs:label",
+      "object": {
+        "type": "literal",
+        "value": "Comparison v3",
         "datatype": "xsd:string",
         "language": null
       }
@@ -573,7 +825,7 @@
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentActionsSchema",
       "object": {
         "type": "literal",
@@ -583,17 +835,17 @@
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentContractHash",
       "object": {
         "type": "literal",
-        "value": "sha256:1d824c2617eb39c7788f5d1a51bafa707bb25f7a9eb1bf0e804b220bd0a07d6d",
+        "value": "sha256:5f9ab6c1b1e21947c8e72d8cabec2b6bb2bff8a0948e32a883734ef67e6fd435",
         "datatype": "xsd:string",
         "language": null
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentContractVersion",
       "object": {
         "type": "literal",
@@ -603,233 +855,37 @@
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentExamples",
       "object": {
         "type": "literal",
-        "value": "{\"elements\":{\"account\":{\"children\":[],\"props\":{\"facts\":[{\"label\":\"Última sincronização\",\"value\":\"Hoje, 10:30\"}],\"priority\":\"primary\",\"relationships\":[{\"label\":\"Instituição\",\"value\":\"Banco local\"}],\"status\":\"Conectada\",\"summary\":\"Dados sincronizados recentemente.\",\"title\":\"Conta principal\",\"urgency\":\"routine\"},\"type\":\"Information\"}},\"root\":\"account\"}",
+        "value": "{\"elements\":{\"monthly-expense-distribution\":{\"bindings\":{\"payments\":{\"projections\":{\"amount\":\"foundation:transactionAmount\",\"category\":\"foundation:paymentCategory\"},\"propertyIri\":\"foundation:categorizedExpensesThisMonth\",\"source\":\"entity\"}},\"children\":[],\"props\":{\"description\":\"Pagamentos realizados no período.\",\"title\":\"Despesas por categoria\"},\"type\":\"Distribution\"}},\"root\":\"monthly-expense-distribution\"}",
         "datatype": "xsd:string",
         "language": null
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentId",
       "object": {
         "type": "literal",
-        "value": "Information",
+        "value": "Distribution",
         "datatype": "xsd:string",
         "language": null
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentIntent",
       "object": {
         "type": "literal",
-        "value": "Organiza fatos, estado e relações para facilitar a compreensão no contexto atual.",
+        "value": "Agrupa valores reais de uma coleção por categoria, contabiliza itens sem categoria e informa total e cobertura da coleção paginada.",
         "datatype": "xsd:string",
         "language": null
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
-      "predicate": "foundation:componentManifestVersion",
-      "object": {
-        "type": "literal",
-        "value": "1",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
-      "predicate": "foundation:componentPropsSchema",
-      "object": {
-        "type": "literal",
-        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"facts\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"priority\":{\"enum\":[\"primary\",\"supporting\",\"supplemental\"],\"type\":\"string\"},\"relationships\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"role\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"urgency\":{\"enum\":[\"routine\",\"attention\",\"urgent\"],\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\"}",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
-      "predicate": "rdf:type",
-      "object": {
-        "type": "iri",
-        "value": "foundation:SemanticComponentDefinition"
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v1",
-      "predicate": "rdfs:label",
-      "object": {
-        "type": "literal",
-        "value": "Information v1",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentActionsSchema",
-      "object": {
-        "type": "literal",
-        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentContractHash",
-      "object": {
-        "type": "literal",
-        "value": "sha256:bf5700daa7e749c021113494b457b75b0f4a59db929edb49338b2d01bb22f65c",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentContractVersion",
-      "object": {
-        "type": "literal",
-        "value": "2",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentExamples",
-      "object": {
-        "type": "literal",
-        "value": "{\"elements\":{\"account\":{\"children\":[],\"props\":{\"facts\":[{\"label\":\"Última sincronização\",\"value\":\"Hoje, 10:30\"}],\"priority\":\"primary\",\"relationships\":[{\"label\":\"Instituição\",\"value\":\"Banco local\"}],\"status\":\"Conectada\",\"summary\":\"Dados sincronizados recentemente.\",\"title\":\"Conta principal\",\"urgency\":\"routine\"},\"type\":\"Information\"}},\"root\":\"account\"}",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentId",
-      "object": {
-        "type": "literal",
-        "value": "Information",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentIntent",
-      "object": {
-        "type": "literal",
-        "value": "Organiza fatos, estado e relações para facilitar a compreensão no contexto atual.",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentManifestVersion",
-      "object": {
-        "type": "literal",
-        "value": "1",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "foundation:componentPropsSchema",
-      "object": {
-        "type": "literal",
-        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"facts\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"priority\":{\"enum\":[\"primary\",\"supporting\",\"supplemental\"],\"type\":\"string\"},\"relationships\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"role\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"urgency\":{\"enum\":[\"routine\",\"attention\",\"urgent\"],\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"facts\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"relationships\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"}},\"type\":\"object\"}}",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "rdf:type",
-      "object": {
-        "type": "iri",
-        "value": "foundation:SemanticComponentDefinition"
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v2",
-      "predicate": "rdfs:label",
-      "object": {
-        "type": "literal",
-        "value": "Information v2",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "foundation:componentActionsSchema",
-      "object": {
-        "type": "literal",
-        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "foundation:componentContractHash",
-      "object": {
-        "type": "literal",
-        "value": "sha256:b7d9daad5398491046e1bf53b232e7cae0f97addf1df46583332d44ad44a9f43",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "foundation:componentContractVersion",
-      "object": {
-        "type": "literal",
-        "value": "3",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "foundation:componentExamples",
-      "object": {
-        "type": "literal",
-        "value": "{\"elements\":{\"account\":{\"children\":[],\"props\":{\"facts\":[{\"label\":\"Última sincronização\",\"value\":\"Hoje, 10:30\"}],\"priority\":\"primary\",\"relationships\":[{\"label\":\"Instituição\",\"value\":\"Banco local\"}],\"status\":\"Conectada\",\"summary\":\"Dados sincronizados recentemente.\",\"title\":\"Conta principal\",\"urgency\":\"routine\"},\"type\":\"Information\"}},\"root\":\"account\"}",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "foundation:componentId",
-      "object": {
-        "type": "literal",
-        "value": "Information",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "foundation:componentIntent",
-      "object": {
-        "type": "literal",
-        "value": "Organiza fatos, estado e relações para facilitar a compreensão no contexto atual.",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentManifestVersion",
       "object": {
         "type": "literal",
@@ -839,115 +895,17 @@
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:componentPropsSchema",
       "object": {
         "type": "literal",
-        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"facts\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"priority\":{\"enum\":[\"primary\",\"supporting\",\"supplemental\"],\"type\":\"string\"},\"relationships\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"role\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"urgency\":{\"enum\":[\"routine\",\"attention\",\"urgent\"],\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"facts\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"relationships\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"}},\"type\":\"object\"},\"x-foundation-slots\":[\"default\"]}",
+        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"description\":{\"type\":\"string\"},\"emptyMessage\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"payments\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"projections\":{\"additionalProperties\":false,\"properties\":{\"amount\":{\"minLength\":1,\"type\":\"string\"},\"category\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"amount\",\"category\"],\"type\":\"object\"},\"propertyIri\":{\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\",\"projections\"],\"type\":\"object\"}},\"type\":\"object\"}}",
         "datatype": "xsd:string",
         "language": null
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "rdf:type",
-      "object": {
-        "type": "iri",
-        "value": "foundation:SemanticComponentDefinition"
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v3",
-      "predicate": "rdfs:label",
-      "object": {
-        "type": "literal",
-        "value": "Information v3",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentActionsSchema",
-      "object": {
-        "type": "literal",
-        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentContractHash",
-      "object": {
-        "type": "literal",
-        "value": "sha256:b7d9daad5398491046e1bf53b232e7cae0f97addf1df46583332d44ad44a9f43",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentContractVersion",
-      "object": {
-        "type": "literal",
-        "value": "4",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentExamples",
-      "object": {
-        "type": "literal",
-        "value": "{\"elements\":{\"account\":{\"children\":[],\"props\":{\"facts\":[{\"label\":\"Última sincronização\",\"value\":\"Hoje, 10:30\"}],\"priority\":\"primary\",\"relationships\":[{\"label\":\"Instituição\",\"value\":\"Banco local\"}],\"status\":\"Conectada\",\"summary\":\"Dados sincronizados recentemente.\",\"title\":\"Conta principal\",\"urgency\":\"routine\"},\"type\":\"Information\"}},\"root\":\"account\"}",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentId",
-      "object": {
-        "type": "literal",
-        "value": "Information",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentIntent",
-      "object": {
-        "type": "literal",
-        "value": "Organiza fatos, estado e relações para facilitar a compreensão no contexto atual.",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentManifestVersion",
-      "object": {
-        "type": "literal",
-        "value": "2",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
-      "predicate": "foundation:componentPropsSchema",
-      "object": {
-        "type": "literal",
-        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"facts\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"priority\":{\"enum\":[\"primary\",\"supporting\",\"supplemental\"],\"type\":\"string\"},\"relationships\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"role\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"urgency\":{\"enum\":[\"routine\",\"attention\",\"urgent\"],\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"facts\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"relationships\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"}},\"type\":\"object\"},\"x-foundation-slots\":[\"default\"]}",
-        "datatype": "xsd:string",
-        "language": null
-      }
-    },
-    {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "foundation:hasStatus",
       "object": {
         "type": "iri",
@@ -955,7 +913,7 @@
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "rdf:type",
       "object": {
         "type": "iri",
@@ -963,11 +921,329 @@
       }
     },
     {
-      "subject": "foundation:SemanticComponentDefinition_Information_v4",
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v1",
       "predicate": "rdfs:label",
       "object": {
         "type": "literal",
-        "value": "Information v4",
+        "value": "Distribution v1",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentActionsSchema",
+      "object": {
+        "type": "literal",
+        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentContractHash",
+      "object": {
+        "type": "literal",
+        "value": "sha256:85538cd94c225b50dd06f2d545773db21112e0b56f7cdbbd904a08cd981a6c57",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentContractVersion",
+      "object": {
+        "type": "literal",
+        "value": "2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentExamples",
+      "object": {
+        "type": "literal",
+        "value": "{\"elements\":{\"distribution\":{\"bindings\":{\"collection\":{\"projections\":{\"groupBy\":\"foundation:exampleGroup\",\"measure\":\"foundation:exampleMeasure\"},\"propertyIri\":\"foundation:exampleCollection\",\"source\":\"entity\"}},\"children\":[],\"props\":{\"description\":\"Distribuição da medida por agrupamento.\",\"title\":\"Valores por grupo\"},\"type\":\"Distribution\"}},\"root\":\"distribution\"}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentId",
+      "object": {
+        "type": "literal",
+        "value": "Distribution",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentIntent",
+      "object": {
+        "type": "literal",
+        "value": "Agrupa valores numéricos projetados de uma coleção por valores literais ou referências projetadas, contabiliza itens sem agrupamento e informa total e cobertura da coleção paginada.",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentManifestVersion",
+      "object": {
+        "type": "literal",
+        "value": "2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:componentPropsSchema",
+      "object": {
+        "type": "literal",
+        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"description\":{\"type\":\"string\"},\"emptyMessage\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"}},\"required\":[\"title\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"collection\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"projections\":{\"additionalProperties\":false,\"properties\":{\"groupBy\":{\"minLength\":1,\"type\":\"string\"},\"measure\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"measure\",\"groupBy\"],\"type\":\"object\"},\"propertyIri\":{\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\",\"projections\"],\"type\":\"object\"}},\"type\":\"object\"}}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "foundation:hasStatus",
+      "object": {
+        "type": "iri",
+        "value": "foundation:Status_1781300928499"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "rdf:type",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Distribution_v2",
+      "predicate": "rdfs:label",
+      "object": {
+        "type": "literal",
+        "value": "Distribution v2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentActionsSchema",
+      "object": {
+        "type": "literal",
+        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentContractHash",
+      "object": {
+        "type": "literal",
+        "value": "sha256:68d27fee5f66186593f19aebd68a6eb65d12053e339527bbf5bc4c6fc9a93b51",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentContractVersion",
+      "object": {
+        "type": "literal",
+        "value": "0",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentExamples",
+      "object": {
+        "type": "literal",
+        "value": "{\"elements\":{\"account-balance\":{\"children\":[],\"props\":{\"facts\":[{\"label\":\"Disponível\",\"value\":\"R$ 4.250,00\"}],\"layout\":{\"columns\":1},\"title\":\"Saldo atual\"},\"type\":\"Information\"},\"account-overview\":{\"children\":[\"account-balance\",\"account-status\"],\"props\":{\"layout\":{\"columns\":2},\"summary\":\"Visão organizada em duas colunas.\",\"title\":\"Conta principal\"},\"type\":\"Information\"},\"account-status\":{\"children\":[],\"props\":{\"facts\":[{\"label\":\"Última sincronização\",\"value\":\"Hoje, 10:30\"},{\"label\":\"Instituição\",\"value\":\"Banco local\"}],\"layout\":{\"columns\":1},\"title\":\"Estado da conta\"},\"type\":\"Information\"}},\"root\":\"account-overview\"}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentId",
+      "object": {
+        "type": "literal",
+        "value": "Information",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentIntent",
+      "object": {
+        "type": "literal",
+        "value": "Organiza informação relacionada em linhas e colunas deliberadas. O primeiro filho recebe hierarquia visual primária, os grupos usam uma superfície semântica compartilhada, descrições ficam subordinadas e um único valor ligado usa o título como rótulo.",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentManifestVersion",
+      "object": {
+        "type": "literal",
+        "value": "2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:componentPropsSchema",
+      "object": {
+        "type": "literal",
+        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"facts\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"unit\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"layout\":{\"additionalProperties\":false,\"properties\":{\"columns\":{\"maximum\":6,\"minimum\":1,\"type\":\"integer\"}},\"required\":[\"columns\"],\"type\":\"object\"},\"priority\":{\"enum\":[\"primary\",\"supporting\",\"supplemental\"],\"type\":\"string\"},\"relationships\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"label\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"label\",\"value\"],\"type\":\"object\"},\"type\":\"array\"},\"role\":{\"type\":\"string\"},\"status\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"urgency\":{\"enum\":[\"routine\",\"attention\",\"urgent\"],\"type\":\"string\"}},\"required\":[\"title\",\"layout\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"facts\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"relationships\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"description\":\"IRI da propriedade da ontologia lida no runtime.\",\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"description\":\"Lê da entidade declarada em foundation:rendersEntity.\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"}},\"type\":\"object\"},\"x-foundation-slots\":[\"default\"]}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "foundation:hasStatus",
+      "object": {
+        "type": "iri",
+        "value": "foundation:Status_1781300928499"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "rdf:type",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Information_v0",
+      "predicate": "rdfs:label",
+      "object": {
+        "type": "literal",
+        "value": "Information v0",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentActionsSchema",
+      "object": {
+        "type": "literal",
+        "value": "[{\"description\":\"Apresenta uma mensagem local no widget.\",\"id\":\"announce\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"message\":{\"maxLength\":500,\"type\":\"string\"}},\"required\":[\"message\"],\"type\":\"object\"}},{\"description\":\"Executa uma ação local explicitamente conectada pelo widget.\",\"id\":\"perform\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{},\"type\":\"object\"}},{\"description\":\"Atualiza estado local do widget.\",\"id\":\"setState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Adiciona valor ao estado local do widget.\",\"id\":\"pushState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"statePath\":{\"type\":\"string\"},\"value\":{}},\"required\":[\"statePath\",\"value\"],\"type\":\"object\"}},{\"description\":\"Remove valor do estado local do widget.\",\"id\":\"removeState\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"index\":{\"type\":\"number\"},\"statePath\":{\"type\":\"string\"}},\"required\":[\"statePath\",\"index\"],\"type\":\"object\"}},{\"description\":\"Valida formulário local.\",\"id\":\"validateForm\",\"paramsSchema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"formPath\":{\"type\":\"string\"}},\"required\":[\"formPath\"],\"type\":\"object\"}}]",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentContractHash",
+      "object": {
+        "type": "literal",
+        "value": "sha256:45a90b66d9248c260ba177bbbaeb83238ffb24b0f3808f18fd7d0e953857bc33",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentContractVersion",
+      "object": {
+        "type": "literal",
+        "value": "1",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentExamples",
+      "object": {
+        "type": "literal",
+        "value": "{\"elements\":{\"ledger\":{\"bindings\":{\"records\":{\"sources\":[{\"alias\":\"payments\",\"fields\":{\"amount\":\"foundation:transactionAmount\",\"date\":\"foundation:hasStartTime\",\"description\":\"foundation:transactionDescription\"},\"propertyIri\":\"foundation:examplePayments\",\"source\":\"entity\"}]}},\"children\":[],\"props\":{\"columns\":[{\"filterOperators\":[\"equals\",\"gt\",\"lt\"],\"id\":\"date\",\"label\":\"Data\",\"sortable\":true,\"valueType\":\"date\"},{\"filterOperators\":[\"contains\",\"equals\"],\"id\":\"description\",\"label\":\"Detalhe\",\"sortable\":true,\"valueType\":\"text\"},{\"filterOperators\":[\"gt\",\"lt\",\"equals\"],\"id\":\"amount\",\"label\":\"Valor\",\"sortable\":true,\"unit\":\"BRL\",\"valueType\":\"currency\"}],\"defaultSort\":{\"columnId\":\"date\",\"direction\":\"desc\"},\"pageSize\":25,\"title\":\"Movimentações\"},\"type\":\"Records\"}},\"root\":\"ledger\"}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentId",
+      "object": {
+        "type": "literal",
+        "value": "Records",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentIntent",
+      "object": {
+        "type": "literal",
+        "value": "Permite inspecionar uma coleção estruturada, comparar seus campos e refinar o conjunto com filtros, ordenação e paginação, sem ocultar registros.",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentManifestVersion",
+      "object": {
+        "type": "literal",
+        "value": "2",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:componentPropsSchema",
+      "object": {
+        "type": "literal",
+        "value": "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"columns\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"filterOperators\":{\"items\":{\"enum\":[\"equals\",\"contains\",\"gt\",\"gte\",\"lt\",\"lte\"],\"type\":\"string\"},\"type\":\"array\"},\"id\":{\"minLength\":1,\"type\":\"string\"},\"label\":{\"minLength\":1,\"type\":\"string\"},\"sortable\":{\"type\":\"boolean\"},\"unit\":{\"type\":\"string\"},\"valueType\":{\"enum\":[\"text\",\"number\",\"currency\",\"percentage\",\"date\",\"date_time\",\"reference\"],\"type\":\"string\"}},\"required\":[\"id\",\"label\",\"valueType\"],\"type\":\"object\"},\"minItems\":1,\"type\":\"array\"},\"defaultSort\":{\"additionalProperties\":false,\"properties\":{\"columnId\":{\"minLength\":1,\"type\":\"string\"},\"direction\":{\"enum\":[\"asc\",\"desc\"],\"type\":\"string\"}},\"required\":[\"columnId\",\"direction\"],\"type\":\"object\"},\"emptyMessage\":{\"type\":\"string\"},\"pageSize\":{\"maximum\":100,\"minimum\":1,\"type\":\"integer\"},\"title\":{\"type\":\"string\"}},\"required\":[\"title\",\"columns\",\"defaultSort\"],\"type\":\"object\",\"x-foundation-element-bindings\":{\"additionalProperties\":false,\"description\":\"Bindings declarados no elemento JSON, ao lado de type/props. O valor é lido da entidade em foundation:rendersEntity e nunca copiado para specSource.\",\"properties\":{\"records\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false,\"properties\":{\"sources\":{\"items\":{\"additionalProperties\":false,\"properties\":{\"alias\":{\"minLength\":1,\"type\":\"string\"},\"fields\":{\"additionalProperties\":{\"minLength\":1,\"type\":\"string\"},\"propertyNames\":{\"type\":\"string\"},\"type\":\"object\"},\"label\":{\"type\":\"string\"},\"membershipWatch\":{\"additionalProperties\":false,\"properties\":{\"classIri\":{\"minLength\":1,\"type\":\"string\"},\"objectBinding\":{\"additionalProperties\":false,\"properties\":{\"propertyIri\":{\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\"],\"type\":\"object\"},\"predicate\":{\"minLength\":1,\"type\":\"string\"}},\"required\":[\"classIri\",\"predicate\",\"objectBinding\"],\"type\":\"object\"},\"propertyIri\":{\"minLength\":1,\"type\":\"string\"},\"source\":{\"const\":\"entity\",\"type\":\"string\"}},\"required\":[\"source\",\"propertyIri\",\"alias\",\"fields\"],\"type\":\"object\"},\"minItems\":1,\"type\":\"array\"}},\"required\":[\"sources\"],\"type\":\"object\"}},\"type\":\"object\"}}",
+        "datatype": "xsd:string",
+        "language": null
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "foundation:hasStatus",
+      "object": {
+        "type": "iri",
+        "value": "foundation:Status_1781300928499"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "rdf:type",
+      "object": {
+        "type": "iri",
+        "value": "foundation:SemanticComponentDefinition"
+      }
+    },
+    {
+      "subject": "foundation:SemanticComponentDefinition_Records_v1",
+      "predicate": "rdfs:label",
+      "object": {
+        "type": "literal",
+        "value": "Records v1",
         "datatype": "xsd:string",
         "language": null
       }

@@ -22,6 +22,7 @@
 use crate::eavto::store::WrittenTriple;
 use rusqlite::Connection;
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
@@ -68,6 +69,7 @@ pub struct DbExecutor {
     /// is no real contention — the lock just upholds the "one reader per connection"
     /// SQLite invariant.
     unmetered_conn: Arc<Mutex<Connection>>,
+    pending_writes: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 /// A write task to be executed sequentially
@@ -75,6 +77,9 @@ struct WriteTask {
     operation: Box<dyn FnOnce(&mut Connection) -> Result<String, String> + Send>,
     result_tx: oneshot::Sender<Result<String, String>>,
     enqueued_at: std::time::Instant,
+    source_file: &'static str,
+    source_line: u32,
+    queued_depth: usize,
 }
 
 fn open_pool_connection(db_path: &PathBuf) -> Option<Connection> {
@@ -106,6 +111,8 @@ impl DbExecutor {
     ) -> Self {
         let (write_tx, mut write_rx) = mpsc::unbounded_channel::<WriteTask>();
         let notify_tx_thread = notify_tx.clone();
+        let pending_writes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let pending_writes_thread = pending_writes.clone();
 
         let pool_cap = compute_pool_size();
         let read_semaphore = Arc::new(Semaphore::new(pool_cap));
@@ -160,14 +167,17 @@ impl DbExecutor {
             let _ = write_conn.execute_batch("PRAGMA wal_autocheckpoint = 0;");
             let mut write_count: u32 = 0;
             while let Some(task) = write_rx.blocking_recv() {
+                pending_writes_thread.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
                 let queue_wait = task.enqueued_at.elapsed();
-                crate::diagnostics::log_backend(
-                    "debug",
-                    &format!(
-                        "[DB_EXECUTOR] write started queue_wait_ms={}",
-                        queue_wait.as_millis()
-                    ),
-                );
+                if queue_wait >= std::time::Duration::from_secs(1) {
+                    crate::diagnostics::log_backend(
+                        "debug",
+                        &format!(
+                        "[DB_EXECUTOR] write started queue_wait_ms={} queued_depth={} source={}:{}",
+                        queue_wait.as_millis(), task.queued_depth, task.source_file, task.source_line
+                        ),
+                    );
+                }
                 let operation_started_at = std::time::Instant::now();
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     (task.operation)(&mut write_conn)
@@ -180,13 +190,18 @@ impl DbExecutor {
                         .unwrap_or("unknown panic");
                     Err(format!("write operation panicked: {}", msg))
                 });
-                crate::diagnostics::log_backend(
-                    "debug",
-                    &format!(
-                        "[DB_EXECUTOR] write completed operation_ms={}",
-                        operation_started_at.elapsed().as_millis()
-                    ),
-                );
+                let operation_duration = operation_started_at.elapsed();
+                if operation_duration >= std::time::Duration::from_secs(1) {
+                    crate::diagnostics::log_backend(
+                        "debug",
+                        &format!(
+                            "[DB_EXECUTOR] write completed operation_ms={} source={}:{}",
+                            operation_duration.as_millis(),
+                            task.source_file,
+                            task.source_line
+                        ),
+                    );
+                }
                 if let Some(ref tx) = notify_tx_thread {
                     let subject_predicates =
                         crate::eavto::store::drain_written_subject_predicates();
@@ -301,6 +316,7 @@ impl DbExecutor {
         {
             let pool_for_idle = read_pool.clone();
             let write_tx_idle = write_tx.clone();
+            let pending_writes_idle = pending_writes.clone();
             std::thread::Builder::new()
                 .name("wal-idle-checkpoint".into())
                 .spawn(move || {
@@ -308,8 +324,14 @@ impl DbExecutor {
                         std::thread::sleep(std::time::Duration::from_secs(30));
                         let pool = pool_for_idle.clone();
                         let (result_tx, _) = oneshot::channel::<Result<String, String>>();
+                        let queued_depth = pending_writes_idle
+                            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+                            + 1;
                         let sent = write_tx_idle.send(WriteTask {
                             enqueued_at: std::time::Instant::now(),
+                            source_file: file!(),
+                            source_line: line!(),
+                            queued_depth,
                             operation: Box::new(move |conn| {
                                 // Check WAL page count before draining the pool.
                                 // Draining is only needed to release read marks so TRUNCATE can
@@ -362,6 +384,8 @@ impl DbExecutor {
                             result_tx,
                         });
                         if sent.is_err() {
+                            pending_writes_idle
+                                .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
                             break; // write channel closed — app is shutting down
                         }
                     }
@@ -377,6 +401,7 @@ impl DbExecutor {
             read_semaphore,
             read_pool_cap: pool_cap,
             unmetered_conn,
+            pending_writes,
         }
     }
 
@@ -394,47 +419,35 @@ impl DbExecutor {
     /// N reads are in flight concurrently. If the pool is empty (e.g. right after
     /// a checkpoint drain) a new connection is opened — the semaphore ensures this
     /// is bounded.
-    pub async fn read<F, R>(&self, operation: F) -> Result<R, String>
+    #[track_caller]
+    pub fn read<F, R>(
+        &self,
+        operation: F,
+    ) -> impl Future<Output = Result<R, String>> + Send + 'static
     where
         F: FnOnce(&Connection) -> Result<R, String> + Send + 'static,
         R: Send + 'static,
     {
+        let source = std::panic::Location::caller();
+        let source_file = source.file();
+        let source_line = source.line();
         let path = self.db_path.clone();
         let pool = self.read_pool.clone();
         let cap = self.read_pool_cap;
+        let semaphore = self.read_semaphore.clone();
 
-        // Acquire permit before spawn_blocking. This is the admission gate: if all
-        // N connections are in use, the caller suspends here rather than opening an
-        // extra connection that would inflate WAL read-marks and cause oversubscription.
-        let t0 = std::time::Instant::now();
-        let permit: OwnedSemaphorePermit = self
-            .read_semaphore
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|e| e.to_string())?;
-        let wait = t0.elapsed();
-        if wait.as_secs() >= PERMIT_WARN_SECS {
-            crate::diagnostics::log_backend(
-                "warn",
-                &format!(
-                "[DB] Read waited {:.1}s for semaphore permit — sustained overload or permit leak",
-                wait.as_secs_f64()
-            ),
-            );
-        }
+        async move {
+            // Acquire permit before spawn_blocking. This is the admission gate: if all
+            // N connections are in use, the caller suspends here rather than opening an
+            // extra connection that would inflate WAL read-marks and cause oversubscription.
+            let t0 = std::time::Instant::now();
+            let permit: OwnedSemaphorePermit =
+                semaphore.acquire_owned().await.map_err(|e| e.to_string())?;
+            let wait = t0.elapsed();
 
-        let spawn_submitted_at = std::time::Instant::now();
-        tokio::task::spawn_blocking(move || {
+            let spawn_submitted_at = std::time::Instant::now();
+            tokio::task::spawn_blocking(move || {
             let spawn_wait = spawn_submitted_at.elapsed();
-            crate::diagnostics::log_backend(
-                "debug",
-                &format!(
-                    "[DB_EXECUTOR] read started semaphore_wait_ms={} spawn_blocking_wait_ms={}",
-                    wait.as_millis(),
-                    spawn_wait.as_millis()
-                ),
-            );
             // Permit lives inside spawn_blocking so it is released only after the
             // connection is back in the pool, keeping the invariant: permit held ↔
             // connection in use.
@@ -467,18 +480,28 @@ impl DbExecutor {
                 // a checkpoint re-opens connections beyond the original warmed set).
             }
 
-            crate::diagnostics::log_backend(
-                "debug",
-                &format!(
-                    "[DB_EXECUTOR] read completed operation_ms={}",
-                    operation_duration.as_millis()
-                ),
-            );
+            if wait.as_secs() >= PERMIT_WARN_SECS
+                || spawn_wait.as_secs() >= PERMIT_WARN_SECS
+                || operation_duration.as_secs() >= PERMIT_WARN_SECS
+            {
+                crate::diagnostics::log_backend(
+                    "warn",
+                    &format!(
+                        "[DB_EXECUTOR] slow read semaphore_wait_ms={} spawn_wait_ms={} operation_ms={} source={}:{}",
+                        wait.as_millis(),
+                        spawn_wait.as_millis(),
+                        operation_duration.as_millis(),
+                        source_file,
+                        source_line
+                    ),
+                );
+            }
 
             result
         })
         .await
         .map_err(|e| e.to_string())?
+        }
     }
 
     /// Execute a read operation using the dedicated unmetered connection.
@@ -492,56 +515,81 @@ impl DbExecutor {
     /// WAL read-mark release (BEGIN DEFERRED; COMMIT;) is performed after each operation
     /// to prevent the persistent connection from pinning a WAL snapshot and blocking
     /// TRUNCATE checkpoints.
-    pub async fn read_unmetered<F, R>(&self, operation: F) -> Result<R, String>
+    #[track_caller]
+    pub fn read_unmetered<F, R>(
+        &self,
+        operation: F,
+    ) -> impl Future<Output = Result<R, String>> + Send + 'static
     where
         F: FnOnce(&Connection) -> Result<R, String> + Send + 'static,
         R: Send + 'static,
     {
+        let source = std::panic::Location::caller();
+        let source_file = source.file();
+        let source_line = source.line();
         let conn_arc = self.unmetered_conn.clone();
 
-        tokio::task::spawn_blocking(move || {
+        async move {
+            tokio::task::spawn_blocking(move || {
             let lock_wait_started_at = std::time::Instant::now();
             let guard = conn_arc.lock().map_err(|e| e.to_string())?;
             let lock_wait = lock_wait_started_at.elapsed();
-            crate::diagnostics::log_backend(
-                "debug",
-                &format!(
-                    "[DB_EXECUTOR] read_unmetered started lock_wait_ms={}",
-                    lock_wait.as_millis()
-                ),
-            );
             let operation_started_at = std::time::Instant::now();
             let result = operation(&*guard);
             let operation_duration = operation_started_at.elapsed();
             let _ = guard.execute_batch("BEGIN DEFERRED; COMMIT;");
-            crate::diagnostics::log_backend(
-                "debug",
-                &format!(
-                    "[DB_EXECUTOR] read_unmetered completed operation_ms={}",
-                    operation_duration.as_millis()
-                ),
-            );
+            if lock_wait.as_secs() >= PERMIT_WARN_SECS
+                || operation_duration.as_secs() >= PERMIT_WARN_SECS
+            {
+                crate::diagnostics::log_backend(
+                    "warn",
+                    &format!(
+                        "[DB_EXECUTOR] slow unmetered read lock_wait_ms={} operation_ms={} source={}:{}",
+                        lock_wait.as_millis(),
+                        operation_duration.as_millis(),
+                        source_file,
+                        source_line
+                    ),
+                );
+            }
             result
         })
         .await
         .map_err(|e| e.to_string())?
+        }
     }
 
     /// Execute a write operation (sequential, queued).
-    pub async fn write<F>(&self, operation: F) -> Result<String, String>
+    #[track_caller]
+    pub fn write<F>(&self, operation: F) -> impl Future<Output = Result<String, String>> + Send + '_
     where
         F: FnOnce(&mut Connection) -> Result<String, String> + Send + 'static,
     {
-        let (result_tx, result_rx) = oneshot::channel();
+        let source = std::panic::Location::caller();
+        let source_file = source.file();
+        let source_line = source.line();
+        async move {
+            let (result_tx, result_rx) = oneshot::channel();
+            let queued_depth = self
+                .pending_writes
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+                + 1;
+            let task = WriteTask {
+                operation: Box::new(operation),
+                result_tx,
+                enqueued_at: std::time::Instant::now(),
+                source_file,
+                source_line,
+                queued_depth,
+            };
 
-        let task = WriteTask {
-            operation: Box::new(operation),
-            result_tx,
-            enqueued_at: std::time::Instant::now(),
-        };
-
-        self.write_tx.send(task).map_err(|e| e.to_string())?;
-        result_rx.await.map_err(|e| e.to_string())?
+            if let Err(error) = self.write_tx.send(task) {
+                self.pending_writes
+                    .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+                return Err(error.to_string());
+            }
+            result_rx.await.map_err(|e| e.to_string())?
+        }
     }
 
     /// Returns the largest committed triple transaction without exposing the
@@ -568,6 +616,7 @@ impl Clone for DbExecutor {
             read_semaphore: self.read_semaphore.clone(),
             read_pool_cap: self.read_pool_cap,
             unmetered_conn: self.unmetered_conn.clone(),
+            pending_writes: self.pending_writes.clone(),
         }
     }
 }

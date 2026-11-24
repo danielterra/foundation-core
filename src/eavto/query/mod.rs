@@ -1033,7 +1033,15 @@ pub fn get_literal_value_counts_by_predicate(
     )?;
     let counts = stmt
         .query_map([predicate], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, usize>(1)?))
+            let count: i64 = row.get(1)?;
+            let count = usize::try_from(count).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    1,
+                    rusqlite::types::Type::Integer,
+                    Box::new(error),
+                )
+            })?;
+            Ok((row.get::<_, String>(0)?, count))
         })?
         .collect::<std::result::Result<std::collections::HashMap<_, _>, _>>()?;
     Ok(counts)
@@ -1333,7 +1341,7 @@ pub fn get_incoming_relation_page(
         total_count
     } else {
         let count_sql = format!("{matching_ctes} SELECT COUNT(*) FROM keyed");
-        conn.query_row(
+        let count: i64 = conn.query_row(
             &count_sql,
             rusqlite::params![
                 link_predicate,
@@ -1343,7 +1351,8 @@ pub fn get_incoming_relation_page(
                 snapshot_tx
             ],
             |row| row.get(0),
-        )?
+        )?;
+        usize::try_from(count)?
     };
 
     let fetch_limit = limit

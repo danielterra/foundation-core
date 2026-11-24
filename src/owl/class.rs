@@ -178,7 +178,16 @@ impl Class {
                 WHERE predicate = 'rdf:type' AND object = ?
              ) WHERE tx = max_tx AND retracted = 0",
                 rusqlite::params![&iri],
-                |row| row.get(0),
+                |row| {
+                    let count: i64 = row.get(0)?;
+                    usize::try_from(count).map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            0,
+                            rusqlite::types::Type::Integer,
+                            Box::new(error),
+                        )
+                    })
+                },
             )
             .unwrap_or(0);
 

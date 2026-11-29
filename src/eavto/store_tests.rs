@@ -4,6 +4,34 @@ use crate::eavto::test_helpers::{
 };
 
 #[test]
+fn transaction_failed_commit_and_panic_restore_tracking() {
+    let mut conn = setup_test_db();
+    conn.execute_batch("PRAGMA foreign_keys=ON; CREATE TABLE tx_parent(id INTEGER PRIMARY KEY); CREATE TABLE tx_child(parent INTEGER REFERENCES tx_parent(id) DEFERRABLE INITIALLY DEFERRED);").unwrap();
+    drain_written_subject_predicates();
+    drain_written_iri_objects();
+    drain_written_triples();
+    let err = with_transaction(&mut conn, |conn| {
+        assert_triples(conn, &create_test_triples(), "test").map_err(|e| e.to_string())?;
+        conn.execute_batch("INSERT INTO tx_child VALUES (1)").map_err(|e| e.to_string())?;
+        Ok(())
+    }).unwrap_err();
+    assert!(err.contains("commit tx"));
+    assert!(conn.is_autocommit());
+    assert_eq!(get_active_triple_count(&conn), 0);
+    assert!(drain_written_triples().is_empty());
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = with_transaction::<(), _>(&mut conn, |conn| {
+            assert_triples(conn, &create_test_triples(), "test").map_err(|e| e.to_string())?;
+            panic!("injected panic");
+        });
+    }));
+    assert!(panic.is_err());
+    assert!(conn.is_autocommit());
+    assert_eq!(get_active_triple_count(&conn), 0);
+    assert!(drain_written_triples().is_empty());
+}
+
+#[test]
 fn test_assert_triples_basic() {
     let mut conn = setup_test_db();
     let triples = create_test_triples();

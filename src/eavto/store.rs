@@ -45,6 +45,8 @@ std::thread_local! {
     /// Carries (predicate, object_iri, object_value, tx) per subject for creation-query
     /// matching and cursor-based replay in the notify receiver.
     static WRITTEN_TRIPLES: std::cell::RefCell<Vec<WrittenTriple>> = const { std::cell::RefCell::new(Vec::new()) };
+
+    static TRACKING_ABORT_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// Returns all subject→predicates accumulated since the last drain, removing them from the buffer.
@@ -93,15 +95,104 @@ where
     let _batch = enter_batch_transaction();
     conn.execute_batch("BEGIN IMMEDIATE")
         .map_err(|e| format!("begin tx: {}", e))?;
-    match f(conn) {
-        Ok(value) => {
-            conn.execute_batch("COMMIT")
-                .map_err(|e| format!("commit tx: {}", e))?;
+    let mut tracking = SavepointTrackingGuard::new();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(conn)));
+    match outcome {
+        Ok(Ok(value)) => match conn.execute_batch("COMMIT") {
+            Ok(()) => { tracking.committed = true; Ok(value) }
+            Err(error) => {
+                let rollback = conn.execute_batch("ROLLBACK");
+                if rollback.is_err() && !conn.is_autocommit() { tracking.transaction_aborted = true; }
+                Err(format!("commit tx: {error}; rollback: {rollback:?}"))
+            }
+        },
+        Ok(Err(error)) => {
+            let rollback = conn.execute_batch("ROLLBACK");
+            if rollback.is_err() && !conn.is_autocommit() { tracking.transaction_aborted = true; }
+            match rollback { Ok(()) => Err(error), Err(e) => Err(format!("{error}; rollback tx: {e}")) }
+        },
+        Err(panic) => {
+            if conn.execute_batch("ROLLBACK").is_err() && !conn.is_autocommit() { tracking.transaction_aborted = true; }
+            std::panic::resume_unwind(panic)
+        }
+    }
+}
+
+struct SavepointTrackingGuard {
+    subjects: HashMap<String, Vec<String>>,
+    objects: Vec<String>,
+    triples: Vec<WrittenTriple>,
+    committed: bool,
+    transaction_aborted: bool,
+    generation: u64,
+}
+
+impl SavepointTrackingGuard {
+    fn new() -> Self {
+        Self {
+            subjects: WRITTEN_SUBJECT_PREDICATES.with(|v| v.borrow().clone()),
+            objects: WRITTEN_IRI_OBJECTS.with(|v| v.borrow().clone()),
+            triples: WRITTEN_TRIPLES.with(|v| v.borrow().clone()),
+            committed: false,
+            transaction_aborted: false,
+            generation: TRACKING_ABORT_GENERATION.with(|v| v.get()),
+        }
+    }
+}
+
+impl Drop for SavepointTrackingGuard {
+    fn drop(&mut self) {
+        if !self.committed {
+            if self.transaction_aborted {
+                TRACKING_ABORT_GENERATION.with(|v| v.set(v.get().wrapping_add(1)));
+            }
+            if self.transaction_aborted || TRACKING_ABORT_GENERATION.with(|v| v.get() != self.generation) {
+                WRITTEN_SUBJECT_PREDICATES.with(|v| v.borrow_mut().clear());
+                WRITTEN_IRI_OBJECTS.with(|v| v.borrow_mut().clear());
+                WRITTEN_TRIPLES.with(|v| v.borrow_mut().clear());
+            } else {
+                WRITTEN_SUBJECT_PREDICATES.with(|v| *v.borrow_mut() = std::mem::take(&mut self.subjects));
+                WRITTEN_IRI_OBJECTS.with(|v| *v.borrow_mut() = std::mem::take(&mut self.objects));
+                WRITTEN_TRIPLES.with(|v| *v.borrow_mut() = std::mem::take(&mut self.triples));
+            }
+        }
+    }
+}
+
+/// Run a nested atomic unit within an existing transaction.
+pub(crate) fn with_savepoint<T, F>(conn: &mut Connection, f: F) -> std::result::Result<T, String>
+where
+    F: FnOnce(&mut Connection) -> std::result::Result<T, String>,
+{
+    let _batch = enter_batch_transaction();
+    conn.execute_batch("SAVEPOINT foundation_atomic").map_err(|e| format!("begin savepoint: {e}"))?;
+    let mut tracking = SavepointTrackingGuard::new();
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(conn))) {
+        Ok(Ok(value)) => {
+            if let Err(error) = conn.execute_batch("RELEASE SAVEPOINT foundation_atomic") {
+                if conn.execute_batch("ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic").is_err() {
+                    let _ = conn.execute_batch("ROLLBACK");
+                    tracking.transaction_aborted = true;
+                }
+                return Err(format!("commit savepoint: {error}"));
+            }
+            tracking.committed = true;
             Ok(value)
         }
-        Err(e) => {
-            conn.execute_batch("ROLLBACK").ok();
-            Err(e)
+        Ok(Err(error)) => {
+            if let Err(rollback_error) = conn.execute_batch("ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic") {
+                let _ = conn.execute_batch("ROLLBACK");
+                tracking.transaction_aborted = true;
+                return Err(format!("rollback savepoint: {rollback_error}; original error: {error}"));
+            }
+            Err(error)
+        }
+        Err(panic) => {
+            if conn.execute_batch("ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic").is_err() {
+                let _ = conn.execute_batch("ROLLBACK");
+                tracking.transaction_aborted = true;
+            }
+            std::panic::resume_unwind(panic)
         }
     }
 }

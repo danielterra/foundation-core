@@ -207,7 +207,6 @@ subject foundation:Invoice
 subject foundation:Italy
 subject foundation:Japan
 subject foundation:JobOccupation
-subject foundation:JsonRenderSpec
 subject foundation:KPI
 subject foundation:KanbanBoard
 subject foundation:KanbanColumn
@@ -333,18 +332,6 @@ subject foundation:SaaSProduct
 subject foundation:SalaryHistory
 subject foundation:Screen
 subject foundation:ScreenCapture
-subject foundation:SemanticComponentDefinition
-subject foundation:SemanticComponentDefinition_Action_v1
-subject foundation:SemanticComponentDefinition_Comparison_v2
-subject foundation:SemanticComponentDefinition_Comparison_v3
-subject foundation:SemanticComponentDefinition_Confirmation_v1
-subject foundation:SemanticComponentDefinition_Decision_v1
-subject foundation:SemanticComponentDefinition_Details_v1
-subject foundation:SemanticComponentDefinition_Details_v2
-subject foundation:SemanticComponentDefinition_Distribution_v1
-subject foundation:SemanticComponentDefinition_Distribution_v2
-subject foundation:SemanticComponentDefinition_ValueEntry_v1
-subject foundation:SemanticComponentDefinition_ValueEntry_v2
 subject foundation:Service
 subject foundation:ServiceContract
 subject foundation:SexualOrientation
@@ -432,7 +419,6 @@ subject foundation:Website
 subject foundation:Widget
 subject foundation:WidgetDefinition
 subject foundation:WidgetType
-subject foundation:WidgetType_1793923655031
 subject foundation:WoodPriceQuote
 subject foundation:WoodSupplier
 subject foundation:WoodType
@@ -669,15 +655,7 @@ subject foundation:commercialDimensions
 subject foundation:companySize
 subject foundation:complement
 subject foundation:completedAt
-subject foundation:componentActionsSchema
-subject foundation:componentContractHash
-subject foundation:componentContractVersion
-subject foundation:componentExamples
-subject foundation:componentId
-subject foundation:componentIntent
-subject foundation:componentManifestVersion
 subject foundation:componentOf
-subject foundation:componentPropsSchema
 subject foundation:compressionStrengthParallel
 subject foundation:computeUnits
 subject foundation:conceptFieldMappings
@@ -755,7 +733,6 @@ subject foundation:decision
 subject foundation:decisionStatus
 subject foundation:defaultBranch
 subject foundation:defaultFlow
-subject foundation:defaultWidgetSpec
 subject foundation:defaultWidgetType
 subject foundation:definedIn
 subject foundation:definesConcepts
@@ -1374,7 +1351,6 @@ subject foundation:releaseYear
 subject foundation:reminderAt
 subject foundation:renachNumber
 subject foundation:rendersComponent
-subject foundation:rendersEntity
 subject foundation:renewalPeriod
 subject foundation:renewalTerms
 subject foundation:rentalPlatform
@@ -1472,7 +1448,6 @@ subject foundation:sourceNode
 subject foundation:sourceRef
 subject foundation:speakText
 subject foundation:speaks
-subject foundation:specSource
 subject foundation:sprintGoal
 subject foundation:sprintNumber
 subject foundation:stakePercentage
@@ -1631,7 +1606,6 @@ subject foundation:usedByWidget
 subject foundation:userActions
 subject foundation:userRole
 subject foundation:usesComponent
-subject foundation:usesComponentContract
 subject foundation:usesConnector
 subject foundation:usesCredential
 subject foundation:usesLicense
@@ -4613,14 +4587,6 @@ predicate foundation:category
 predicate foundation:centerLatitude
 predicate foundation:centerLongitude
 predicate foundation:color
-predicate foundation:componentActionsSchema
-predicate foundation:componentContractHash
-predicate foundation:componentContractVersion
-predicate foundation:componentExamples
-predicate foundation:componentId
-predicate foundation:componentIntent
-predicate foundation:componentManifestVersion
-predicate foundation:componentPropsSchema
 predicate foundation:contextWindow
 predicate foundation:continent
 predicate foundation:countryCode
@@ -4670,11 +4636,6 @@ predicate foundation:supportsCompression
 predicate foundation:timezone
 predicate foundation:toolDescription
 predicate foundation:versionNumber
-predicate foundation:widgetDefaultHeight
-predicate foundation:widgetDefaultWidth
-predicate foundation:widgetSupportedClass
-predicate foundation:widgetTypeId
-predicate foundation:widgetUsageNote
 predicate http://purl.org/dc/elements/1.1/description
 predicate http://purl.org/dc/terms/description
 predicate http://purl.org/dc/terms/isReplacedBy
@@ -4802,7 +4763,6 @@ vocabulary-iri foundation:icon-material-symbols-name-diversity_3
 vocabulary-iri foundation:icon-material-symbols-name-domain
 vocabulary-iri foundation:icon-material-symbols-name-done_all
 vocabulary-iri foundation:icon-material-symbols-name-draft
-vocabulary-iri foundation:icon-material-symbols-name-dynamic_form
 vocabulary-iri foundation:icon-material-symbols-name-edit
 vocabulary-iri foundation:icon-material-symbols-name-edit_attributes
 vocabulary-iri foundation:icon-material-symbols-name-email
@@ -5987,5 +5947,3 @@ vocabulary-iri unit:USD
 vocabulary-iri xsd:anySimpleType
 vocabulary-iri xsd:duration
 vocabulary-iri xsd:nonNegativeInteger
-subject foundation:SemanticComponentDefinition_Information_v0
-subject foundation:SemanticComponentDefinition_Records_v1

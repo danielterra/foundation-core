@@ -91,6 +91,108 @@ pub struct PropertyRestriction<'a> {
     pub max: Option<u32>,
 }
 
+/// Add a direct maximum restriction without replacing existing class restrictions.
+///
+/// Joins an existing transaction or starts its own immediate transaction.
+/// Ambiguous or conflicting existing restrictions are rejected without writing.
+pub fn add_class_max_cardinality(
+    conn: &mut Connection,
+    class_iri: &str,
+    property_iri: &str,
+    max: u32,
+    origin: &str,
+) -> Result<()> {
+    use crate::eavto::{store, Object, Triple};
+    use sha2::{Digest, Sha256};
+
+    let apply = |conn: &mut Connection| -> std::result::Result<(), String> {
+        let inspect = || -> Result<(bool, bool)> {
+            let links = query::get_by_entity_predicate(conn, class_iri, "rdfs:subClassOf")?;
+            let mut direct = false;
+            for link in links.triples {
+                let Some(node) = link.object.as_iri().filter(|iri| iri.starts_with("_:")) else { continue };
+                let facts = query::get_by_entity(conn, node)?;
+                let is_restriction = facts.triples.iter().any(|t| t.predicate == "rdf:type" && t.object.as_iri() == Some(owl::RESTRICTION));
+                let properties: Vec<_> = facts.triples.iter().filter(|t| t.predicate == owl::ON_PROPERTY).collect();
+                if is_restriction && properties.iter().any(|t| t.object.as_iri() == Some(property_iri)) {
+                    direct = true;
+                    if properties.len() != 1 || facts.triples.iter().any(|t| !matches!(t.predicate.as_str(), "rdf:type" | "owl:onProperty" | "owl:cardinality" | "owl:minCardinality" | "owl:maxCardinality")) {
+                        return Err(OwlError::InvalidOperation(format!("Ambiguous restriction on {property_iri}")));
+                    }
+                    for predicate in [owl::CARDINALITY, owl::MIN_CARDINALITY, owl::MAX_CARDINALITY] {
+                        let values: Vec<_> = facts.triples.iter().filter(|t| t.predicate == predicate).collect();
+                        if values.len() > 1 || values.iter().any(|t| !matches!(t.object, Object::Integer(v) if v >= 0 && v <= u32::MAX as i64)) {
+                            return Err(OwlError::InvalidOperation(format!("Invalid cardinality for {property_iri}")));
+                        }
+                    }
+                }
+            }
+            // Inspect every ancestor independently: the public getter applies
+            // precedence and can hide restrictions on other parents.
+            let mut visited = std::collections::HashSet::new();
+            visited.insert(class_iri.to_string());
+            let mut pending = vec![class_iri.to_string()];
+            while let Some(current) = pending.pop() {
+                let links = query::get_by_entity_predicate(conn, &current, "rdfs:subClassOf")?;
+                let mut has_parent = false;
+                for link in links.triples {
+                    let Some(node) = link.object.as_iri() else { continue };
+                    if node.starts_with("_:") {
+                        if current != class_iri {
+                            let properties = query::get_by_entity_predicate(conn, node, owl::ON_PROPERTY)?;
+                            if properties.triples.iter().any(|t| t.object.as_iri() == Some(property_iri)) {
+                                return Err(OwlError::InvalidOperation(format!("Inherited restriction on {property_iri} requires review")));
+                            }
+                        }
+                    } else {
+                        has_parent = true;
+                        if visited.insert(node.to_string()) { pending.push(node.to_string()); }
+                    }
+                }
+                if !has_parent && current != "owl:Thing" && visited.insert("owl:Thing".to_string()) {
+                    pending.push("owl:Thing".to_string());
+                }
+            }
+            let restrictions = get_class_cardinality_restrictions(conn, class_iri)?;
+            let relevant: Vec<_> = restrictions.iter().filter(|r| r.property_iri == property_iri).collect();
+            if !direct && !relevant.is_empty() {
+                return Err(OwlError::InvalidOperation(format!("Inherited restriction on {property_iri} would be shadowed")));
+            }
+            let mut satisfied = false;
+            for r in relevant {
+                if r.min.is_some_and(|value| value > max)
+                    || r.exact.is_some_and(|value| value != max)
+                    || r.max.is_some_and(|value| value != max)
+                {
+                    return Err(OwlError::InvalidOperation(format!("Conflicting restriction on {property_iri}")));
+                }
+                satisfied |= r.max == Some(max) || r.exact == Some(max);
+            }
+            Ok((direct, satisfied))
+        };
+        let (_, satisfied) = inspect().map_err(|e| e.to_string())?;
+        if satisfied { return Ok(()); }
+
+        let hash = Sha256::digest(format!("{class_iri}\0{property_iri}\0{max}\0add-max").as_bytes());
+        let node = format!("_:max_{}", hash.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        if !query::get_by_entity(conn, &node).map_err(|e| e.to_string())?.triples.is_empty() {
+            return Err(format!("Restriction node already exists: {node}"));
+        }
+        store::append_triples(conn, &[
+            Triple::new(&node, "rdf:type", Object::Iri(owl::RESTRICTION.to_string())),
+            Triple::new(&node, owl::ON_PROPERTY, Object::Iri(property_iri.to_string())),
+            Triple::new(&node, owl::MAX_CARDINALITY, Object::Integer(max as i64)),
+            Triple::new(class_iri, "rdfs:subClassOf", Object::Blank(node)),
+        ], origin).map_err(|e| e.to_string())?;
+        Ok(())
+    };
+    if conn.is_autocommit() {
+        store::with_transaction(conn, apply).map_err(OwlError::InvalidOperation)
+    } else {
+        store::with_savepoint(conn, apply).map_err(OwlError::InvalidOperation)
+    }
+}
+
 /// Get all cardinality restrictions for a class, including those inherited from parent classes.
 ///
 /// This queries for owl:Restriction nodes that are part of the class definition:

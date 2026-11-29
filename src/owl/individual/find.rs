@@ -34,6 +34,16 @@ impl Individual {
             .map_err(|e| OwlError::DatabaseError(e.to_string()))
     }
 
+    /// Count the distinct direct-class matches without materializing their IRIs.
+    pub fn count_by_class_and_properties(
+        conn: &Connection,
+        class_iri: &str,
+        properties: &[(&str, &str)],
+    ) -> Result<usize> {
+        query::count_by_class_and_properties(conn, class_iri, properties)
+            .map_err(|e| OwlError::DatabaseError(e.to_string()))
+    }
+
     pub fn find_by_class_with_date_range(
         conn: &Connection,
         class_iri: &str,

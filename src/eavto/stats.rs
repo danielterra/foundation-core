@@ -29,9 +29,10 @@ pub fn get_stats(conn: &Connection) -> Result<DbStats, DbError> {
         |row| row.get::<_, i64>(0).map(|count| count as u64),
     )?;
 
-    let total_transactions: u64 = conn.query_row("SELECT COUNT(*) FROM transactions", [], |row| {
-        row.get::<_, i64>(0).map(|count| count as u64)
-    })?;
+    let total_transactions: u64 =
+        conn.query_row("SELECT COUNT(*) FROM transactions", [], |row| {
+            row.get::<_, i64>(0).map(|count| count as u64)
+        })?;
 
     let entities_count: u64 = conn.query_row(
         "SELECT COUNT(DISTINCT subject) FROM triples WHERE retracted = 0",

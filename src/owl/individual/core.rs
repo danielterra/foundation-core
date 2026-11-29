@@ -60,6 +60,24 @@ impl Individual {
         }))
     }
 
+    /// Checks for any current direct fact without loading properties or backlinks.
+    pub fn exists(conn: &Connection, iri: &str) -> Result<bool> {
+        Ok(query::entity_exists(conn, iri)?)
+    }
+
+    /// Returns the first typed value of a direct property at the requested snapshot.
+    pub fn first_property_value_as_of(
+        conn: &Connection,
+        iri: &str,
+        property: &str,
+        snapshot_tx: i64,
+    ) -> Result<Option<Object>> {
+        Ok(
+            query::first_by_entity_predicate_as_of(conn, iri, property, snapshot_tx)?
+                .map(|triple| triple.object),
+        )
+    }
+
     pub fn get(conn: &Connection, iri: impl Into<String>) -> Result<Option<Self>> {
         let snapshot_tx = query::current_snapshot_tx(conn)?;
         Self::get_with_property_page(
@@ -1276,6 +1294,253 @@ mod tests {
         let conn = setup_test_db();
         let result = Individual::get(&conn, "test:Nonexistent").unwrap();
         assert!(result.is_none(), "non-existent IRI must return None");
+    }
+
+    #[test]
+    fn exists_matches_get_for_current_direct_facts() {
+        let mut conn = setup_test_db();
+        let a = Triple::new("ex:partial", "ex:first", Object::Iri("ex:value".into()));
+        let b = Triple::new("ex:partial", "ex:second", Object::Iri("ex:other".into()));
+        let backlink = Triple::new("ex:source", "ex:link", Object::Iri("ex:target".into()));
+        store::assert_triples(&mut conn, &[a.clone(), b.clone(), backlink], "test").unwrap();
+        for iri in ["ex:missing", "ex:target", "ex:partial"] {
+            assert_eq!(
+                Individual::exists(&conn, iri).unwrap(),
+                Individual::get(&conn, iri).unwrap().is_some()
+            );
+        }
+        assert!(!Individual::exists(&conn, "ex:target").unwrap());
+        assert!(Individual::exists(&conn, "ex:partial").unwrap());
+        store::retract_triples(&mut conn, &[a], "test").unwrap();
+        assert!(Individual::exists(&conn, "ex:partial").unwrap());
+        store::retract_triples(&mut conn, &[b], "test").unwrap();
+        assert!(!Individual::exists(&conn, "ex:partial").unwrap());
+        assert_eq!(
+            Individual::exists(&conn, "ex:partial").unwrap(),
+            Individual::get(&conn, "ex:partial").unwrap().is_some()
+        );
+        conn.execute_batch("DROP VIEW triples_current").unwrap();
+        assert!(Individual::exists(&conn, "ex:partial").is_err());
+    }
+
+    #[test]
+    fn exists_respects_transaction_and_concurrent_wal_snapshot() {
+        let initial = setup_test_db();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("exists.db");
+        initial
+            .execute("VACUUM INTO ?1", [path.to_str().unwrap()])
+            .unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.pragma_update(None, "journal_mode", "WAL").unwrap();
+        let mut writer = Connection::open(&path).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        assert!(!Individual::exists(&reader, "ex:new").unwrap());
+        store::with_transaction(&mut writer, |conn| {
+            store::assert_triples(
+                conn,
+                &[Triple::new(
+                    "ex:new",
+                    "ex:property",
+                    Object::Iri("ex:value".into()),
+                )],
+                "test",
+            )
+            .map_err(|e| e.to_string())?;
+            assert!(Individual::exists(conn, "ex:new").unwrap());
+            Ok(())
+        })
+        .unwrap();
+        assert!(!Individual::exists(&reader, "ex:new").unwrap());
+        reader.execute_batch("COMMIT").unwrap();
+        assert!(Individual::exists(&reader, "ex:new").unwrap());
+        assert!(Individual::get(&reader, "ex:new").unwrap().is_some());
+    }
+
+    #[test]
+    fn first_property_value_matches_snapshot_order_and_types() {
+        let mut conn = setup_test_db();
+        let values = [
+            ("ex:iri", Object::Iri("ex:ref".into())),
+            ("ex:blank", Object::Blank("_:node".into())),
+            (
+                "ex:literal",
+                Object::Literal {
+                    value: "olá".into(),
+                    datatype: None,
+                    language: Some("pt".into()),
+                },
+            ),
+            ("ex:integer", Object::Integer(42)),
+            ("ex:number", Object::Number(2.5)),
+            ("ex:boolean", Object::Boolean(true)),
+            (
+                "ex:datetime",
+                Object::DateTime("2026-01-02T03:04:05Z".into()),
+            ),
+        ];
+        for (predicate, object) in values {
+            store::assert_triples(
+                &mut conn,
+                &[Triple::new("ex:subject", predicate, object)],
+                "test",
+            )
+            .unwrap();
+        }
+        let a = Triple::new("ex:subject", "ex:multiple", Object::Iri("ex:a".into()));
+        let z = Triple::new("ex:subject", "ex:multiple", Object::Iri("ex:z".into()));
+        store::assert_triples(&mut conn, &[z.clone(), a.clone()], "test").unwrap();
+        store::assert_triples(
+            &mut conn,
+            &[
+                Triple::new("ex:subject", "ex:tie", Object::Iri("ex:same".into())),
+                Triple::new(
+                    "ex:subject",
+                    "ex:tie",
+                    Object::Literal {
+                        value: "ex:same".into(),
+                        datatype: None,
+                        language: None,
+                    },
+                ),
+            ],
+            "test",
+        )
+        .unwrap();
+        let old = query::current_snapshot_tx(&conn).unwrap();
+        for predicate in [
+            "ex:iri",
+            "ex:blank",
+            "ex:literal",
+            "ex:integer",
+            "ex:number",
+            "ex:boolean",
+            "ex:datetime",
+            "ex:multiple",
+            "ex:tie",
+            "ex:missing",
+        ] {
+            let expected =
+                query::get_by_entity_predicate_as_of(&conn, "ex:subject", predicate, old)
+                    .unwrap()
+                    .triples
+                    .into_iter()
+                    .next()
+                    .map(|t| format!("{:?}", t.object));
+            let actual =
+                Individual::first_property_value_as_of(&conn, "ex:subject", predicate, old)
+                    .unwrap()
+                    .map(|o| format!("{o:?}"));
+            assert_eq!(actual, expected, "{predicate}");
+        }
+        assert!(
+            matches!(Individual::first_property_value_as_of(&conn, "ex:subject", "ex:multiple", old).unwrap(), Some(Object::Iri(v)) if v == "ex:a")
+        );
+        store::retract_triples(&mut conn, &[a, z], "test").unwrap();
+        let now = query::current_snapshot_tx(&conn).unwrap();
+        assert!(
+            Individual::first_property_value_as_of(&conn, "ex:subject", "ex:multiple", now)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            Individual::first_property_value_as_of(&conn, "ex:subject", "ex:multiple", old)
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn first_property_value_respects_transaction_and_wal_snapshot() {
+        let initial = setup_test_db();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("first-value.db");
+        initial
+            .execute("VACUUM INTO ?1", [path.to_str().unwrap()])
+            .unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.pragma_update(None, "journal_mode", "WAL").unwrap();
+        let mut writer = Connection::open(&path).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let old = query::current_snapshot_tx(&reader).unwrap();
+        store::with_transaction(&mut writer, |conn| {
+            store::assert_triples(
+                conn,
+                &[Triple::new("ex:new", "ex:property", Object::Integer(7))],
+                "test",
+            )
+            .map_err(|e| e.to_string())?;
+            let tx = query::current_snapshot_tx(conn).unwrap();
+            assert!(matches!(
+                Individual::first_property_value_as_of(conn, "ex:new", "ex:property", tx).unwrap(),
+                Some(Object::Integer(7))
+            ));
+            Ok(())
+        })
+        .unwrap();
+        assert!(
+            Individual::first_property_value_as_of(&reader, "ex:new", "ex:property", old)
+                .unwrap()
+                .is_none()
+        );
+        reader.execute_batch("COMMIT").unwrap();
+        let now = query::current_snapshot_tx(&reader).unwrap();
+        assert!(matches!(
+            Individual::first_property_value_as_of(&reader, "ex:new", "ex:property", now).unwrap(),
+            Some(Object::Integer(7))
+        ));
+    }
+
+    #[test]
+    #[ignore = "synthetic backlink performance measurement"]
+    fn exists_avoids_loading_many_backlinks() {
+        let mut conn = setup_test_db();
+        conn.execute_batch("CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0").unwrap();
+        let mut facts = vec![Triple::new(
+            "ex:target",
+            "ex:label",
+            Object::Iri("ex:value".into()),
+        )];
+        facts.extend((0..10_000).map(|i| {
+            Triple::new(
+                format!("ex:source-{i}"),
+                "ex:link",
+                Object::Iri("ex:target".into()),
+            )
+        }));
+        store::assert_triples(&mut conn, &facts, "test").unwrap();
+        let start = std::time::Instant::now();
+        let prior = Individual::get(&conn, "ex:target").unwrap().is_some();
+        let prior_time = start.elapsed();
+        let start = std::time::Instant::now();
+        let current = Individual::exists(&conn, "ex:target").unwrap();
+        let current_time = start.elapsed();
+        let snapshot = query::current_snapshot_tx(&conn).unwrap();
+        let start = std::time::Instant::now();
+        let value =
+            Individual::first_property_value_as_of(&conn, "ex:target", "ex:label", snapshot)
+                .unwrap();
+        let value_time = start.elapsed();
+        assert!(matches!(value, Some(Object::Iri(v)) if v == "ex:value"));
+        let lookup_plan = conn.prepare("EXPLAIN QUERY PLAN SELECT t.subject, t.predicate, t.object, t.object_value, t.object_datatype, t.object_language, t.object_type, t.object_number, t.object_integer, t.object_boolean, t.tx, t.origin_id, t.retracted, t.created_at FROM triples t WHERE t.subject = ?1 AND t.predicate = ?2 AND t.tx = (SELECT MAX(tx) FROM triples WHERE subject = ?1 AND predicate = ?2 AND tx <= ?3) AND t.retracted = 0 ORDER BY t.tx DESC, COALESCE(t.object, t.object_value) ASC LIMIT 1").unwrap()
+            .query_map(rusqlite::params!["ex:target", "ex:label", snapshot], |row| row.get::<_, String>(3)).unwrap().collect::<std::result::Result<Vec<_>, _>>().unwrap();
+        assert!(
+            lookup_plan.iter().any(|line| line.contains("INDEX")),
+            "{lookup_plan:?}"
+        );
+        let plan: String = conn
+            .query_row(
+                "EXPLAIN QUERY PLAN SELECT 1 FROM triples_current WHERE subject = ?1 LIMIT 1",
+                ["ex:target"],
+                |row| row.get(3),
+            )
+            .unwrap();
+        assert!(
+            plan.contains("idx_cur_spo") || plan.contains("idx_spr"),
+            "{plan}"
+        );
+        assert!(prior && current);
+        eprintln!("get={prior_time:?} exists={current_time:?} first_value={value_time:?} plan={lookup_plan:?}");
     }
 
     #[test]

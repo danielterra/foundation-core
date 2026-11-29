@@ -4,6 +4,90 @@ use rusqlite::Connection;
 #[cfg(any(test, feature = "test-helpers"))]
 use super::{Object, Triple};
 
+/// Opens a previously initialized temporary fixture without running application startup.
+#[cfg(any(test, feature = "test-helpers"))]
+pub fn open_isolated_fixture_executor(path: &std::path::Path) -> Result<super::DbExecutor, String> {
+    validate_fixture_path(path)?;
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|error| error.to_string())?;
+    conn.execute_batch(
+        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA journal_size_limit=33554432;",
+    )
+    .map_err(|error| error.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(30))
+        .map_err(|error| error.to_string())?;
+    Ok(super::DbExecutor::new(conn, path.to_path_buf()))
+}
+
+/// Checkpoints and copies an isolated fixture while its serialized writer is held.
+#[cfg(any(test, feature = "test-helpers"))]
+pub async fn snapshot_isolated_fixture(
+    executor: &super::DbExecutor,
+    source: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    validate_fixture_path(source)?;
+    validate_fixture_path(destination)?;
+    if source == destination {
+        return Err("fixture source and destination must differ".into());
+    }
+    if std::fs::symlink_metadata(destination).is_ok() {
+        return Err("fixture snapshot destination already exists".into());
+    }
+    let source = source.to_path_buf();
+    let destination = destination.to_path_buf();
+    executor
+        .write(move |conn| {
+            let actual_path: String = conn
+                .query_row("PRAGMA database_list", [], |row| row.get(2))
+                .map_err(|error| error.to_string())?;
+            let actual = std::fs::canonicalize(actual_path).map_err(|error| error.to_string())?;
+            let expected = std::fs::canonicalize(&source).map_err(|error| error.to_string())?;
+            if actual != expected {
+                return Err("fixture source does not belong to this executor".into());
+            }
+            let (busy, _, _): (i64, i64, i64) = conn
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(|error| error.to_string())?;
+            if busy != 0 {
+                return Err("fixture WAL checkpoint has active readers".into());
+            }
+            let mut input = std::fs::File::open(&source).map_err(|error| error.to_string())?;
+            let mut output = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&destination)
+                .map_err(|error| error.to_string())?;
+            std::io::copy(&mut input, &mut output).map_err(|error| error.to_string())?;
+            Ok(String::new())
+        })
+        .await?;
+    Ok(())
+}
+
+#[cfg(any(test, feature = "test-helpers"))]
+fn validate_fixture_path(path: &std::path::Path) -> Result<(), String> {
+    let temp = std::fs::canonicalize(std::env::temp_dir()).map_err(|error| error.to_string())?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "fixture path has no parent".to_string())?;
+    let parent = std::fs::canonicalize(parent).map_err(|error| error.to_string())?;
+    if !parent.starts_with(temp) {
+        return Err("fixture must be inside the temporary directory".into());
+    }
+    if path.exists() {
+        let resolved = std::fs::canonicalize(path).map_err(|error| error.to_string())?;
+        let temp =
+            std::fs::canonicalize(std::env::temp_dir()).map_err(|error| error.to_string())?;
+        if !resolved.starts_with(temp) {
+            return Err("fixture must not resolve outside the temporary directory".into());
+        }
+    }
+    Ok(())
+}
+
 #[cfg(any(test, feature = "test-helpers"))]
 pub fn setup_test_db() -> Connection {
     let conn = Connection::open_in_memory().expect("Failed to open in-memory database");
@@ -128,4 +212,79 @@ pub fn assert_triple_exists(conn: &Connection, subject: &str, predicate: &str) {
 pub fn get_active_triple_count(conn: &Connection) -> i64 {
     conn.query_row("SELECT COUNT(*) FROM triples_current", [], |row| row.get(0))
         .expect("Failed to count triples")
+}
+
+#[cfg(test)]
+mod isolated_fixture_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn snapshot_preserves_committed_wal_facts_and_production_indexes() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.sqlite");
+        let copy = directory.path().join("copy.sqlite");
+        let conn = super::super::initialize_db(&source).unwrap();
+        let executor = super::super::DbExecutor::new(conn, source.clone());
+        executor
+            .write(|conn| {
+                super::super::store::assert_triples(
+                    conn,
+                    &[Triple::new(
+                        "test:fixture",
+                        "test:value",
+                        Object::Integer(37),
+                    )],
+                    "isolated-fixture-test",
+                )
+                .map_err(|error| error.to_string())?;
+                Ok(String::new())
+            })
+            .await
+            .unwrap();
+        snapshot_isolated_fixture(&executor, &source, &copy)
+            .await
+            .unwrap();
+        assert!(snapshot_isolated_fixture(&executor, &source, &copy)
+            .await
+            .is_err());
+        let wrong_source = directory.path().join("wrong.sqlite");
+        std::fs::write(&wrong_source, b"not the executor database").unwrap();
+        assert!(snapshot_isolated_fixture(
+            &executor,
+            &wrong_source,
+            &directory.path().join("wrong-copy.sqlite")
+        )
+        .await
+        .is_err());
+        let copied = open_isolated_fixture_executor(&copy).unwrap();
+        let result = copied
+            .read(|conn| {
+                let count: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM triples_current WHERE subject='test:fixture' AND predicate='test:value'",
+                    [],
+                    |row| row.get(0),
+                ).map_err(|error| error.to_string())?;
+                let index_count: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_cur_pos'",
+                    [],
+                    |row| row.get(0),
+                ).map_err(|error| error.to_string())?;
+                let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))
+                    .map_err(|error| error.to_string())?;
+                Ok(format!("{count}:{index_count}:{mode}"))
+            })
+            .await
+            .unwrap();
+        assert_eq!(result, "1:1:wal");
+        assert!(open_isolated_fixture_executor(&directory.path().join("missing.sqlite")).is_err());
+        #[cfg(unix)]
+        {
+            let outside = std::env::current_exe().unwrap();
+            if !outside.starts_with(std::env::temp_dir()) {
+                let link = directory.path().join("outside-link.sqlite");
+                std::os::unix::fs::symlink(outside, &link).unwrap();
+                assert!(open_isolated_fixture_executor(&link).is_err());
+            }
+        }
+    }
 }

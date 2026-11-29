@@ -1019,7 +1019,6 @@ foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1781300928665 .
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:UnitedKingdom .
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:UnitedStates .
-foundation:CoreOntologyRegistry foundation:includesIndividual foundation:WidgetType_1793923655031 .
 foundation:CoreOntologyRegistry foundation:includesIndividual qudt:Aspect .
 foundation:CoreOntologyRegistry foundation:includesIndividual qudt:BigEndian .
 foundation:CoreOntologyRegistry foundation:includesIndividual qudt:BitEncoding .
@@ -4536,11 +4535,6 @@ foundation:JobOccupation rdfs:comment "A job role with CBO (Classificação Bras
 foundation:JobOccupation rdfs:label "Ocupação Profissional"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:JobOccupation rdfs:seeAlso "\nRepresents a standardized job occupation according to the Brazilian CBO\n(Classificação Brasileira de Ocupações) classification system.\n\nCBO is maintained by the Brazilian Ministry of Labor and is used for\nofficial employment records, labor statistics, and tax purposes.\n\nCardinality constraints:\n- cboCode: exactly 1 (required - CBO code is mandatory)\n- occupationTitle: exactly 1 (required - must have a title)\n- occupationDescription: 0-1 (one description per occupation)\n\nExample:\n  :softwareEngineerJob a foundation:JobOccupation ;\n      foundation:cboCode \"2124-05\" ;\n      foundation:occupationTitle \"Engenheiro de Software\" ;\n      foundation:occupationDescription \"Desenvolve sistemas e aplicações de software\" .\n\n  :dataScientistJob a foundation:JobOccupation ;\n      foundation:cboCode \"2031-05\" ;\n      foundation:occupationTitle \"Cientista de Dados\" ;\n      foundation:occupationDescription \"Analisa e interpreta dados complexos\" .\n"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:JobOccupation rdfs:subClassOf foundation:AbstractContinuant .
-foundation:JsonRenderSpec foundation:hasIcon foundation:icon-material-symbols-name-dynamic_form .
-foundation:JsonRenderSpec rdf:type owl:Class .
-foundation:JsonRenderSpec rdfs:comment "A JSON Render specification stored in the knowledge graph that defines a dynamic UI rendered by the json_render widget on the blackboard. The AI Agent generates this spec declaratively and the widget renders it natively using the Foundation catalog of components."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:JsonRenderSpec rdfs:label "Json Render Spec"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:JsonRenderSpec rdfs:subClassOf foundation:AbstractContinuant .
 foundation:KPI foundation:allowedStatus foundation:Completed .
 foundation:KPI foundation:allowedStatus foundation:InProgress .
 foundation:KPI foundation:allowedStatus foundation:Pending .
@@ -5388,11 +5382,6 @@ foundation:ScreenCapture rdf:type owl:Class .
 foundation:ScreenCapture rdfs:comment "Captured media from the user's screen — either a screenshot (PNG/JPEG) or a screen recording (WebM). Stores the original capture, the AI-generated description, and metadata about the capture context (focus instruction, quality, duration, model used). Created by the capture_screenshot and capture_screen_recording TauriCommands + MCPTools."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:ScreenCapture rdfs:label "Captura de Tela"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:ScreenCapture rdfs:subClassOf foundation:MediaAnalysis .
-foundation:SemanticComponentDefinition foundation:hasIcon foundation:icon-material-symbols-name-widgets .
-foundation:SemanticComponentDefinition rdf:type owl:Class .
-foundation:SemanticComponentDefinition rdfs:comment "Ontology-readable contract for one semantic json-render component, generated from the runtime renderer catalog. Stores component identity, intent, JSON schemas, examples, and catalog version for on-demand agent discovery."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:SemanticComponentDefinition rdfs:label "Definição de Componente Semântico"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:SemanticComponentDefinition rdfs:subClassOf foundation:AbstractContinuant .
 foundation:Service foundation:hasIcon foundation:icon-material-symbols-name-handyman .
 foundation:Service foundation:lastUpdatedAt "2026-03-04T04:10:28Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:Service rdf:type owl:Class .
@@ -6048,16 +6037,6 @@ foundation:WidgetType rdf:type owl:Class .
 foundation:WidgetType rdfs:comment "Defines a type of blackboard widget — its programmatic ID, supported entity class, default dimensions, and optional AI usage instructions."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:WidgetType rdfs:label "Tipo de Widget"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:WidgetType rdfs:subClassOf foundation:AbstractContinuant .
-foundation:WidgetType_1793923655031 foundation:hasIcon foundation:icon-material-symbols-name-category .
-foundation:WidgetType_1793923655031 foundation:lastUpdatedAt "2026-11-09T03:41:54.709061+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
-foundation:WidgetType_1793923655031 foundation:widgetDefaultHeight "500"^^<http://www.w3.org/2001/XMLSchema#decimal> .
-foundation:WidgetType_1793923655031 foundation:widgetDefaultWidth "700"^^<http://www.w3.org/2001/XMLSchema#decimal> .
-foundation:WidgetType_1793923655031 foundation:widgetSupportedClass "foundation:JsonRenderSpec"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:WidgetType_1793923655031 foundation:widgetTypeId "semantic_json_render"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:WidgetType_1793923655031 foundation:widgetUsageNote "Before composing or editing a semantic widget, search for foundation:SemanticComponentDefinition by componentId and use its highest componentContractVersion; read intent, schemas, actions, and examples with describe_individual. Every generated or updated JsonRenderSpec is linked automatically to the exact component contract versions used. When a contract hash changes, find specs linked to the old version through foundation:usesComponentContract and adapt only those, preserving intent and entity/property bindings; leave unaffected specs untouched. Specs are declarative data only: no JavaScript, HTML, callbacks, external modules, direct graph mutations, or destructive actions."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:WidgetType_1793923655031 rdf:type foundation:WidgetType .
-foundation:WidgetType_1793923655031 rdfs:comment "Renders declarative UI specs through a semantic component catalog that resolves presentation from user intent and context."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:WidgetType_1793923655031 rdfs:label "Semantic JSON Render"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:WoodPriceQuote foundation:hasIcon foundation:icon-material-symbols-name-sell .
 foundation:WoodPriceQuote rdf:type owl:Class .
 foundation:WoodPriceQuote rdfs:comment "Um fato de preço: quanto custa um tipo de madeira, numa dimensão e unidade específicas, numa data específica, com fonte declarada. Preço sem data e sem fonte não é cotação."^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -7553,51 +7532,11 @@ foundation:completedAt rdfs:comment "When the task was completed"^^<http://www.w
 foundation:completedAt rdfs:domain foundation:Task .
 foundation:completedAt rdfs:label "Concluído em"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:completedAt rdfs:range xsd:dateTime .
-foundation:componentActionsSchema rdf:type owl:DatatypeProperty .
-foundation:componentActionsSchema rdfs:comment "JSON Schema describing actions the component may use."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentActionsSchema rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentActionsSchema rdfs:label "Component Actions Schema"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentActionsSchema rdfs:range xsd:string .
-foundation:componentContractHash rdf:type owl:DatatypeProperty .
-foundation:componentContractHash rdfs:comment "SHA-256 of canonical props and allowed-action schemas; equal hashes mean existing specs remain compatible with the new component contract."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentContractHash rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentContractHash rdfs:label "Component Contract Hash"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentContractHash rdfs:range xsd:string .
-foundation:componentContractVersion rdf:type owl:DatatypeProperty .
-foundation:componentContractVersion rdfs:comment "Immutable component-specific contract version. Identifies the compatible renderer contract independently from the overall catalog distribution version."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentContractVersion rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentContractVersion rdfs:label "Component Contract Version"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentContractVersion rdfs:range xsd:string .
-foundation:componentExamples rdf:type owl:DatatypeProperty .
-foundation:componentExamples rdfs:comment "Valid JSON examples for this component."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentExamples rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentExamples rdfs:label "Component Examples"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentExamples rdfs:range xsd:string .
-foundation:componentId rdf:type owl:DatatypeProperty .
-foundation:componentId rdfs:comment "Stable identifier of one semantic renderer component."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentId rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentId rdfs:label "Component ID"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentId rdfs:range xsd:string .
-foundation:componentIntent rdf:type owl:DatatypeProperty .
-foundation:componentIntent rdfs:comment "User-facing intent and conditions for using the component."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentIntent rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentIntent rdfs:label "Component Intent"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentIntent rdfs:range xsd:string .
-foundation:componentManifestVersion rdf:type owl:DatatypeProperty .
-foundation:componentManifestVersion rdfs:comment "Version or content hash of the generated catalog manifest."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentManifestVersion rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentManifestVersion rdfs:label "Component Manifest Version"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentManifestVersion rdfs:range xsd:string .
 foundation:componentOf rdf:type owl:ObjectProperty .
 foundation:componentOf rdfs:comment "O produto de software do qual este software é componente."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:componentOf rdfs:domain foundation:Software .
 foundation:componentOf rdfs:label "Componente de"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:componentOf rdfs:range foundation:SoftwareProduct .
-foundation:componentPropsSchema rdf:type owl:DatatypeProperty .
-foundation:componentPropsSchema rdfs:comment "JSON Schema describing allowed props, required fields, types, and enum values."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentPropsSchema rdfs:domain foundation:SemanticComponentDefinition .
-foundation:componentPropsSchema rdfs:label "Component Props Schema"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:componentPropsSchema rdfs:range xsd:string .
 foundation:compressionStrengthParallel qudt:hasUnit unit:MegaPA .
 foundation:compressionStrengthParallel rdf:type owl:DatatypeProperty .
 foundation:compressionStrengthParallel rdfs:domain foundation:WoodType .
@@ -8094,13 +8033,6 @@ foundation:defaultFlow rdfs:comment "The outgoing SequenceFlow taken when no con
 foundation:defaultFlow rdfs:domain foundation:automation_Gateway .
 foundation:defaultFlow rdfs:label "Fluxo Padrão"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:defaultFlow rdfs:range foundation:automation_SequenceFlow .
-foundation:defaultWidgetSpec rdf:type owl:ObjectProperty .
-foundation:defaultWidgetSpec rdfs:comment "Selects the default JsonRenderSpec for an ontology class."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:defaultWidgetSpec rdfs:comment "Selects the default JsonRenderSpec for an ontology class."^^xsd:string .
-foundation:defaultWidgetSpec rdfs:domain owl:Class .
-foundation:defaultWidgetSpec rdfs:label "Default Widget Specification"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:defaultWidgetSpec rdfs:label "Default Widget Specification"^^xsd:string .
-foundation:defaultWidgetSpec rdfs:range foundation:JsonRenderSpec .
 foundation:defaultWidgetType foundation:lastUpdatedAt "2026-04-10T03:24:29.736315+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:defaultWidgetType rdf:type owl:DatatypeProperty .
 foundation:defaultWidgetType rdfs:comment "Widget type ID to open by default when viewing instances of this class (e.g. 'workflow_execution'). Falls back to 'inspector' if not set."^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -11997,11 +11929,6 @@ foundation:rendersComponent rdfs:comment "The UIComponent rendered to the user i
 foundation:rendersComponent rdfs:domain foundation:MetaUserTask .
 foundation:rendersComponent rdfs:label "Renderiza Componente"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:rendersComponent rdfs:range foundation:UIComponent .
-foundation:rendersEntity rdf:type owl:ObjectProperty .
-foundation:rendersEntity rdfs:comment "Optional reference to the entity that this JsonRenderSpec visualizes. When set, the widget can pre-populate state with data from this entity."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:rendersEntity rdfs:domain foundation:JsonRenderSpec .
-foundation:rendersEntity rdfs:label "Renders Entity"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:rendersEntity rdfs:range owl:Thing .
 foundation:renewalPeriod foundation:lastUpdatedAt "2026-04-10T03:26:30.870404+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:renewalPeriod rdf:type owl:DatatypeProperty .
 foundation:renewalPeriod rdfs:comment "Período de renovação (ex: mensal, anual)"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -12619,11 +12546,6 @@ foundation:speaks rdfs:comment "Idiomas que uma pessoa domina"^^<http://www.w3.o
 foundation:speaks rdfs:domain foundation:Person .
 foundation:speaks rdfs:label "Fala"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:speaks rdfs:range foundation:LanguageProficiency .
-foundation:specSource rdf:type owl:DatatypeProperty .
-foundation:specSource rdfs:comment "JSON string containing the JSON Render UI specification. The AI Agent generates this spec declaratively and the json_render widget renders it natively on the blackboard."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:specSource rdfs:domain foundation:JsonRenderSpec .
-foundation:specSource rdfs:label "Spec Source"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:specSource rdfs:range xsd:string .
 foundation:sprintGoal foundation:lastUpdatedAt "2026-04-10T05:01:21.950641+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:sprintGoal rdf:type owl:DatatypeProperty .
 foundation:sprintGoal rdfs:comment "The goal of the sprint — what the team aims to achieve by the end of the iteration"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -13596,11 +13518,6 @@ foundation:usesComponent rdfs:comment "UI components used in this screen."^^<htt
 foundation:usesComponent rdfs:domain foundation:Screen .
 foundation:usesComponent rdfs:label "Usa Componente"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:usesComponent rdfs:range foundation:UIComponent .
-foundation:usesComponentContract rdf:type owl:ObjectProperty .
-foundation:usesComponentContract rdfs:comment "Exact immutable semantic component contract version used by this JSON Render specification."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:usesComponentContract rdfs:domain foundation:JsonRenderSpec .
-foundation:usesComponentContract rdfs:label "Uses Component Contract"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:usesComponentContract rdfs:range foundation:SemanticComponentDefinition .
 foundation:usesConnector rdf:type owl:ObjectProperty .
 foundation:usesConnector rdfs:comment "The external service connector this data source pulls from."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:usesConnector rdfs:domain foundation:DataSource .
@@ -13872,7 +13789,6 @@ foundation:widgetType rdfs:seeAlso "\nExample:\n  :widget_123 foundation:widgetT
 foundation:widgetTypeId foundation:lastUpdatedAt "2026-04-10T05:02:19.519340+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:widgetTypeId rdf:type owl:DatatypeProperty .
 foundation:widgetTypeId rdfs:comment "Programmatic widget type identifier. Used by the UI to determine which widget component renders this entity. Inherited or set per-instance."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:widgetTypeId rdfs:domain foundation:JsonRenderSpec .
 foundation:widgetTypeId rdfs:domain foundation:WidgetType .
 foundation:widgetTypeId rdfs:label "Widget Type ID"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:widgetTypeId rdfs:range xsd:string .

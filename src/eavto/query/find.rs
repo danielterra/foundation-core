@@ -107,6 +107,679 @@ pub fn find_by_class_and_properties(
     Ok(entities)
 }
 
+/// Count distinct current subjects matching the same direct class and equality filters as
+/// `find_by_class_and_properties`, without allocating the matching subject IRIs.
+pub fn count_by_class_and_properties(
+    conn: &Connection,
+    class_iri: &str,
+    properties: &[(&str, &str)],
+) -> Result<usize> {
+    if properties.is_empty() {
+        return Ok(0);
+    }
+
+    let use_current_indexes = has_current_count_indexes(conn)?;
+    count_by_class_and_properties_with_index_choice(
+        conn,
+        class_iri,
+        properties,
+        use_current_indexes,
+    )
+}
+
+fn count_by_class_and_properties_with_index_choice(
+    conn: &Connection,
+    class_iri: &str,
+    properties: &[(&str, &str)],
+    use_current_indexes: bool,
+) -> Result<usize> {
+    let mut sql = if use_current_indexes {
+        String::from(
+            "SELECT COUNT(DISTINCT t0.subject) FROM triples t0 INDEXED BY idx_cur_pos \
+             WHERE t0.is_current = 1 AND t0.retracted = 0 \
+             AND t0.predicate = 'rdf:type' AND t0.object = ?",
+        )
+    } else {
+        String::from(
+            "SELECT COUNT(DISTINCT t0.subject) FROM triples_current t0 \
+             WHERE t0.predicate = 'rdf:type' AND t0.object = ?",
+        )
+    };
+    let mut params = vec![SqlValue::Text(class_iri.to_owned())];
+    for (predicate, value) in properties {
+        sql.push_str(if use_current_indexes {
+            " AND EXISTS (SELECT 1 FROM triples p INDEXED BY idx_cur_spo \
+             WHERE p.is_current = 1 AND p.retracted = 0 \
+             AND p.subject = t0.subject AND p.predicate = ? \
+             AND (p.object_value = ? OR p.object = ?"
+        } else {
+            " AND EXISTS (SELECT 1 FROM triples_current p \
+             WHERE p.subject = t0.subject AND p.predicate = ? \
+             AND (p.object_value = ? OR p.object = ?"
+        });
+        params.push(SqlValue::Text((*predicate).to_owned()));
+        params.push(SqlValue::Text((*value).to_owned()));
+        params.push(SqlValue::Text((*value).to_owned()));
+        if *value == "true" || *value == "false" {
+            sql.push_str(" OR p.object_boolean = ?");
+            params.push(SqlValue::Integer(i64::from(*value == "true")));
+        }
+        sql.push_str("))");
+    }
+    let started = std::time::Instant::now();
+    let count: i64 = conn.query_row(&sql, rusqlite::params_from_iter(params.iter()), |row| {
+        row.get(0)
+    })?;
+    let query_ms = started.elapsed().as_millis();
+    if query_ms >= 500 && !cfg!(test) {
+        let plan = (|| -> rusqlite::Result<String> {
+            let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+            let rows = statement.query_map(rusqlite::params_from_iter(params.iter()), |row| {
+                row.get::<_, String>(3)
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+                .map(|steps| steps.join(" | "))
+        })()
+        .unwrap_or_else(|_| "unavailable".to_owned());
+        crate::diagnostics::log_backend(
+            "info",
+            &format!(
+                "[EAVTO] exact_class_filter_count query_ms={query_ms} filter_count={} current_indexes={use_current_indexes} plan={plan}",
+                properties.len(),
+            ),
+        );
+    }
+    Ok(usize::try_from(count)?)
+}
+
+fn has_current_count_indexes(conn: &Connection) -> Result<bool> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name IN ('idx_cur_pos', 'idx_cur_spo')",
+    )?;
+    let mut pos = false;
+    let mut spo = false;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })?;
+    for row in rows {
+        let (name, sql) = row?;
+        let Some(sql) = sql else { continue };
+        let normalized: String = sql
+            .chars()
+            .filter(|c| !c.is_whitespace() && !matches!(c, '"' | '`' | '[' | ']'))
+            .flat_map(char::to_lowercase)
+            .collect();
+        match name.as_str() {
+            "idx_cur_pos" => {
+                pos = normalized.trim_end_matches(';').ends_with(
+                    "ontriples(predicate,object,object_value)whereis_current=1andretracted=0",
+                )
+            }
+            "idx_cur_spo" => {
+                spo = normalized
+                    .trim_end_matches(';')
+                    .ends_with("ontriples(subject,predicate)whereis_current=1andretracted=0")
+            }
+            _ => {}
+        }
+    }
+    Ok(pos && spo)
+}
+
+#[cfg(test)]
+mod exact_count_tests {
+    use super::*;
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
+
+    fn literal(value: &str) -> Object {
+        Object::Literal {
+            value: value.to_owned(),
+            datatype: None,
+            language: None,
+        }
+    }
+
+    fn assert_equivalent(conn: &Connection, class: &str, filters: &[(&str, &str)]) {
+        assert_eq!(
+            count_by_class_and_properties(conn, class, filters).unwrap(),
+            find_by_class_and_properties(conn, class, filters)
+                .unwrap()
+                .len()
+        );
+    }
+
+    #[test]
+    fn exact_count_matches_existing_direct_class_query_across_current_facts() {
+        let mut conn = setup_test_db();
+        let t = |s: &str, p: &str, o: Object| Triple::new(s, p, o);
+        store::assert_triples(
+            &mut conn,
+            &[
+                t("ex:a", "rdf:type", Object::Iri("ex:Class".into())),
+                t("ex:a", "ex:tag", literal("red")),
+                t("ex:a", "ex:tag", literal("blue")),
+                t("ex:a", "ex:enabled", Object::Boolean(true)),
+                t("ex:b", "rdf:type", Object::Iri("ex:Class".into())),
+                t("ex:b", "ex:tag", Object::Iri("ex:ref".into())),
+                t("ex:b", "ex:enabled", Object::Boolean(false)),
+                t("ex:c", "rdf:type", Object::Iri("ex:Subclass".into())),
+                t("ex:c", "ex:tag", literal("red")),
+                t(
+                    "ex:Subclass",
+                    "rdfs:subClassOf",
+                    Object::Iri("ex:Class".into()),
+                ),
+            ],
+            "test",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO triples(subject,predicate,object,object_type,tx,origin_id,created_at,is_current,retracted) \
+             SELECT subject,predicate,object,object_type,tx,origin_id,created_at,is_current,retracted \
+             FROM triples WHERE subject='ex:a' AND predicate='rdf:type'",
+            [],
+        ).unwrap();
+        assert!(!has_current_count_indexes(&conn).unwrap());
+        for with_indexes in [false, true] {
+            if with_indexes {
+                conn.execute_batch("CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0; CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value) WHERE is_current = 1 AND retracted = 0;").unwrap();
+                assert!(has_current_count_indexes(&conn).unwrap());
+            }
+            for filters in [
+                vec![],
+                vec![("ex:tag", "red")],
+                vec![("ex:tag", "ex:ref")],
+                vec![("ex:enabled", "true")],
+                vec![("ex:enabled", "false")],
+                vec![("ex:tag", "red"), ("ex:enabled", "true")],
+                vec![("ex:tag", "missing")],
+            ] {
+                assert_equivalent(&conn, "ex:Class", &filters);
+            }
+        }
+        assert_eq!(
+            count_by_class_and_properties(&conn, "ex:Class", &[("ex:tag", "red")]).unwrap(),
+            1
+        );
+        store::assert_triples(&mut conn, &[t("ex:a", "ex:tag", literal("green"))], "test").unwrap();
+        assert_equivalent(&conn, "ex:Class", &[("ex:tag", "red")]);
+        assert_eq!(
+            count_by_class_and_properties(&conn, "ex:Class", &[("ex:tag", "red")]).unwrap(),
+            0
+        );
+        store::retract_triples(
+            &mut conn,
+            &[t("ex:b", "ex:tag", Object::Iri("ex:ref".into()))],
+            "test",
+        )
+        .unwrap();
+        assert_equivalent(&conn, "ex:Class", &[("ex:tag", "ex:ref")]);
+        assert_eq!(
+            count_by_class_and_properties(&conn, "ex:Class", &[("ex:tag", "ex:ref")]).unwrap(),
+            0
+        );
+        // Bound parameters handle values with SQL metacharacters safely.
+        assert_eq!(
+            count_by_class_and_properties(&conn, "ex:Class", &[("ex:tag", "'")]).unwrap(),
+            0
+        );
+        conn.execute_batch("DROP INDEX idx_cur_pos;").unwrap();
+        assert!(!has_current_count_indexes(&conn).unwrap());
+        assert_equivalent(&conn, "ex:Class", &[("ex:tag", "green")]);
+        conn.execute_batch("CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value) WHERE is_current = 1 AND retracted = 0; DROP INDEX idx_cur_spo;").unwrap();
+        assert!(!has_current_count_indexes(&conn).unwrap());
+        assert_equivalent(&conn, "ex:Class", &[("ex:tag", "green")]);
+        conn.execute_batch(
+            "CREATE INDEX idx_cur_spo ON triples(subject) WHERE is_current = 1 AND retracted = 0;",
+        )
+        .unwrap();
+        assert!(!has_current_count_indexes(&conn).unwrap());
+        assert_equivalent(&conn, "ex:Class", &[("ex:tag", "green")]);
+        conn.execute_batch("DROP INDEX idx_cur_spo; CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0; DROP INDEX idx_cur_pos; CREATE INDEX idx_cur_pos ON triples(predicate, object) WHERE is_current = 1 AND retracted = 0;").unwrap();
+        assert!(!has_current_count_indexes(&conn).unwrap());
+        assert_equivalent(&conn, "ex:Class", &[("ex:tag", "green")]);
+        conn.execute_batch("DROP INDEX idx_cur_pos; CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value) WHERE is_current = 1;").unwrap();
+        assert!(!has_current_count_indexes(&conn).unwrap());
+        assert_equivalent(&conn, "ex:Class", &[("ex:tag", "green")]);
+        conn.execute_batch("DROP VIEW triples_current;").unwrap();
+        assert!(count_by_class_and_properties(&conn, "ex:Class", &[("ex:tag", "green")]).is_err());
+    }
+
+    #[test]
+    fn exact_count_uses_the_readers_consistent_snapshot_during_concurrent_commit() {
+        let initial = setup_test_db();
+        initial.execute_batch("CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0; CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value) WHERE is_current = 1 AND retracted = 0;").unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("snapshot.db");
+        initial
+            .execute("VACUUM INTO ?1", [path.to_str().unwrap()])
+            .unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.pragma_update(None, "journal_mode", "WAL").unwrap();
+        let mut writer = Connection::open(&path).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let filters = [("ex:channel", "ex:Source")];
+        assert_equivalent(&reader, "ex:Class", &filters);
+        assert_eq!(
+            count_by_class_and_properties(&reader, "ex:Class", &filters).unwrap(),
+            0
+        );
+        store::assert_triples(
+            &mut writer,
+            &[
+                Triple::new("ex:new", "rdf:type", Object::Iri("ex:Class".into())),
+                Triple::new("ex:new", "ex:channel", Object::Iri("ex:Source".into())),
+            ],
+            "test",
+        )
+        .unwrap();
+        assert_equivalent(&reader, "ex:Class", &filters);
+        assert_eq!(
+            count_by_class_and_properties(&reader, "ex:Class", &filters).unwrap(),
+            0
+        );
+        reader.execute_batch("COMMIT").unwrap();
+        assert_equivalent(&reader, "ex:Class", &filters);
+        assert_eq!(
+            count_by_class_and_properties(&reader, "ex:Class", &filters).unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    #[ignore = "synthetic 55k-row performance measurement"]
+    fn count_55k_fixture_compares_existing_query_and_index_plan() {
+        let mut conn = setup_test_db();
+        conn.execute_batch("CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0; CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value) WHERE is_current = 1 AND retracted = 0;").unwrap();
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO transactions(origin, created_at) VALUES ('test', 0)",
+            [],
+        )
+        .unwrap();
+        let tx_id = tx.last_insert_rowid();
+        {
+            let mut stmt = tx.prepare("INSERT INTO triples(subject,predicate,object,object_type,tx,origin_id,created_at) VALUES (?1,?2,?3,'iri',?4,1,0)").unwrap();
+            for i in 0..55_000 {
+                let subject = format!("ex:item{i}");
+                stmt.execute(rusqlite::params![subject, "rdf:type", "ex:Class", tx_id])
+                    .unwrap();
+                stmt.execute(rusqlite::params![subject, "ex:channel", "ex:Source", tx_id])
+                    .unwrap();
+            }
+        }
+        tx.commit().unwrap();
+        let plan = conn.prepare("EXPLAIN QUERY PLAN SELECT COUNT(DISTINCT t.subject) FROM triples_current t WHERE t.predicate='rdf:type' AND t.object=?1 AND EXISTS (SELECT 1 FROM triples_current p WHERE p.subject=t.subject AND p.predicate=?2 AND (p.object_value=?3 OR p.object=?3))").unwrap()
+            .query_map(rusqlite::params!["ex:Class", "ex:channel", "ex:Source"], |r| r.get::<_, String>(3)).unwrap()
+            .collect::<std::result::Result<Vec<_>,_>>().unwrap().join(" | ");
+        assert!(
+            plan.contains("idx_cur_pos")
+                && (plan.contains("idx_cur_spo") || plan.contains("idx_spr")),
+            "{plan}"
+        );
+        let start = std::time::Instant::now();
+        let old = find_by_class_and_properties(&conn, "ex:Class", &[("ex:channel", "ex:Source")])
+            .unwrap();
+        let old_ms = start.elapsed().as_millis();
+        let start = std::time::Instant::now();
+        let count =
+            count_by_class_and_properties(&conn, "ex:Class", &[("ex:channel", "ex:Source")])
+                .unwrap();
+        let count_ms = start.elapsed().as_millis();
+        assert_eq!(count, old.len());
+        assert_eq!(count, 55_000);
+        eprintln!("count_55k old_ms={old_ms} count_ms={count_ms} plan={plan}");
+    }
+
+    #[test]
+    #[ignore = "synthetic 55k subjects with historical versions"]
+    fn count_55k_with_history_compares_current_indexes() {
+        let mut conn = setup_test_db();
+        conn.execute_batch("CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0; CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value) WHERE is_current = 1 AND retracted = 0;").unwrap();
+        let tx = conn.transaction().unwrap();
+        tx.execute(
+            "INSERT INTO transactions(origin, created_at) VALUES ('test', 0)",
+            [],
+        )
+        .unwrap();
+        let tx_id = tx.last_insert_rowid();
+        {
+            let mut stmt = tx.prepare("INSERT INTO triples(subject,predicate,object,object_value,object_type,tx,origin_id,created_at,is_current) VALUES (?1,?2,?3,?4,?5,?6,1,0,?7)").unwrap();
+            for i in 0..55_000 {
+                let s = format!("ex:item{i}");
+                stmt.execute(rusqlite::params![
+                    s,
+                    "rdf:type",
+                    Some("ex:Class"),
+                    None::<&str>,
+                    "iri",
+                    tx_id,
+                    1
+                ])
+                .unwrap();
+                stmt.execute(rusqlite::params![
+                    s,
+                    "ex:origin",
+                    None::<&str>,
+                    Some("history"),
+                    "literal",
+                    tx_id,
+                    1
+                ])
+                .unwrap();
+                if i % 100 == 0 {
+                    stmt.execute(rusqlite::params![
+                        s,
+                        "rdf:type",
+                        Some("ex:Class"),
+                        None::<&str>,
+                        "iri",
+                        tx_id,
+                        1
+                    ])
+                    .unwrap();
+                    stmt.execute(rusqlite::params![
+                        s,
+                        "ex:origin",
+                        None::<&str>,
+                        Some("history"),
+                        "literal",
+                        tx_id,
+                        1
+                    ])
+                    .unwrap();
+                    stmt.execute(rusqlite::params![
+                        s,
+                        "ex:rare",
+                        None::<&str>,
+                        Some("rare"),
+                        "literal",
+                        tx_id,
+                        1
+                    ])
+                    .unwrap();
+                }
+                if i == 0 {
+                    stmt.execute(rusqlite::params![
+                        s,
+                        "rdf:type",
+                        Some("ex:RareClass"),
+                        None::<&str>,
+                        "iri",
+                        tx_id,
+                        1
+                    ])
+                    .unwrap();
+                }
+                for _ in 0..8 {
+                    stmt.execute(rusqlite::params![
+                        s,
+                        "ex:origin",
+                        None::<&str>,
+                        Some("previous"),
+                        "literal",
+                        tx_id,
+                        0
+                    ])
+                    .unwrap();
+                }
+            }
+            for i in 0..100_000 {
+                let s = format!("ex:other{i}");
+                stmt.execute(rusqlite::params![
+                    s,
+                    "rdf:type",
+                    Some("ex:OtherClass"),
+                    None::<&str>,
+                    "iri",
+                    tx_id,
+                    1
+                ])
+                .unwrap();
+                stmt.execute(rusqlite::params![
+                    s,
+                    "ex:other",
+                    None::<&str>,
+                    Some("other"),
+                    "literal",
+                    tx_id,
+                    1
+                ])
+                .unwrap();
+            }
+        }
+        tx.commit().unwrap();
+        conn.execute_batch("ANALYZE triples").unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("count-55k.db");
+        conn.execute("VACUUM INTO ?1", [path.to_str().unwrap()])
+            .unwrap();
+        drop(conn);
+        let filters = [("ex:origin", "history")];
+        let forced_sql = "SELECT COUNT(DISTINCT t.subject) FROM triples t INDEXED BY idx_cur_pos WHERE t.is_current=1 AND t.retracted=0 AND t.predicate='rdf:type' AND t.object=?1 AND EXISTS (SELECT 1 FROM triples p INDEXED BY idx_cur_spo WHERE p.is_current=1 AND p.retracted=0 AND p.subject=t.subject AND p.predicate=?2 AND (p.object_value=?3 OR p.object=?3))";
+        let join_sql = "SELECT COUNT(DISTINCT t.subject) FROM triples t INDEXED BY idx_cur_pos JOIN triples p INDEXED BY idx_cur_spo ON p.subject=t.subject WHERE t.is_current=1 AND t.retracted=0 AND t.predicate='rdf:type' AND t.object=?1 AND p.is_current=1 AND p.retracted=0 AND p.predicate=?2 AND (p.object_value=?3 OR p.object=?3)";
+        let grouped_class_sql = "SELECT COUNT(*) FROM (SELECT t.subject FROM triples t INDEXED BY idx_cur_spo WHERE t.is_current=1 AND t.retracted=0 AND t.predicate='rdf:type' AND t.object=?1 AND EXISTS (SELECT 1 FROM triples p INDEXED BY idx_cur_spo WHERE p.is_current=1 AND p.retracted=0 AND p.subject=t.subject AND p.predicate=?2 AND (p.object_value=?3 OR p.object=?3)) GROUP BY t.subject)";
+        let filter_first_sql = "SELECT COUNT(DISTINCT p.subject) FROM triples p INDEXED BY idx_cur_pos WHERE p.is_current=1 AND p.retracted=0 AND p.predicate=?2 AND (p.object_value=?3 OR p.object=?3) AND EXISTS (SELECT 1 FROM triples t INDEXED BY idx_cur_spo WHERE t.is_current=1 AND t.retracted=0 AND t.subject=p.subject AND t.predicate='rdf:type' AND t.object=?1)";
+        let grouped_filter_sql = "SELECT COUNT(*) FROM (SELECT p.subject FROM triples p INDEXED BY idx_cur_spo WHERE p.is_current=1 AND p.retracted=0 AND p.predicate=?2 AND (p.object_value=?3 OR p.object=?3) AND EXISTS (SELECT 1 FROM triples t INDEXED BY idx_cur_spo WHERE t.is_current=1 AND t.retracted=0 AND t.subject=p.subject AND t.predicate='rdf:type' AND t.object=?1) GROUP BY p.subject)";
+        let default_sql = "SELECT COUNT(DISTINCT t.subject) FROM triples_current t WHERE t.predicate='rdf:type' AND t.object=?1 AND EXISTS (SELECT 1 FROM triples_current p WHERE p.subject=t.subject AND p.predicate=?2 AND (p.object_value=?3 OR p.object=?3))";
+        let conn = Connection::open(&path).unwrap();
+        for (name, sql) in [
+            ("default", default_sql),
+            ("forced_exists", forced_sql),
+            ("forced_join", join_sql),
+            ("grouped_class", grouped_class_sql),
+            ("filter_first", filter_first_sql),
+            ("grouped_filter", grouped_filter_sql),
+        ] {
+            let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let plan = statement
+                .query_map(rusqlite::params!["ex:Class", "ex:origin", "history"], |r| {
+                    r.get::<_, String>(3)
+                })
+                .unwrap()
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .unwrap();
+            eprintln!("count_55k_history_disk strategy={name} plan={plan:?}");
+        }
+        drop(conn);
+        let mut values = vec![Vec::new(); 6];
+        for round in 0..6 {
+            let order = if round % 2 == 0 {
+                [0, 1, 2, 3, 4, 5]
+            } else {
+                [5, 4, 3, 2, 1, 0]
+            };
+            for strategy in order {
+                // Reopen to clear the SQLite page cache; this does not flush the OS cache.
+                let conn = Connection::open(&path).unwrap();
+                for warm in [false, true] {
+                    let started = std::time::Instant::now();
+                    let result = match strategy {
+                        0 => count_by_class_and_properties_with_index_choice(
+                            &conn, "ex:Class", &filters, false,
+                        )
+                        .unwrap(),
+                        1 => count_by_class_and_properties(&conn, "ex:Class", &filters).unwrap(),
+                        _ => conn
+                            .query_row(
+                                [
+                                    join_sql,
+                                    grouped_class_sql,
+                                    filter_first_sql,
+                                    grouped_filter_sql,
+                                ][strategy - 2],
+                                rusqlite::params!["ex:Class", "ex:origin", "history"],
+                                |r| r.get::<_, i64>(0),
+                            )
+                            .unwrap() as usize,
+                    };
+                    assert_eq!(result, 55_000);
+                    values[strategy].push((warm, started.elapsed().as_micros()));
+                }
+            }
+        }
+        for (name, samples) in [
+            "default",
+            "forced_exists",
+            "forced_join",
+            "grouped_class",
+            "filter_first",
+            "grouped_filter",
+        ]
+        .into_iter()
+        .zip(values)
+        {
+            eprintln!("count_55k_history_disk strategy={name} elapsed_us={samples:?}");
+        }
+        let mut rare_values = vec![Vec::new(); 4];
+        for round in 0..6 {
+            let order = if round % 2 == 0 {
+                [0, 1, 2, 3]
+            } else {
+                [3, 2, 1, 0]
+            };
+            for strategy in order {
+                let conn = Connection::open(&path).unwrap();
+                for warm in [false, true] {
+                    let started = std::time::Instant::now();
+                    let sql = [
+                        forced_sql,
+                        grouped_class_sql,
+                        filter_first_sql,
+                        grouped_filter_sql,
+                    ][strategy];
+                    let count: i64 = conn
+                        .query_row(
+                            sql,
+                            rusqlite::params!["ex:Class", "ex:rare", "rare"],
+                            |row| row.get(0),
+                        )
+                        .unwrap();
+                    assert_eq!(count, 550);
+                    rare_values[strategy].push((warm, started.elapsed().as_micros()));
+                }
+            }
+        }
+        for (name, samples) in [
+            "forced_exists",
+            "grouped_class",
+            "filter_first",
+            "grouped_filter",
+        ]
+        .into_iter()
+        .zip(rare_values)
+        {
+            eprintln!("count_550_rare strategy={name} elapsed_us={samples:?}");
+        }
+        let mut rare_class_values = vec![Vec::new(), Vec::new()];
+        for round in 0..6 {
+            let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
+            for strategy in order {
+                let conn = Connection::open(&path).unwrap();
+                for warm in [false, true] {
+                    let started = std::time::Instant::now();
+                    let sql = if strategy == 0 {
+                        forced_sql
+                    } else {
+                        filter_first_sql
+                    };
+                    let count: i64 = conn
+                        .query_row(
+                            sql,
+                            rusqlite::params!["ex:RareClass", "ex:origin", "history"],
+                            |row| row.get(0),
+                        )
+                        .unwrap();
+                    assert_eq!(count, 1);
+                    rare_class_values[strategy].push((warm, started.elapsed().as_micros()));
+                }
+            }
+        }
+        for (name, samples) in ["class_first", "filter_first"]
+            .into_iter()
+            .zip(rare_class_values)
+        {
+            eprintln!("count_one_rare_class strategy={name} elapsed_us={samples:?}");
+        }
+        let mut no_history = vec![Vec::new(), Vec::new()];
+        for round in 0..8 {
+            let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
+            for strategy in order {
+                let conn = Connection::open(&path).unwrap();
+                for warm in [false, true] {
+                    let start = std::time::Instant::now();
+                    let result = if strategy == 0 {
+                        count_by_class_and_properties_with_index_choice(
+                            &conn,
+                            "ex:OtherClass",
+                            &[("ex:other", "other")],
+                            false,
+                        )
+                        .unwrap()
+                    } else {
+                        count_by_class_and_properties(
+                            &conn,
+                            "ex:OtherClass",
+                            &[("ex:other", "other")],
+                        )
+                        .unwrap()
+                    };
+                    assert_eq!(result, 100_000);
+                    no_history[strategy].push((warm, start.elapsed().as_micros()));
+                }
+            }
+        }
+        for (name, samples) in ["default", "forced_exists"].into_iter().zip(no_history) {
+            eprintln!("count_100k_no_history strategy={name} elapsed_us={samples:?}");
+        }
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        }
+        for round in 0..6 {
+            let use_indexes = round % 2 == 1;
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+            let read_barrier = barrier.clone();
+            let read_path = path.clone();
+            let reader = std::thread::spawn(move || {
+                let conn = Connection::open(read_path).unwrap();
+                read_barrier.wait();
+                let start = std::time::Instant::now();
+                let count = count_by_class_and_properties_with_index_choice(
+                    &conn,
+                    "ex:Class",
+                    &[("ex:origin", "history")],
+                    use_indexes,
+                )
+                .unwrap();
+                (count, start.elapsed().as_micros())
+            });
+            let mut writer = Connection::open(&path).unwrap();
+            writer
+                .busy_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            barrier.wait();
+            let start = std::time::Instant::now();
+            for i in 0..50 {
+                let subject = format!("ex:write-{round}-{i}");
+                store::assert_triples(
+                    &mut writer,
+                    &[
+                        Triple::new(&subject, "rdf:type", Object::Iri("ex:WriteClass".into())),
+                        Triple::new(&subject, "ex:value", Object::Integer(i)),
+                    ],
+                    "test",
+                )
+                .unwrap();
+            }
+            let write_us = start.elapsed().as_micros();
+            let (count, read_us) = reader.join().unwrap();
+            assert_eq!(count, 55_000);
+            eprintln!("count_concurrent_write round={round} current_indexes={use_indexes} writes=50 write_us={write_us} read_us={read_us}");
+        }
+    }
+}
+
 pub fn find_entities_by_class_with_date_range(
     conn: &Connection,
     class_iri: &str,

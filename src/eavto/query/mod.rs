@@ -257,6 +257,221 @@ mod related_projection_tests {
         );
         assert!(result.is_err());
     }
+
+    #[test]
+    fn related_collection_pages_keep_exact_parent_counts_cursors_and_snapshot_retractions() {
+        let mut conn = setup_test_db();
+        conn.execute_batch(
+            "CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0;
+             CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value) WHERE is_current = 1 AND retracted = 0;",
+        )
+        .unwrap();
+        let iri = |subject: &str, predicate: &str, object: &str| {
+            Triple::new(subject, predicate, Object::Iri(object.into()))
+        };
+        let literal = |subject: &str, predicate: &str, value: &str| {
+            Triple::new(
+                subject,
+                predicate,
+                Object::Literal {
+                    value: value.into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            )
+        };
+        let datetime = |subject: &str, predicate: &str, value: &str| {
+            Triple::new(
+                subject,
+                predicate,
+                Object::Literal {
+                    value: value.into(),
+                    datatype: Some("xsd:dateTime".into()),
+                    language: None,
+                },
+            )
+        };
+
+        store::assert_triples(
+            &mut conn,
+            &[
+                iri("test:item-old", "rdf:type", "test:Message"),
+                iri("test:item-middle", "rdf:type", "test:Message"),
+                iri("test:item-new", "rdf:type", "test:Message"),
+                iri("test:item-other-parent", "rdf:type", "test:Message"),
+                iri("test:item-old", "test:belongsTo", "test:parent-a"),
+                iri("test:item-middle", "test:belongsTo", "test:parent-a"),
+                iri("test:item-new", "test:belongsTo", "test:parent-a"),
+                iri("test:item-other-parent", "test:belongsTo", "test:parent-b"),
+                datetime("test:item-old", "test:sentAt", "2026-01-01T00:00:00Z"),
+                datetime("test:item-middle", "test:sentAt", "2026-01-02T00:00:00Z"),
+                datetime("test:item-new", "test:sentAt", "2026-01-03T00:00:00Z"),
+                datetime(
+                    "test:item-other-parent",
+                    "test:sentAt",
+                    "2026-01-04T00:00:00Z",
+                ),
+                iri("test:item-new", "test:sender", "test:person-a"),
+                literal("test:item-new", "test:content", "first version"),
+            ],
+            "related-collection-test",
+        )
+        .unwrap();
+        let snapshot_tx = current_snapshot_tx(&conn).unwrap();
+        let parents = vec!["test:parent-a".to_string(), "test:parent-b".to_string()];
+        let fields = vec![
+            RelatedCollectionField {
+                key: "sender".into(),
+                predicate: "test:sender".into(),
+                kind: RelatedCollectionFieldKind::Iri,
+            },
+            RelatedCollectionField {
+                key: "content".into(),
+                predicate: "test:content".into(),
+                kind: RelatedCollectionFieldKind::Literal,
+            },
+        ];
+        let first_page = get_related_collection_pages(
+            &conn,
+            &parents,
+            "test:belongsTo",
+            "incoming",
+            "test:Message",
+            "test:sentAt",
+            "desc",
+            &[],
+            &fields,
+            1,
+            snapshot_tx,
+        )
+        .unwrap();
+        let page_a = first_page
+            .iter()
+            .find(|page| page.parent_iri == "test:parent-a")
+            .unwrap();
+        assert_eq!(page_a.total_count, 3);
+        assert_eq!(page_a.items[0].related_entity_iri, "test:item-new");
+        assert!(page_a.has_more);
+        assert_eq!(
+            page_a.items[0].fields.get("sender"),
+            Some(&RelatedCollectionValue::Iri("test:person-a".into()))
+        );
+        assert_eq!(
+            page_a.items[0].fields.get("content"),
+            Some(&RelatedCollectionValue::Literal {
+                value: "first version".into(),
+                datatype: Some("xsd:string".into())
+            })
+        );
+        let page_b = first_page
+            .iter()
+            .find(|page| page.parent_iri == "test:parent-b")
+            .unwrap();
+        assert_eq!(page_b.total_count, 1);
+        assert_eq!(page_b.items[0].related_entity_iri, "test:item-other-parent");
+        assert!(!page_b.has_more);
+        assert!(page_b.next_cursor.is_none());
+
+        let next_page = get_related_collection_pages(
+            &conn,
+            &parents,
+            "test:belongsTo",
+            "incoming",
+            "test:Message",
+            "test:sentAt",
+            "desc",
+            page_a
+                .next_cursor
+                .as_ref()
+                .map(std::slice::from_ref)
+                .unwrap_or(&[]),
+            &fields,
+            1,
+            snapshot_tx,
+        )
+        .unwrap();
+        let next_a = next_page
+            .iter()
+            .find(|page| page.parent_iri == "test:parent-a")
+            .unwrap();
+        assert_eq!(
+            next_a.total_count, 3,
+            "cursor must not shrink the exact total"
+        );
+        assert_eq!(next_a.items[0].related_entity_iri, "test:item-middle");
+        assert!(next_a.has_more);
+        let unpaged_b = next_page
+            .iter()
+            .find(|page| page.parent_iri == "test:parent-b")
+            .unwrap();
+        assert_eq!(
+            unpaged_b.items[0].related_entity_iri,
+            "test:item-other-parent"
+        );
+
+        // A later append, field update, and relation retraction must not mutate the
+        // earlier immutable snapshot. A new snapshot must observe the retraction.
+        store::assert_triples(
+            &mut conn,
+            &[
+                iri("test:item-later", "rdf:type", "test:Message"),
+                iri("test:item-later", "test:belongsTo", "test:parent-a"),
+                datetime("test:item-later", "test:sentAt", "2026-01-05T00:00:00Z"),
+                literal("test:item-new", "test:content", "edited after snapshot"),
+            ],
+            "related-collection-test",
+        )
+        .unwrap();
+        store::retract_triples(
+            &mut conn,
+            &[iri("test:item-new", "test:belongsTo", "test:parent-a")],
+            "related-collection-test",
+        )
+        .unwrap();
+
+        let frozen = get_related_collection_pages(
+            &conn,
+            &parents[..1],
+            "test:belongsTo",
+            "incoming",
+            "test:Message",
+            "test:sentAt",
+            "desc",
+            &[],
+            &fields,
+            1,
+            snapshot_tx,
+        )
+        .unwrap();
+        assert_eq!(frozen[0].total_count, 3);
+        assert_eq!(frozen[0].items[0].related_entity_iri, "test:item-new");
+        assert_eq!(
+            frozen[0].items[0].fields.get("content"),
+            Some(&RelatedCollectionValue::Literal {
+                value: "first version".into(),
+                datatype: Some("xsd:string".into())
+            })
+        );
+
+        let next_snapshot = current_snapshot_tx(&conn).unwrap();
+        let current = get_related_collection_pages(
+            &conn,
+            &parents[..1],
+            "test:belongsTo",
+            "incoming",
+            "test:Message",
+            "test:sentAt",
+            "desc",
+            &[],
+            &fields,
+            1,
+            next_snapshot,
+        )
+        .unwrap();
+        assert_eq!(current[0].total_count, 3);
+        assert_eq!(current[0].items[0].related_entity_iri, "test:item-later");
+        assert!(current[0].items[0].fields.get("content").is_none());
+    }
 }
 
 use super::object_type::Object;
@@ -335,6 +550,15 @@ pub fn get_by_entity(conn: &Connection, entity: &str) -> Result<QueryResult> {
     Ok(QueryResult::new(triples))
 }
 
+/// Whether a subject has at least one current direct fact in the connection's snapshot.
+pub fn entity_exists(conn: &Connection, entity: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM triples_current WHERE subject = ?1 LIMIT 1)",
+        [entity],
+        |row| row.get(0),
+    )?)
+}
+
 /// Returns one predicate's active values as they existed at `snapshot_tx`.
 ///
 /// The selected value set is the latest transaction for `(entity, predicate)` at or before
@@ -366,6 +590,33 @@ pub fn get_by_entity_predicate_as_of(
         )?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(QueryResult::new(triples))
+}
+
+/// Returns the first active value in the property group at the requested snapshot.
+pub fn first_by_entity_predicate_as_of(
+    conn: &Connection,
+    entity: &str,
+    predicate: &str,
+    snapshot_tx: i64,
+) -> Result<Option<Triple>> {
+    let result = conn.query_row(
+        "SELECT t.subject, t.predicate, t.object, t.object_value, t.object_datatype,
+                t.object_language, t.object_type, t.object_number, t.object_integer,
+                t.object_boolean, t.tx, t.origin_id, t.retracted, t.created_at
+         FROM triples t
+         WHERE t.subject = ?1 AND t.predicate = ?2
+           AND t.tx = (SELECT MAX(tx) FROM triples WHERE subject = ?1 AND predicate = ?2 AND tx <= ?3)
+           AND t.retracted = 0
+         ORDER BY t.tx DESC, COALESCE(t.object, t.object_value) ASC
+         LIMIT 1",
+        rusqlite::params![entity, predicate, snapshot_tx],
+        row_to_triple,
+    );
+    match result {
+        Ok(triple) => Ok(Some(triple)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(error) => Err(Box::new(error)),
+    }
 }
 
 /// One fully typed value from an entity property group, together with the total active values
@@ -1020,6 +1271,57 @@ pub fn get_by_predicate_literal_value(
     Ok(QueryResult::new(triples))
 }
 
+/// Maximum number of exact literal values accepted by a single batch lookup.
+pub const MAX_PREDICATE_LITERAL_VALUES: usize = 500;
+
+/// Returns current literal triples matching a predicate and any supplied lexical values.
+///
+/// The query is bounded to keep parameter count and result fanout controlled. Duplicate
+/// input values are harmless and do not duplicate rows because matching uses SQL `IN`.
+pub fn get_by_predicate_literal_values(
+    conn: &Connection,
+    predicate: &str,
+    values: &[String],
+) -> Result<QueryResult> {
+    if values.is_empty() {
+        return Ok(QueryResult::new(Vec::new()));
+    }
+    if values.len() > MAX_PREDICATE_LITERAL_VALUES {
+        return Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "literal batch contains {} values; maximum is {}",
+                values.len(),
+                MAX_PREDICATE_LITERAL_VALUES
+            ),
+        )));
+    }
+
+    let placeholders = (0..values.len())
+        .map(|index| format!("?{}", index + 2))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!(
+        "SELECT subject, predicate, object, object_value, object_datatype, object_language,
+                object_type, object_number, object_integer, object_boolean,
+                tx, origin_id, 0 AS retracted, created_at
+         FROM triples_current
+         WHERE predicate = ?1 AND object IS NULL AND object_type = 'literal'
+           AND object_value IN ({})
+         ORDER BY tx DESC, subject",
+        placeholders
+    );
+    let mut params = Vec::with_capacity(values.len() + 1);
+    params.push(SqlValue::Text(predicate.to_string()));
+    params.extend(values.iter().cloned().map(SqlValue::Text));
+
+    let mut stmt = conn.prepare(&sql)?;
+    let triples = stmt
+        .query_map(rusqlite::params_from_iter(params.iter()), row_to_triple)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(QueryResult::new(triples))
+}
+
 /// Counts current subjects by their literal value for one predicate.
 pub fn get_literal_value_counts_by_predicate(
     conn: &Connection,
@@ -1267,6 +1569,107 @@ pub fn get_backlinks_page(
             )?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         x
+    };
+    Ok(rows)
+}
+
+/// A current inbound IRI reference to an object at a frozen transaction snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BacklinkReference {
+    pub subject: String,
+    pub predicate: String,
+    /// Transaction of the complete subject/predicate value set at the snapshot.
+    pub last_tx: i64,
+}
+
+/// Keyset-paginated inbound IRI references to `object`, across every predicate, as of
+/// `snapshot_tx`.
+///
+/// Membership follows EAVTO's property-set semantics: the reference must be present in the
+/// latest complete `(subject, predicate)` transaction at or before the snapshot, and that
+/// assertion must not be retracted. Ordering is `last_tx DESC, subject ASC, predicate ASC`.
+/// The cursor contains those same three ordering values from the final row of the previous
+/// page, so ties remain stable and pages neither overlap nor skip entries.
+pub fn get_all_backlinks_page(
+    conn: &Connection,
+    object: &str,
+    snapshot_tx: i64,
+    after_cursor: Option<(i64, String, String)>,
+    limit: usize,
+) -> Result<Vec<BacklinkReference>> {
+    let base_ctes = "WITH target_groups AS (
+         SELECT DISTINCT subject, predicate
+         FROM triples
+         WHERE object = ?1 AND object_type = 'iri' AND tx <= ?2
+     ), latest_groups AS (
+         SELECT t.subject, t.predicate, MAX(t.tx) AS group_tx
+         FROM triples t
+         JOIN target_groups target
+           ON target.subject = t.subject AND target.predicate = t.predicate
+         WHERE t.tx <= ?2
+         GROUP BY t.subject, t.predicate
+     ), active_links AS (
+         SELECT DISTINCT t.subject, t.predicate, t.tx AS last_tx
+         FROM triples t
+         JOIN latest_groups latest
+           ON latest.subject = t.subject
+          AND latest.predicate = t.predicate
+          AND latest.group_tx = t.tx
+         WHERE t.object = ?1
+           AND t.object_type = 'iri'
+           AND t.retracted = 0
+     )
+     SELECT subject, predicate, last_tx FROM active_links";
+
+    let sql = if after_cursor.is_some() {
+        format!(
+            "{base_ctes}
+             WHERE last_tx < ?3
+                OR (last_tx = ?3 AND subject > ?4)
+                OR (last_tx = ?3 AND subject = ?4 AND predicate > ?5)
+             ORDER BY last_tx DESC, subject ASC, predicate ASC
+             LIMIT ?6"
+        )
+    } else {
+        format!(
+            "{base_ctes}
+             ORDER BY last_tx DESC, subject ASC, predicate ASC
+             LIMIT ?3"
+        )
+    };
+
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = if let Some((cursor_tx, cursor_subject, cursor_predicate)) = after_cursor {
+        stmt.query_map(
+            rusqlite::params![
+                object,
+                snapshot_tx,
+                cursor_tx,
+                cursor_subject,
+                cursor_predicate,
+                limit as i64
+            ],
+            |row| {
+                Ok(BacklinkReference {
+                    subject: row.get(0)?,
+                    predicate: row.get(1)?,
+                    last_tx: row.get(2)?,
+                })
+            },
+        )?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+    } else {
+        stmt.query_map(
+            rusqlite::params![object, snapshot_tx, limit as i64],
+            |row| {
+                Ok(BacklinkReference {
+                    subject: row.get(0)?,
+                    predicate: row.get(1)?,
+                    last_tx: row.get(2)?,
+                })
+            },
+        )?
+        .collect::<std::result::Result<Vec<_>, _>>()?
     };
     Ok(rows)
 }
@@ -2317,6 +2720,174 @@ mod tests {
                 .unwrap();
         assert_eq!(result.triples.len(), 1);
         assert_eq!(result.triples[0].subject, "test:message");
+    }
+
+    #[test]
+    fn predicate_literal_batch_handles_empty_values_and_matches_multiple_values_once() {
+        let mut conn = setup_test_db();
+        assert_triples(
+            &mut conn,
+            &[
+                Triple::new(
+                    "test:message-a",
+                    "test:key",
+                    Object::Literal {
+                        value: "value-a".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+                Triple::new(
+                    "test:message-b",
+                    "test:key",
+                    Object::Literal {
+                        value: "value-b".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+                Triple::new(
+                    "test:message-c",
+                    "test:otherKey",
+                    Object::Literal {
+                        value: "value-a".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+                Triple::new("test:iri-object", "test:key", Object::Iri("value-a".into())),
+            ],
+            "test",
+        )
+        .unwrap();
+
+        assert!(get_by_predicate_literal_values(&conn, "test:key", &[])
+            .unwrap()
+            .triples
+            .is_empty());
+
+        let values = vec!["value-b".into(), "value-a".into(), "value-a".into()];
+        let result = get_by_predicate_literal_values(&conn, "test:key", &values).unwrap();
+        assert_eq!(result.triples.len(), 2);
+        assert!(result
+            .triples
+            .iter()
+            .any(|triple| triple.subject == "test:message-a"));
+        assert!(result
+            .triples
+            .iter()
+            .any(|triple| triple.subject == "test:message-b"));
+
+        let single =
+            get_by_predicate_literal_values(&conn, "test:key", &["value-a".to_string()]).unwrap();
+        assert_eq!(single.triples.len(), 1);
+        assert_eq!(single.triples[0].subject, "test:message-a");
+
+        let no_matches =
+            get_by_predicate_literal_values(&conn, "test:key", &["missing".to_string()]).unwrap();
+        assert!(no_matches.triples.is_empty());
+    }
+
+    #[test]
+    fn predicate_literal_batch_preserves_typed_literal_values_and_current_snapshot() {
+        let mut conn = setup_test_db();
+        assert_triples(
+            &mut conn,
+            &[
+                Triple::new("test:integer", "test:typedKey", Object::Integer(42)),
+                Triple::new(
+                    "test:date",
+                    "test:typedKey",
+                    Object::DateTime("2026-11-27T12:00:00Z".into()),
+                ),
+                Triple::new(
+                    "test:changed",
+                    "test:typedKey",
+                    Object::Literal {
+                        value: "old".into(),
+                        datatype: Some("xsd:string".into()),
+                        language: None,
+                    },
+                ),
+            ],
+            "test",
+        )
+        .unwrap();
+        assert_triples(
+            &mut conn,
+            &[Triple::new(
+                "test:changed",
+                "test:typedKey",
+                Object::Literal {
+                    value: "new".into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            )],
+            "test",
+        )
+        .unwrap();
+
+        let values = vec![
+            "42".to_string(),
+            "2026-11-27T12:00:00+00:00".to_string(),
+            "old".into(),
+        ];
+        let result = get_by_predicate_literal_values(&conn, "test:typedKey", &values).unwrap();
+        assert_eq!(result.triples.len(), 2);
+        assert!(result.triples.iter().any(|triple| {
+            triple.subject == "test:integer" && matches!(triple.object, Object::Integer(42))
+        }));
+        assert!(result.triples.iter().any(|triple| {
+            triple.subject == "test:date"
+                && matches!(&triple.object, Object::DateTime(value) if value == "2026-11-27T12:00:00+00:00")
+        }));
+    }
+
+    #[test]
+    fn predicate_literal_batch_uses_the_existing_current_predicate_object_index() {
+        let conn = setup_test_db();
+        conn.execute_batch(
+            "CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value)
+             WHERE is_current = 1 AND retracted = 0;",
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO transactions (tx, origin, created_at) VALUES (1, 'test', 0);
+             WITH RECURSIVE numbers(value) AS (
+                 SELECT 1 UNION ALL SELECT value + 1 FROM numbers WHERE value < 1000
+             )
+             INSERT INTO triples (subject, predicate, object_value, object_type, tx, origin_id, created_at)
+             SELECT 'test:subject-' || value, 'test:key',
+                    'value-' || value, 'literal', 1, 1, 0
+             FROM numbers;
+             ANALYZE;",
+        )
+        .unwrap();
+        let plan = conn
+            .prepare(
+                "EXPLAIN QUERY PLAN
+                 SELECT subject FROM triples_current
+                 WHERE predicate = ?1 AND object IS NULL AND object_type = 'literal'
+                   AND object_value IN (?2, ?3)",
+            )
+            .unwrap()
+            .query_map(["test:key", "value-999", "value-1000"], |row| {
+                row.get::<_, String>(3)
+            })
+            .unwrap()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap()
+            .join(" ");
+        assert!(plan.contains("idx_cur_pos"), "query plan: {plan}");
+        assert!(!plan.contains("SCAN triples"), "query plan: {plan}");
+    }
+
+    #[test]
+    fn predicate_literal_batch_rejects_value_lists_over_the_bound() {
+        let conn = setup_test_db();
+        let values = vec![String::new(); MAX_PREDICATE_LITERAL_VALUES + 1];
+        assert!(get_by_predicate_literal_values(&conn, "test:key", &values).is_err());
     }
 
     #[test]
@@ -3630,5 +4201,145 @@ mod backlinks_grouped_tests {
                 "order violation at ({tx_a}, {sub_a}) → ({tx_b}, {sub_b}): must be last_tx DESC, subject ASC"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod all_backlinks_page_tests {
+    use super::*;
+    use crate::eavto::test_helpers::setup_test_db;
+
+    fn insert_tx(conn: &Connection) -> i64 {
+        conn.execute(
+            "INSERT INTO transactions (origin, created_at) VALUES ('test', 0)",
+            [],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    fn insert_iri(conn: &Connection, subject: &str, predicate: &str, object: &str, tx: i64) {
+        conn.execute(
+            "INSERT INTO triples \
+             (subject, predicate, object, object_type, tx, origin_id, retracted, created_at, is_current) \
+             VALUES (?1, ?2, ?3, 'iri', ?4, 1, 0, 0, 1)",
+            rusqlite::params![subject, predicate, object, tx],
+        )
+        .unwrap();
+    }
+
+    fn retract_iri(conn: &Connection, subject: &str, predicate: &str, object: &str, tx: i64) {
+        conn.execute(
+            "INSERT INTO triples \
+             (subject, predicate, object, object_type, tx, origin_id, retracted, created_at, is_current) \
+             VALUES (?1, ?2, ?3, 'iri', ?4, 1, 1, 0, 0)",
+            rusqlite::params![subject, predicate, object, tx],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn pages_are_stable_complete_and_deduplicated_across_ties() {
+        let conn = setup_test_db();
+        let tx = insert_tx(&conn);
+        insert_iri(&conn, "ex:A", "ex:first", "ex:Target", tx);
+        insert_iri(&conn, "ex:A", "ex:second", "ex:Target", tx);
+        insert_iri(&conn, "ex:B", "ex:first", "ex:Target", tx);
+        insert_iri(&conn, "ex:C", "ex:first", "ex:Target", tx);
+        // Duplicate rows should not create duplicate logical backlinks.
+        insert_iri(&conn, "ex:C", "ex:first", "ex:Target", tx);
+
+        let first = get_all_backlinks_page(&conn, "ex:Target", tx, None, 2).unwrap();
+        assert_eq!(
+            first,
+            vec![
+                BacklinkReference {
+                    subject: "ex:A".into(),
+                    predicate: "ex:first".into(),
+                    last_tx: tx,
+                },
+                BacklinkReference {
+                    subject: "ex:A".into(),
+                    predicate: "ex:second".into(),
+                    last_tx: tx,
+                },
+            ]
+        );
+        assert_eq!(
+            get_all_backlinks_page(&conn, "ex:Target", tx, None, 2).unwrap(),
+            first,
+            "re-reading a page at one snapshot must be deterministic"
+        );
+
+        let last = first.last().unwrap();
+        let first_cursor = (last.last_tx, last.subject.clone(), last.predicate.clone());
+        let mut all = first;
+        let second = get_all_backlinks_page(&conn, "ex:Target", tx, Some(first_cursor), 2).unwrap();
+        let last = second.last().unwrap();
+        let second_cursor = (last.last_tx, last.subject.clone(), last.predicate.clone());
+        all.extend(second);
+        let third = get_all_backlinks_page(&conn, "ex:Target", tx, Some(second_cursor), 2).unwrap();
+        all.extend(third);
+
+        let expected = vec![
+            ("ex:A", "ex:first"),
+            ("ex:A", "ex:second"),
+            ("ex:B", "ex:first"),
+            ("ex:C", "ex:first"),
+        ];
+        assert_eq!(
+            all.iter()
+                .map(|row| (row.subject.as_str(), row.predicate.as_str()))
+                .collect::<Vec<_>>(),
+            expected,
+            "concatenated pages must include every distinct relation exactly once"
+        );
+        assert!(get_all_backlinks_page(&conn, "ex:Target", tx, None, 0)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn membership_uses_the_complete_predicate_group_as_of_snapshot() {
+        let conn = setup_test_db();
+        let original_tx = insert_tx(&conn);
+        insert_iri(&conn, "ex:Alice", "ex:related", "ex:Target", original_tx);
+
+        let retract_tx = insert_tx(&conn);
+        retract_iri(&conn, "ex:Alice", "ex:related", "ex:Target", retract_tx);
+        assert_eq!(
+            get_all_backlinks_page(&conn, "ex:Target", original_tx, None, 10).unwrap(),
+            vec![BacklinkReference {
+                subject: "ex:Alice".into(),
+                predicate: "ex:related".into(),
+                last_tx: original_tx,
+            }],
+            "a later retraction must not change an earlier snapshot"
+        );
+        assert!(
+            get_all_backlinks_page(&conn, "ex:Target", retract_tx, None, 10)
+                .unwrap()
+                .is_empty()
+        );
+
+        let restore_tx = insert_tx(&conn);
+        insert_iri(&conn, "ex:Alice", "ex:related", "ex:Target", restore_tx);
+        assert_eq!(
+            get_all_backlinks_page(&conn, "ex:Target", restore_tx, None, 10).unwrap(),
+            vec![BacklinkReference {
+                subject: "ex:Alice".into(),
+                predicate: "ex:related".into(),
+                last_tx: restore_tx,
+            }]
+        );
+
+        let replacement_tx = insert_tx(&conn);
+        insert_iri(&conn, "ex:Alice", "ex:related", "ex:Other", replacement_tx);
+        assert!(
+            get_all_backlinks_page(&conn, "ex:Target", replacement_tx, None, 10)
+                .unwrap()
+                .is_empty(),
+            "a newer complete value set must hide the old target"
+        );
     }
 }

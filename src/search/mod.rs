@@ -1,8 +1,8 @@
-use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 use std::io::Write as _;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use rusqlite::Connection;
 use tantivy::{
@@ -41,6 +41,34 @@ struct SearchIndex {
 
 lazy_static::lazy_static! {
     static ref SEARCH_INDEX: Mutex<Option<SearchIndex>> = Mutex::new(None);
+}
+
+#[cfg(feature = "test-helpers")]
+pub mod test_helpers {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::MutexGuard;
+
+    static INITIALIZATION_LOCK_ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
+
+    pub struct SearchIndexGuard(MutexGuard<'static, Option<super::SearchIndex>>);
+
+    impl Drop for SearchIndexGuard {
+        fn drop(&mut self) {
+            let _ = &self.0;
+        }
+    }
+
+    pub fn lock_search_index() -> SearchIndexGuard {
+        SearchIndexGuard(super::SEARCH_INDEX.lock().expect("lock search index"))
+    }
+
+    pub fn initialization_lock_attempts() -> usize {
+        INITIALIZATION_LOCK_ATTEMPTS.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn note_initialization_lock_attempt() {
+        INITIALIZATION_LOCK_ATTEMPTS.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 static INDEX_WATERMARK_PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
@@ -272,7 +300,10 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
                     })
                     .await;
                 if let Err(error) = access_write {
-                    log_backend("warn", &format!("[SEARCH] Access counter batch failed: {error}"));
+                    log_backend(
+                        "warn",
+                        &format!("[SEARCH] Access counter batch failed: {error}"),
+                    );
                     requeue_work(&queue, work);
                     tokio::time::sleep(Duration::from_millis(500)).await;
                     continue;
@@ -289,7 +320,9 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
                 match executor
                     .read(move |conn| {
                         let mut statement = conn
-                            .prepare("SELECT DISTINCT subject FROM triples WHERE tx > ?1 AND tx <= ?2")
+                            .prepare(
+                                "SELECT DISTINCT subject FROM triples WHERE tx > ?1 AND tx <= ?2",
+                            )
                             .map_err(|error| error.to_string())?;
                         let rows = statement
                             .query_map(rusqlite::params![from_tx, to_tx], |row| row.get(0))
@@ -301,7 +334,10 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
                 {
                     Ok(changed) => subjects.extend(changed),
                     Err(error) => {
-                        log_backend("warn", &format!("[SEARCH] Changed-subject scan failed: {error}"));
+                        log_backend(
+                            "warn",
+                            &format!("[SEARCH] Changed-subject scan failed: {error}"),
+                        );
                         requeue_work(&queue, work);
                         tokio::time::sleep(Duration::from_millis(500)).await;
                         continue;
@@ -335,7 +371,10 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
             }
             if work.target_tx > watermark {
                 if let Err(error) = write_index_watermark(work.target_tx) {
-                    log_backend("warn", &format!("[SEARCH] Index watermark write failed: {error}"));
+                    log_backend(
+                        "warn",
+                        &format!("[SEARCH] Index watermark write failed: {error}"),
+                    );
                     requeue_work(&queue, work);
                     tokio::time::sleep(Duration::from_millis(500)).await;
                     continue;
@@ -479,45 +518,7 @@ pub fn init(index_dir: &Path, conn: &Connection) {
 }
 
 fn do_init(index_dir: &Path, conn: &Connection) -> Result<SearchIndex, Box<dyn std::error::Error>> {
-    for attempt in 0u8..2 {
-        if attempt > 0 {
-            log_backend(
-                "warn",
-                "[SEARCH] Corrupt index — wiping and rebuilding from scratch",
-            );
-            std::fs::remove_dir_all(index_dir).ok();
-        }
-        let t = std::time::Instant::now();
-        log_backend(
-            "info",
-            &format!("[SEARCH] attempt {} — try_open_index", attempt + 1),
-        );
-        match try_open_index(index_dir, conn) {
-            Ok(idx) => {
-                log_backend(
-                    "info",
-                    &format!(
-                        "[SEARCH] attempt {} succeeded in {}ms",
-                        attempt + 1,
-                        t.elapsed().as_millis()
-                    ),
-                );
-                return Ok(idx);
-            }
-            Err(e) if attempt == 0 => {
-                log_backend(
-                    "warn",
-                    &format!(
-                        "[SEARCH] attempt 1 failed after {}ms: {} — retrying",
-                        t.elapsed().as_millis(),
-                        e
-                    ),
-                );
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    unreachable!()
+    try_open_index(index_dir, conn)
 }
 
 fn try_open_index(
@@ -556,18 +557,7 @@ fn try_open_index(
             );
             (existing, false)
         } else {
-            log_backend(
-                "warn",
-                &format!(
-                    "[SEARCH] Schema mismatch — recreating ({}ms)",
-                    t.elapsed().as_millis()
-                ),
-            );
-            // Drop the Index to release MmapDirectory handles before removing on Windows.
-            drop(existing);
-            std::fs::remove_dir_all(index_dir)?;
-            std::fs::create_dir_all(index_dir)?;
-            (Index::create_in_dir(index_dir, schema)?, true)
+            return Err("search index schema mismatch; index preserved for controlled rebuild".into());
         }
     } else {
         // No meta.json: directory absent or empty/fresh — create directly without opening.
@@ -643,11 +633,16 @@ fn try_open_index(
         // Capture the source snapshot boundary before rebuilding. If normal
         // writes arrive while this background init runs, their tx remains above
         // this watermark and the worker will replay them after startup.
-        let rebuild_start_tx: i64 = conn
-            .query_row("SELECT COALESCE(MAX(tx), 0) FROM triples", [], |row| row.get(0))?;
+        let rebuild_start_tx: i64 =
+            conn.query_row("SELECT COALESCE(MAX(tx), 0) FROM triples", [], |row| {
+                row.get(0)
+            })?;
         do_full_rebuild(&mut idx, conn)?;
         if let Err(error) = write_index_watermark(rebuild_start_tx) {
-            log_backend("warn", &format!("[SEARCH] Could not persist rebuild watermark: {error}"));
+            log_backend(
+                "warn",
+                &format!("[SEARCH] Could not persist rebuild watermark: {error}"),
+            );
         }
     }
 
@@ -1147,6 +1142,8 @@ pub fn search_with_scores(
 }
 
 pub fn is_initialized() -> bool {
+    #[cfg(feature = "test-helpers")]
+    test_helpers::note_initialization_lock_attempt();
     SEARCH_INDEX.lock().ok().map_or(false, |g| g.is_some())
 }
 
@@ -1303,6 +1300,60 @@ mod tests {
     use super::{reindex_queue, track_access, PendingReindex, SEARCH_INDEX};
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn occupied_search_index_is_never_deleted_on_open_failure() {
+        const CHILD_PATH: &str = "FOUNDATION_SEARCH_LOCK_TEST_PATH";
+        if let Some(path) = std::env::var_os(CHILD_PATH) {
+            let conn = rusqlite::Connection::open_in_memory().unwrap();
+            assert!(super::do_init(std::path::Path::new(&path), &conn).is_err());
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let index = tantivy::Index::create_in_dir(dir.path(), super::build_schema().0).unwrap();
+        let writer = index.writer::<tantivy::TantivyDocument>(super::WRITER_HEAP_BYTES).unwrap();
+        let sentinel = dir.path().join("sentinel");
+        std::fs::write(&sentinel, b"preserve").unwrap();
+        let before = std::fs::read(dir.path().join("meta.json")).unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "search::tests::occupied_search_index_is_never_deleted_on_open_failure"])
+            .env(CHILD_PATH, dir.path())
+            .output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(std::fs::read(&sentinel).unwrap(), b"preserve");
+        assert_eq!(std::fs::read(dir.path().join("meta.json")).unwrap(), before);
+        drop(writer);
+        assert!(tantivy::Index::open_in_dir(dir.path()).is_ok());
+    }
+
+    #[test]
+    fn incompatible_or_invalid_index_is_preserved() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut builder = tantivy::schema::Schema::builder();
+        builder.add_text_field("different", tantivy::schema::TEXT);
+        let index = tantivy::Index::create_in_dir(dir.path(), builder.build()).unwrap();
+        let writer = index.writer::<tantivy::TantivyDocument>(super::WRITER_HEAP_BYTES).unwrap();
+        let before = std::fs::read(dir.path().join("meta.json")).unwrap();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        assert!(super::do_init(dir.path(), &conn).is_err());
+        assert_eq!(std::fs::read(dir.path().join("meta.json")).unwrap(), before);
+        drop(writer);
+        let bad = tempfile::tempdir().unwrap();
+        std::fs::write(bad.path().join("meta.json"), b"invalid").unwrap();
+        assert!(super::do_init(bad.path(), &conn).is_err());
+        assert_eq!(std::fs::read(bad.path().join("meta.json")).unwrap(), b"invalid");
+    }
+
+    #[test]
+    fn fresh_isolated_index_can_be_built() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE triples (subject TEXT, predicate TEXT, object TEXT, retracted INTEGER, tx INTEGER);").unwrap();
+        let index = super::do_init(dir.path(), &conn).expect("fresh index should build");
+        assert!(dir.path().join("meta.json").is_file());
+        drop(index);
+        assert!(tantivy::Index::open_in_dir(dir.path()).is_ok());
+    }
 
     #[test]
     fn track_access_updates_counter_without_waiting_for_search_index_lock() {

@@ -1,13 +1,43 @@
 mod entity_revision;
+mod historical_identity;
 mod execution_history;
 mod find;
 mod records;
+mod fact_existence;
+mod history_selection;
+mod literal_candidates;
+mod reference_pairs;
+mod bounded_properties;
+mod action_observations;
+mod type_batch;
+mod filtered_references;
+mod union_page;
+mod reference_single;
+mod integrity_candidates;
+mod integrity_batch;
+mod observation_aggregate;
+mod predicate_replay;
 mod related_projection;
 
 pub use entity_revision::*;
+pub use historical_identity::*;
 pub use execution_history::*;
 pub use find::*;
 pub use records::*;
+pub use fact_existence::*;
+pub use history_selection::*;
+pub use literal_candidates::*;
+pub use reference_pairs::*;
+pub use bounded_properties::*;
+pub use action_observations::*;
+pub use type_batch::*;
+pub use filtered_references::*;
+pub use union_page::*;
+pub use reference_single::*;
+pub use integrity_candidates::*;
+pub use integrity_batch::*;
+pub use observation_aggregate::*;
+pub use predicate_replay::*;
 pub use related_projection::*;
 
 pub fn current_snapshot_tx(conn: &Connection) -> Result<i64> {

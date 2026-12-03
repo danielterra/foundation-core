@@ -773,13 +773,19 @@ impl DbExecutor {
                 }
             };
 
+            let initial_query_only: bool = conn.query_row("PRAGMA query_only", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+
             let operation_started_at = std::time::Instant::now();
             let result = operation(&conn);
             let operation_duration = operation_started_at.elapsed();
 
             // Release WAL read mark before returning to pool so idle connections
             // do not block TRUNCATE checkpoints and grow the WAL.
-            let _ = conn.execute_batch("BEGIN DEFERRED; COMMIT;");
+            let query_only_after: bool = conn.query_row("PRAGMA query_only", [], |row| row.get(0)).map_err(|e| e.to_string())?;
+            if !conn.is_autocommit() || query_only_after != initial_query_only {
+                return Err("read connection left in an unsafe state; discarded".to_string());
+            }
+            conn.execute_batch("BEGIN DEFERRED; COMMIT;").map_err(|e| format!("read connection cleanup failed; discarded: {e}"))?;
             if let Ok(mut guard) = pool.lock() {
                 if guard.len() < cap {
                     guard.push(conn);
@@ -1169,6 +1175,28 @@ mod priority_queue_tests {
         )
         .unwrap();
         conn
+    }
+
+    #[tokio::test]
+    async fn snapshot_pool_reuse_and_unsafe_connection_discard() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("snapshot-pool.sqlite");
+        let conn = create_wal_fixture(&path);
+        conn.execute_batch("CREATE TABLE triples(tx INTEGER NOT NULL); INSERT INTO triples VALUES(1);").unwrap();
+        let executor = DbExecutor::new(conn, path.clone());
+        {
+            let mut pool = executor.read_pool.lock().unwrap(); pool.clear();
+            let reader = Connection::open(&path).unwrap(); reader.execute_batch("PRAGMA query_only=ON").unwrap(); pool.push(reader);
+        }
+        assert!(executor.read(|conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| Err("injected".into()))).await.is_err());
+        assert!(executor.read(|conn| {
+            let only:bool=conn.query_row("PRAGMA query_only", [], |row|row.get(0)).map_err(|e|e.to_string())?;
+            Ok(conn.is_autocommit() && only)
+        }).await.unwrap());
+        assert!(executor.read(|conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| panic!("injected"))).await.is_err());
+        assert!(executor.read(|conn| Ok(conn.is_autocommit())).await.unwrap());
+        assert!(executor.read(|conn| { conn.execute_batch("BEGIN").map_err(|e|e.to_string())?; Ok(()) }).await.is_err());
+        assert!(executor.read(|conn| Ok(conn.is_autocommit())).await.unwrap());
     }
 
     #[tokio::test]

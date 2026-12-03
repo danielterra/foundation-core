@@ -158,6 +158,29 @@ pub fn initialize_db_with_emit<F>(db_path: &Path, emit_fn: Option<F>) -> Result<
 where
     F: Fn(&str, serde_json::Value),
 {
+    initialize_db_with_emit_mode(db_path, emit_fn, false)
+}
+
+/// Initialize the database's required schema and ontology while skipping
+/// optional startup housekeeping in the application startup path.
+pub fn initialize_db_with_emit_deferred<F>(
+    db_path: &Path,
+    emit_fn: Option<F>,
+) -> Result<Connection, DbError>
+where
+    F: Fn(&str, serde_json::Value),
+{
+    initialize_db_with_emit_mode(db_path, emit_fn, true)
+}
+
+fn initialize_db_with_emit_mode<F>(
+    db_path: &Path,
+    emit_fn: Option<F>,
+    defer_housekeeping: bool,
+) -> Result<Connection, DbError>
+where
+    F: Fn(&str, serde_json::Value),
+{
     log_backend("info", &format!("Using database: {:?}", db_path));
     let conn = Connection::open(db_path)?;
     conn.execute_batch(
@@ -166,20 +189,10 @@ where
     conn.busy_timeout(std::time::Duration::from_secs(DB_BUSY_TIMEOUT_SECS))
         .map_err(|e| DbError::ConnectionError(e))?;
 
-    if let Ok(busy) = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
-        r.get::<_, i64>(0)
-    }) {
-        if busy > 0 {
-            log_backend(
-                "warn",
-                &format!(
-                    "[STARTUP] WAL checkpoint: {} busy readers, WAL not fully truncated",
-                    busy
-                ),
-            );
-        } else {
-            log_backend("info", "[STARTUP] WAL truncated");
-        }
+    if !defer_housekeeping {
+        checkpoint_wal(&conn);
+    } else {
+        log_backend("info", "[STARTUP] WAL checkpoint skipped for deferred application startup");
     }
 
     let ontology_present = conn.query_row(
@@ -209,27 +222,63 @@ where
 
     let t_startup = std::time::Instant::now();
 
-    run_migrations(&conn)?;
-    ensure_query_stats(&conn);
+    run_migrations(&conn, !defer_housekeeping)?;
+    if !defer_housekeeping {
+        ensure_query_stats(&conn);
+    } else {
+        log_backend("info", "[STARTUP] Query-stat ANALYZE skipped for deferred application startup");
+    }
     log_backend(
         "info",
         &format!("[STARTUP] migrations={}ms", t_startup.elapsed().as_millis()),
     );
 
-    run_vacuum_once(
-        &conn,
-        emit_fn
-            .as_ref()
-            .map(|f| f as &dyn Fn(&str, serde_json::Value)),
-    );
+    if !defer_housekeeping {
+        run_vacuum_once(
+            &conn,
+            emit_fn
+                .as_ref()
+                .map(|f| f as &dyn Fn(&str, serde_json::Value)),
+        );
+    } else {
+        log_backend("info", "[STARTUP] One-time VACUUM skipped for deferred application startup");
+    }
 
-    spawn_background_search_init(db_path, t_startup);
+    if defer_housekeeping {
+        log_backend("info", "[STARTUP] Search index initialization deferred until UI is available");
+    } else {
+        spawn_background_search_init(db_path, t_startup);
+    }
 
     if let Some(f) = emit_fn {
         f("import-complete", serde_json::Value::Null);
     }
 
     Ok(conn)
+}
+
+/// Start search index initialization after the application's UI has been released.
+/// The index is derived state and does not hold the database writer during startup.
+pub fn start_background_search_init(db_path: &Path) {
+    spawn_background_search_init(db_path, std::time::Instant::now());
+}
+
+fn checkpoint_wal(conn: &Connection) {
+    if let Ok(busy) = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+        r.get::<_, i64>(0)
+    }) {
+        if busy > 0 {
+            log_backend(
+                "warn",
+                &format!(
+                    "[STARTUP] WAL checkpoint: {} busy readers, WAL not fully truncated",
+                    busy
+                ),
+            );
+        } else {
+            log_backend("info", "[STARTUP] WAL truncated");
+        }
+    }
 }
 
 fn ensure_query_stats(conn: &Connection) {
@@ -351,6 +400,13 @@ fn drop_object_datetime_if_exists(conn: &Connection) -> Result<(), DbError> {
 
 /// One-shot migration: adds the `is_current` column and backfills it.
 pub(crate) fn migrate_is_current(conn: &Connection) -> Result<(), DbError> {
+    migrate_is_current_with_analyze(conn, true)
+}
+
+fn migrate_is_current_with_analyze(
+    conn: &Connection,
+    run_analyze: bool,
+) -> Result<(), DbError> {
     let col_exists: bool = conn
         .query_row(
             "SELECT COUNT(*) FROM pragma_table_info('triples') WHERE name = 'is_current'",
@@ -404,6 +460,14 @@ pub(crate) fn migrate_is_current(conn: &Connection) -> Result<(), DbError> {
             t.elapsed().as_millis(),
         ),
     );
+
+    if !run_analyze {
+        log_backend(
+            "info",
+            "[STARTUP] is_current migration ANALYZE skipped for deferred application startup",
+        );
+        return Ok(());
+    }
 
     let t_analyze = std::time::Instant::now();
     if let Err(e) = conn.execute_batch("ANALYZE triples;") {
@@ -502,9 +566,13 @@ fn run_vacuum_once(conn: &Connection, emit_fn: Option<&dyn Fn(&str, serde_json::
     }
 }
 
-fn run_migrations(conn: &Connection) -> Result<(), DbError> {
+fn run_migrations(conn: &Connection, run_optional_analyze: bool) -> Result<(), DbError> {
     drop_object_datetime_if_exists(conn)?;
-    migrate_is_current(conn)?;
+    if run_optional_analyze {
+        migrate_is_current(conn)?;
+    } else {
+        migrate_is_current_with_analyze(conn, false)?;
+    }
     conn.execute_batch(
         "
         DROP VIEW IF EXISTS triples_current;
@@ -671,6 +739,42 @@ mod tests {
         let result = initialize_db(&db_path);
 
         assert!(result.is_ok(), "Should reuse existing database");
+    }
+
+    #[test]
+    fn deferred_startup_skips_housekeeping_when_search_init_is_requested() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        let db_path = temp_dir.path().join("deferred.db");
+        let conn = initialize_db_with_emit_deferred(&db_path, None::<fn(&str, serde_json::Value)>)
+            .expect("required schema initialization should succeed");
+        let vacuum_marker: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(vacuum_marker, 0, "VACUUM must not run in fast initialization");
+        let query_stats_table: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(query_stats_table, 0, "ANALYZE must not run in fast initialization");
+        drop(conn);
+
+        start_background_search_init(&db_path);
+        let conn = Connection::open(&db_path).unwrap();
+        let vacuum_marker: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(vacuum_marker, 0, "deferred startup must never run VACUUM");
+        let query_stats_table: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(query_stats_table, 0, "search initialization must not run ANALYZE");
     }
 
     #[test]

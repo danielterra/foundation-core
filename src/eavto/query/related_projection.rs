@@ -4,7 +4,45 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_PROJECTION_ID: AtomicU64 = AtomicU64::new(1);
 
+#[cfg(test)]
+mod profile_privacy_tests {
+    use super::*;
+
+    #[test]
+    fn current_projection_restores_connection_state_on_success_and_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let conn = crate::eavto::initialize_db(&directory.path().join("projection.sqlite")).unwrap();
+        let snapshot = crate::eavto::query::current_snapshot_tx(&conn).unwrap();
+        let parents = vec!["test:parent".to_owned()];
+        let fields = [RelatedCollectionField { key: "field".into(), predicate: "test:field".into(), kind: RelatedCollectionFieldKind::Literal }];
+        let query = || get_related_collection_pages(&conn, &parents, "test:relation", "incoming", "test:Class", "test:order", "desc", &[], &fields, 1, snapshot);
+        conn.execute_batch("PRAGMA query_only = ON").unwrap();
+        assert!(query().is_ok());
+        assert!(conn.is_autocommit());
+        assert!(conn.query_row("PRAGMA query_only", [], |row| row.get::<_, bool>(0)).unwrap());
+        conn.execute_batch("PRAGMA query_only = OFF; DROP INDEX idx_cur_pos").unwrap();
+        assert!(query().is_err());
+        assert!(conn.is_autocommit());
+        assert!(!conn.query_row("PRAGMA query_only", [], |row| row.get::<_, bool>(0)).unwrap());
+        conn.execute_batch("BEGIN").unwrap();
+        assert!(query().is_err());
+        assert!(!conn.is_autocommit());
+        conn.execute_batch("ROLLBACK").unwrap();
+    }
+}
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+
+#[cfg(test)]
+#[test]
+fn historical_indexed_restores_query_only_and_propagates_missing_index() {
+    use crate::eavto::{store,Object,Triple};
+    let dir=tempfile::tempdir().unwrap();let mut conn=crate::eavto::initialize_db(&dir.path().join("error.sqlite")).unwrap();let old=crate::eavto::query::current_snapshot_tx(&conn).unwrap();store::assert_triples(&mut conn,&[Triple::new("t:new","t:p",Object::Iri("t:x".into()))],"test").unwrap();
+    let parents=vec!["t:parent".into()];let fields=[RelatedCollectionField{key:"x".into(),predicate:"t:field".into(),kind:RelatedCollectionFieldKind::Literal}];
+    conn.execute_batch("PRAGMA query_only=ON").unwrap();assert!(get_related_collection_pages(&conn,&parents,"t:relation","incoming","t:Class","t:order","desc",&[],&fields,1,old).is_ok());assert!(conn.is_autocommit());assert!(conn.query_row("PRAGMA query_only",[],|r|r.get::<_,bool>(0)).unwrap());
+    conn.execute_batch("PRAGMA query_only=OFF; DROP INDEX idx_pos").unwrap();assert!(get_related_collection_pages(&conn,&parents,"t:relation","incoming","t:Class","t:order","desc",&[],&fields,1,old).is_ok());assert!(conn.is_autocommit());conn.execute_batch("DROP INDEX idx_spr; BEGIN").unwrap();assert!(get_related_collection_pages(&conn,&parents,"t:relation","incoming","t:Class","t:order","desc",&[],&fields,1,old).is_err());assert!(!conn.is_autocommit());conn.execute_batch("ROLLBACK").unwrap();
+}
 
 pub const MAX_RELATED_PROJECTION_PARENTS: usize = 100;
 pub const MAX_RELATED_PROJECTION_FIELDS: usize = 25;
@@ -79,288 +117,88 @@ pub struct RelatedCollectionPage {
     pub next_cursor: Option<RelatedCollectionCursor>,
 }
 
-fn get_related_collection_pages_current_snapshot(
-    conn: &Connection,
-    parent_iris: &[String],
-    relation_predicate: &str,
-    direction: &str,
-    related_class_iri: &str,
-    order_by_predicate: &str,
-    order_direction: &str,
-    after_cursors: &[RelatedCollectionCursor],
-    fields: &[RelatedCollectionField],
-    limit_per_parent: usize,
-    snapshot_tx: i64,
-) -> Result<Option<Vec<RelatedCollectionPage>>> {
-    let parent_values = (0..parent_iris.len())
-        .map(|index| format!("(?{})", index + 1))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let relation_param = parent_iris.len() + 1;
-    let class_param = relation_param + 1;
-    let order_param = class_param + 1;
-    let snapshot_param = order_param + 1;
-    let limit_param = snapshot_param + 1;
-    let cursor_param = limit_param + 1;
-    let field_param = cursor_param + parent_iris.len() * 3;
-    let cursor_values = parent_iris
-        .iter()
-        .enumerate()
-        .map(|(index, _)| {
-            let first = cursor_param + index * 3;
-            format!("(?{first}, ?{}, ?{})", first + 1, first + 2)
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
+#[derive(Default)]
+struct ParentTimings { count_and_top_us: u128, projection_us: u128 }
 
-    let (related_expression, parent_expression, relation_join) = if direction == "incoming" {
-        ("t.subject", "t.object", "t.object = parents.parent_iri")
+fn get_related_collection_page_current_indexed(
+    conn: &Connection, parent: &str, relation: &str, direction: &str, class: &str,
+    order: &str, sort_dir: &str, cursor: Option<&RelatedCollectionCursor>,
+    fields: &[RelatedCollectionField], limit: usize, timings: &mut ParentTimings,
+) -> rusqlite::Result<RelatedCollectionPage> {
+    use rusqlite::OptionalExtension;
+    let (related, parent_filter, index) = if direction == "incoming" {
+        ("rel.subject", "rel.object", "idx_cur_pos")
     } else {
-        ("t.object", "t.subject", "t.subject = parents.parent_iri")
+        ("rel.object", "rel.subject", "idx_cur_spo")
     };
-    let relation_index = if direction == "incoming" {
-        "idx_cur_pos"
-    } else {
-        "idx_cur_spo"
-    };
-    let order_sql = if order_direction == "asc" {
-        "ASC"
-    } else {
-        "DESC"
-    };
-    let cursor_sort_operator = if order_direction == "asc" { ">" } else { "<" };
-    let projections = fields
-        .iter()
-        .enumerate()
-        .map(|(index, field)| {
-            let parameter = field_param + index;
-            let type_filter = match field.kind {
-                RelatedCollectionFieldKind::Literal => "p.object_type = 'literal'",
-                RelatedCollectionFieldKind::Iri => "p.object_type = 'iri'",
-                RelatedCollectionFieldKind::Any => {
-                    "p.object_type IN ('literal', 'iri', 'blank')"
-                }
-            };
-            let lexical = "COALESCE(p.object_value, CAST(p.object_integer AS TEXT), CAST(p.object_number AS TEXT), CAST(p.object_boolean AS TEXT), p.object)";
-            format!(
-                "(SELECT CASE WHEN p.object_type = 'literal' THEN {lexical} ELSE p.object END
-                  FROM triples p INDEXED BY idx_cur_spo
-                  WHERE p.subject = page_rows.related_iri
-                    AND p.predicate = ?{parameter}
-                    AND p.is_current = 1 AND p.retracted = 0
-                    AND {type_filter}
-                  ORDER BY {lexical}, p.object_type, p.object_datatype
-                  LIMIT 1) AS field_{index}_value,
-                 (SELECT p.object_type
-                    FROM triples p INDEXED BY idx_cur_spo
-                   WHERE p.subject = page_rows.related_iri
-                     AND p.predicate = ?{parameter}
-                     AND p.is_current = 1 AND p.retracted = 0
-                     AND {type_filter}
-                   ORDER BY {lexical}, p.object_type, p.object_datatype
-                   LIMIT 1) AS field_{index}_type,
-                 (SELECT p.object_datatype
-                    FROM triples p INDEXED BY idx_cur_spo
-                   WHERE p.subject = page_rows.related_iri
-                     AND p.predicate = ?{parameter}
-                     AND p.is_current = 1 AND p.retracted = 0
-                     AND p.object_type = 'literal'
-                   ORDER BY {lexical}, p.object_datatype
-                   LIMIT 1) AS field_{index}_datatype"
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",\n                ");
-
-    let sql = format!(
-        "WITH current_snapshot AS MATERIALIZED (
-            SELECT COALESCE(MAX(tx), 0) AS max_tx FROM triples
-         ),
-         parents(parent_iri) AS (VALUES {parent_values}),
-         cursors(parent_iri, sort_value, related_iri) AS (VALUES {cursor_values}),
-         relation_values AS (
-            SELECT {related_expression} AS related_iri, {parent_expression} AS parent_iri
-              FROM parents CROSS JOIN current_snapshot CROSS JOIN triples t INDEXED BY {relation_index}
-             WHERE current_snapshot.max_tx = ?{snapshot_param}
-               AND {relation_join} AND t.predicate = ?{relation_param}
-               AND t.object_type = 'iri' AND t.is_current = 1 AND t.retracted = 0
-         ),
-         related_entities AS (
-            SELECT DISTINCT related_iri FROM relation_values
-         ),
-         typed AS (
-            SELECT e.related_iri
-              FROM related_entities e CROSS JOIN triples t INDEXED BY idx_cur_spo
-             WHERE t.subject = e.related_iri AND t.predicate = 'rdf:type'
-               AND t.object = ?{class_param} AND t.object_type = 'iri'
-               AND t.is_current = 1 AND t.retracted = 0
-         ),
-         order_values AS (
-            SELECT e.related_iri,
-                   MIN(COALESCE(t.object_value, CAST(t.object_integer AS TEXT),
-                                CAST(t.object_number AS TEXT), CAST(t.object_boolean AS TEXT), t.object)) AS order_value
-              FROM related_entities e CROSS JOIN triples t INDEXED BY idx_cur_spo
-             WHERE t.subject = e.related_iri AND t.predicate = ?{order_param}
-               AND t.is_current = 1 AND t.retracted = 0
-             GROUP BY e.related_iri
-         ),
-         candidates AS (
-            SELECT parents.parent_iri, relation_values.related_iri, order_values.order_value
-              FROM parents
-              JOIN relation_values ON relation_values.parent_iri = parents.parent_iri
-              JOIN typed ON typed.related_iri = relation_values.related_iri
-              JOIN order_values ON order_values.related_iri = relation_values.related_iri
-         ),
-         parent_totals AS (
-            SELECT parent_iri, COUNT(*) AS total_count FROM candidates GROUP BY parent_iri
-         ),
-         after_cursor AS (
-            SELECT candidates.parent_iri, candidates.related_iri, candidates.order_value
-              FROM candidates JOIN cursors ON cursors.parent_iri = candidates.parent_iri
-             WHERE cursors.sort_value IS NULL
-                OR candidates.order_value {cursor_sort_operator} cursors.sort_value
-                OR (candidates.order_value = cursors.sort_value
-                    AND candidates.related_iri > cursors.related_iri)
-         ),
-         ranked AS (
-            SELECT parent_iri, related_iri, order_value,
-                   ROW_NUMBER() OVER (PARTITION BY parent_iri ORDER BY order_value {order_sql}, related_iri ASC) AS rank
-              FROM after_cursor
-         ),
-         page_rows AS (
-            SELECT parent_iri, related_iri, order_value, rank
-              FROM ranked WHERE rank <= ?{limit_param}
-         ),
-         page_projected AS (
-            SELECT page_rows.parent_iri, page_rows.related_iri, page_rows.order_value, page_rows.rank,
-                   {projections}
-              FROM page_rows
-         )
-         SELECT current_snapshot.max_tx = ?{snapshot_param}, parents.parent_iri,
-                COALESCE(parent_totals.total_count, 0), page_projected.related_iri,
-                page_projected.order_value, page_projected.rank, {field_columns}
-           FROM parents CROSS JOIN current_snapshot
-           LEFT JOIN parent_totals ON parent_totals.parent_iri = parents.parent_iri
-           LEFT JOIN page_projected ON page_projected.parent_iri = parents.parent_iri
-          ORDER BY parents.parent_iri ASC, page_projected.rank ASC",
-        field_columns = fields
-            .iter()
-            .enumerate()
-            .map(|(index, _)| format!("page_projected.field_{index}_value, page_projected.field_{index}_type, page_projected.field_{index}_datatype"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-
-    let cursor_by_parent = after_cursors
-        .iter()
-        .map(|cursor| (cursor.parent_iri.as_str(), cursor))
-        .collect::<std::collections::HashMap<_, _>>();
-    let mut params = parent_iris
-        .iter()
-        .cloned()
-        .map(SqlValue::Text)
-        .collect::<Vec<_>>();
-    params.extend([
-        SqlValue::Text(relation_predicate.to_string()),
-        SqlValue::Text(related_class_iri.to_string()),
-        SqlValue::Text(order_by_predicate.to_string()),
-        SqlValue::Integer(snapshot_tx),
-        SqlValue::Integer((limit_per_parent + 1) as i64),
-    ]);
-    for parent_iri in parent_iris {
-        if let Some(cursor) = cursor_by_parent.get(parent_iri.as_str()) {
-            params.extend([
-                SqlValue::Text(parent_iri.clone()),
-                SqlValue::Text(cursor.sort_value.clone()),
-                SqlValue::Text(cursor.related_entity_iri.clone()),
-            ]);
-        } else {
-            params.extend([
-                SqlValue::Text(parent_iri.clone()),
-                SqlValue::Null,
-                SqlValue::Null,
-            ]);
-        }
-    }
-    params.extend(
-        fields
-            .iter()
-            .map(|field| SqlValue::Text(field.predicate.clone())),
-    );
-
+    let lexical = "COALESCE(ord.object_value, CAST(ord.object_integer AS TEXT), CAST(ord.object_number AS TEXT), CAST(ord.object_boolean AS TEXT), ord.object)";
+    let base = format!("SELECT {related} AS related, (SELECT MIN({lexical}) FROM triples ord INDEXED BY idx_cur_spo WHERE ord.subject={related} AND ord.predicate=?3 AND ord.is_current=1 AND ord.retracted=0) AS sort FROM triples rel INDEXED BY {index} JOIN triples typ INDEXED BY idx_cur_spo ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.is_current=1 AND typ.retracted=0 WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.is_current=1 AND rel.retracted=0");
+    let eligible = format!("SELECT related,sort FROM ({base}) WHERE sort IS NOT NULL");
+    let started = std::time::Instant::now();
+    let (cmp, direction_sql) = if sort_dir == "desc" { ("<", "DESC") } else { (">", "ASC") };
+    let sql = format!("WITH eligible AS MATERIALIZED ({eligible}), total AS (SELECT COUNT(*) AS n FROM eligible), page AS (SELECT related,sort FROM eligible WHERE ?5 IS NULL OR sort {cmp} ?5 OR (sort = ?5 AND related > ?6) ORDER BY sort {direction_sql},related ASC LIMIT ?7) SELECT total.n,page.related,page.sort FROM total LEFT JOIN page ON TRUE ORDER BY page.sort {direction_sql},page.related ASC");
     let mut stmt = conn.prepare(&sql)?;
-    let mut pages = parent_iris
-        .iter()
-        .map(|parent_iri| {
-            (
-                parent_iri.clone(),
-                RelatedCollectionPage {
-                    parent_iri: parent_iri.clone(),
-                    items: Vec::new(),
-                    total_count: 0,
-                    has_more: false,
-                    next_cursor: None,
-                },
-            )
-        })
-        .collect::<std::collections::BTreeMap<_, _>>();
-    let mut snapshot_is_current = true;
-    let rows = stmt.query_map(params_from_iter(params), |row| {
-        let is_current: bool = row.get(0)?;
-        let parent_iri: String = row.get(1)?;
-        let total_count: i64 = row.get(2)?;
-        let related_entity_iri: Option<String> = row.get(3)?;
-        let sort_value: Option<String> = row.get(4)?;
-        if !is_current {
-            snapshot_is_current = false;
-        }
-        if let Some(page) = pages.get_mut(&parent_iri) {
-            page.total_count = total_count.max(0) as usize;
-            if let (Some(related_entity_iri), Some(sort_value)) = (related_entity_iri, sort_value) {
-                let mut projected_fields = BTreeMap::new();
-                for (index, field) in fields.iter().enumerate() {
-                    let value_col = 6 + index * 3;
-                    let value: Option<String> = row.get(value_col)?;
-                    let kind: Option<String> = row.get(value_col + 1)?;
-                    let datatype: Option<String> = row.get(value_col + 2)?;
-                    if let (Some(value), Some(kind)) = (value, kind) {
-                        let projected = match kind.as_str() {
-                            "iri" => RelatedCollectionValue::Iri(value),
-                            "blank" => RelatedCollectionValue::Blank(value),
-                            "literal" => RelatedCollectionValue::Literal { value, datatype },
-                            _ => continue,
-                        };
-                        projected_fields.insert(field.key.clone(), projected);
-                    }
-                }
-                page.items.push(RelatedCollectionItem {
-                    related_entity_iri,
-                    sort_value,
-                    fields: projected_fields,
-                });
+    let raw = stmt.query_map(rusqlite::params![relation,class,order,parent,cursor.map(|c|c.sort_value.as_str()),cursor.map(|c|c.related_entity_iri.as_str()),(limit+1) as i64], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let total_count = raw.first().map(|r| r.0).unwrap_or(0);
+    let rows = raw.into_iter().filter_map(|(_,related,sort)| related.zip(sort)).collect::<Vec<_>>();
+    timings.count_and_top_us += started.elapsed().as_micros();
+    let started = std::time::Instant::now();
+    let mut items = Vec::new();
+    for (related_entity_iri, sort_value) in rows {
+        let mut projected = BTreeMap::new();
+        for field in fields {
+            let filter = match field.kind {
+                RelatedCollectionFieldKind::Literal => "p.object_type='literal'",
+                RelatedCollectionFieldKind::Iri => "p.object_type='iri'",
+                RelatedCollectionFieldKind::Any => "p.object_type IN ('literal','iri','blank')",
+            };
+            let lex = "COALESCE(p.object_value, CAST(p.object_integer AS TEXT), CAST(p.object_number AS TEXT), CAST(p.object_boolean AS TEXT), p.object)";
+            let sql = format!("SELECT CASE WHEN p.object_type='literal' THEN {lex} ELSE p.object END,p.object_type,p.object_datatype FROM triples p INDEXED BY idx_cur_spo WHERE p.subject=?1 AND p.predicate=?2 AND p.is_current=1 AND p.retracted=0 AND {filter} ORDER BY {lex},p.object_type,p.object_datatype LIMIT 1");
+            let result: Option<(String,String,Option<String>)> = conn.query_row(&sql,rusqlite::params![related_entity_iri,field.predicate],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+            if let Some((value,kind,datatype)) = result {
+                let value = match kind.as_str() { "iri" => RelatedCollectionValue::Iri(value), "blank" => RelatedCollectionValue::Blank(value), _ => RelatedCollectionValue::Literal { value, datatype } };
+                projected.insert(field.key.clone(),value);
             }
         }
-        Ok(())
-    })?;
-    for result in rows {
-        result?;
+        items.push(RelatedCollectionItem { related_entity_iri, sort_value, fields: projected });
     }
-    if !snapshot_is_current {
-        return Ok(None);
-    }
-    for page in pages.values_mut() {
-        if page.items.len() > limit_per_parent {
-            page.items.pop();
-            page.has_more = true;
-            page.next_cursor = page.items.last().map(|item| RelatedCollectionCursor {
-                parent_iri: page.parent_iri.clone(),
-                sort_value: item.sort_value.clone(),
-                related_entity_iri: item.related_entity_iri.clone(),
-            });
-        }
-    }
-    Ok(Some(pages.into_values().collect()))
+    let has_more = items.len() > limit;
+    if has_more { items.pop(); }
+    let next_cursor = if has_more { items.last().map(|v| RelatedCollectionCursor { parent_iri: parent.into(), sort_value: v.sort_value.clone(), related_entity_iri: v.related_entity_iri.clone() }) } else { None };
+    timings.projection_us += started.elapsed().as_micros();
+    Ok(RelatedCollectionPage { parent_iri: parent.into(), items, total_count: total_count as usize, has_more, next_cursor })
 }
+
+fn get_related_collection_page_historical_indexed(
+    conn:&Connection,parent:&str,relation:&str,direction:&str,class:&str,order:&str,
+    sort_dir:&str,cursor:Option<&RelatedCollectionCursor>,fields:&[RelatedCollectionField],
+    limit:usize,snapshot:i64,has_pos_index:bool,timings:&mut ParentTimings,
+)->rusqlite::Result<RelatedCollectionPage>{
+    use rusqlite::OptionalExtension;
+    let (related,parent_filter,index)=if direction=="incoming"{("rel.subject","rel.object",if has_pos_index {"INDEXED BY idx_pos"} else {""})}else{("rel.object","rel.subject","INDEXED BY idx_spr")};
+    let lex="COALESCE(ord.object_value, CAST(ord.object_integer AS TEXT), CAST(ord.object_number AS TEXT), CAST(ord.object_boolean AS TEXT), ord.object)";
+    let base=format!("SELECT {related} AS related,(SELECT MIN({lex}) FROM triples ord INDEXED BY idx_spr WHERE ord.subject={related} AND ord.predicate=?3 AND ord.retracted=0 AND ord.tx<=?8 AND ord.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=ord.subject AND x.predicate=ord.predicate AND x.tx<=?8)) AS sort FROM triples rel {index} JOIN triples typ INDEXED BY idx_spr ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.retracted=0 AND typ.tx<=?8 AND typ.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=typ.subject AND x.predicate=typ.predicate AND x.tx<=?8) WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.retracted=0 AND rel.tx<=?8 AND rel.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=rel.subject AND x.predicate=rel.predicate AND x.tx<=?8)");
+    let (cmp,dir)=if sort_dir=="desc"{("<","DESC")}else{(">","ASC")};
+    let sql=format!("WITH eligible AS MATERIALIZED (SELECT related,sort FROM ({base}) WHERE sort IS NOT NULL), total AS (SELECT COUNT(*) AS n FROM eligible), page AS (SELECT related,sort FROM eligible WHERE ?5 IS NULL OR sort {cmp} ?5 OR (sort=?5 AND related>?6) ORDER BY sort {dir},related ASC LIMIT ?7) SELECT total.n,page.related,page.sort FROM total LEFT JOIN page ON TRUE ORDER BY page.sort {dir},page.related ASC");
+    let started=std::time::Instant::now();
+    let mut stmt=conn.prepare(&sql)?;
+    let raw=stmt.query_map(rusqlite::params![relation,class,order,parent,cursor.map(|v|v.sort_value.as_str()),cursor.map(|v|v.related_entity_iri.as_str()),(limit+1) as i64,snapshot],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let total_count=raw.first().map(|v|v.0).unwrap_or(0);timings.count_and_top_us+=started.elapsed().as_micros();
+    let started=std::time::Instant::now();let mut items=Vec::new();
+    for (_,related,sort) in raw {if let Some((related_entity_iri,sort_value))=related.zip(sort){
+        let mut projected=BTreeMap::new();for field in fields {
+            let filter=match field.kind{RelatedCollectionFieldKind::Literal=>"p.object_type='literal'",RelatedCollectionFieldKind::Iri=>"p.object_type='iri'",RelatedCollectionFieldKind::Any=>"p.object_type IN ('literal','iri','blank')"};
+            let lex="COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT),CAST(p.object_boolean AS TEXT),p.object)";
+            let sql=format!("SELECT CASE WHEN p.object_type='literal' THEN {lex} ELSE p.object END,p.object_type,p.object_datatype FROM triples p INDEXED BY idx_spr WHERE p.subject=?1 AND p.predicate=?2 AND {filter} AND p.retracted=0 AND p.tx<=?3 AND p.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=p.subject AND x.predicate=p.predicate AND x.tx<=?3) ORDER BY {lex},p.object_type,p.object_datatype LIMIT 1");
+            let value:Option<(String,String,Option<String>)>=conn.query_row(&sql,rusqlite::params![related_entity_iri,field.predicate,snapshot],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+            if let Some((value,kind,datatype))=value{projected.insert(field.key.clone(),match kind.as_str(){"iri"=>RelatedCollectionValue::Iri(value),"blank"=>RelatedCollectionValue::Blank(value),_=>RelatedCollectionValue::Literal{value,datatype}});}
+        }items.push(RelatedCollectionItem{related_entity_iri,sort_value,fields:projected});
+    }}
+    let has_more=items.len()>limit;if has_more{items.pop();}
+    let next_cursor=if has_more{items.last().map(|v|RelatedCollectionCursor{parent_iri:parent.into(),sort_value:v.sort_value.clone(),related_entity_iri:v.related_entity_iri.clone()})}else{None};
+    timings.projection_us+=started.elapsed().as_micros();Ok(RelatedCollectionPage{parent_iri:parent.into(),items,total_count:total_count as usize,has_more,next_cursor})
+}
+
 
 /// Loads a bounded page of related entities for each bounded parent, including exact
 /// per-parent totals and selected fields from one immutable snapshot. Pagination cursors
@@ -445,312 +283,45 @@ pub fn get_related_collection_pages(
         ));
     }
 
-    let projection_started = std::time::Instant::now();
     let projection_id = NEXT_PROJECTION_ID.fetch_add(1, Ordering::Relaxed);
-    let current_attempt_started = std::time::Instant::now();
-    let current_pages = get_related_collection_pages_current_snapshot(
-        conn,
-        parent_iris,
-        relation_predicate,
-        direction,
-        related_class_iri,
-        order_by_predicate,
-        order_direction,
-        after_cursors,
-        fields,
-        limit_per_parent,
-        snapshot_tx,
-    )?;
-    let current_attempt_ms = current_attempt_started.elapsed().as_millis();
-    if let Some(pages) = current_pages {
-        if current_attempt_ms >= 100 {
-            crate::diagnostics::log_backend("info", &format!(
-                "[EAVTO] related_collection request_id={projection_id} snapshot_path=current current_attempt_ms={current_attempt_ms} total_ms={}",
-                projection_started.elapsed().as_millis()
-            ));
+    let run_current = |conn: &Connection| -> Result<Vec<RelatedCollectionPage>> {
+        let current: i64 = conn.query_row("SELECT COALESCE(MAX(tx),0) FROM triples", [], |r| r.get(0))?;
+        let historical = current != snapshot_tx;
+        let has_pos_index = if historical && direction=="incoming" { conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pos')",[],|r|r.get::<_,bool>(0))? } else { false };
+        let mut pages = BTreeMap::new();
+        let mut timings = ParentTimings::default();
+        let mut parent_latencies = Vec::with_capacity(parent_iris.len());
+        for parent in parent_iris {
+            let started = std::time::Instant::now();
+            let cursor = after_cursors.iter().find(|c| c.parent_iri == *parent);
+            let page = if historical { get_related_collection_page_historical_indexed(conn, parent, relation_predicate, direction, related_class_iri, order_by_predicate, order_direction, cursor, fields, limit_per_parent, snapshot_tx, has_pos_index, &mut timings)? } else { get_related_collection_page_current_indexed(conn, parent, relation_predicate, direction, related_class_iri, order_by_predicate, order_direction, cursor, fields, limit_per_parent, &mut timings)? };
+            pages.insert(parent.clone(), page);
+            parent_latencies.push(started.elapsed().as_micros());
         }
-        return Ok(pages);
-    }
-
-    let historical_started = std::time::Instant::now();
-
-    let parent_values = (0..parent_iris.len())
-        .map(|index| format!("(?{})", index + 1))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let relation_param = parent_iris.len() + 1;
-    let class_param = relation_param + 1;
-    let order_param = class_param + 1;
-    let snapshot_param = order_param + 1;
-    let limit_param = snapshot_param + 1;
-    let cursor_param = limit_param + 1;
-    let cursor_values = parent_iris
-        .iter()
-        .enumerate()
-        .map(|(index, _)| {
-            let first = cursor_param + index * 3;
-            format!("(?{first}, ?{}, ?{})", first + 1, first + 2)
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    let field_param = cursor_param + parent_iris.len() * 3;
-
-    let (related_expression, parent_expression, relation_parent_join) = if direction == "incoming" {
-        ("t.subject", "t.object", "t.object = parents.parent_iri")
-    } else {
-        ("t.object", "t.subject", "t.subject = parents.parent_iri")
+        if timings.count_and_top_us + timings.projection_us >= 100_000 {
+            parent_latencies.sort_unstable();
+            let p50 = parent_latencies[(parent_latencies.len() * 50).div_ceil(100) - 1];
+            let p95 = parent_latencies[(parent_latencies.len() * 95).div_ceil(100) - 1];
+            let max = parent_latencies[parent_latencies.len() - 1];
+            crate::diagnostics::log_backend("info", &format!("[EAVTO] related_collection_per_parent request_id={projection_id} snapshot_path={} count_and_top_us={} projection_us={} parents={} parent_p50_us={p50} parent_p95_us={p95} parent_max_us={max}", if historical {"historical"} else {"current"}, timings.count_and_top_us, timings.projection_us, parent_iris.len()));
+        }
+        Ok(pages.into_values().collect())
     };
-    let order_sql = if order_direction == "asc" {
-        "ASC"
-    } else {
-        "DESC"
-    };
-    let cursor_sort_operator = if order_direction == "asc" { ">" } else { "<" };
-
-    let projections = fields
-        .iter()
-        .enumerate()
-        .map(|(index, field)| {
-            let predicate_param = field_param + index;
-            let type_filter = match field.kind {
-                RelatedCollectionFieldKind::Literal => "p.object_type = 'literal'",
-                RelatedCollectionFieldKind::Iri => "p.object_type = 'iri'",
-                RelatedCollectionFieldKind::Any => {
-                    "p.object_type IN ('literal', 'iri', 'blank')"
-                }
-            };
-            let lexical = "COALESCE(p.object_value, CAST(p.object_integer AS TEXT), CAST(p.object_number AS TEXT), CAST(p.object_boolean AS TEXT), p.object)";
-            let selected_value = format!(
-                "(SELECT CASE WHEN p.object_type = 'literal' THEN {lexical} ELSE p.object END
-                   FROM triples p
-                  WHERE p.subject = page_rows.related_iri
-                    AND p.predicate = ?{predicate_param}
-                    AND {type_filter}
-                    AND p.tx = (SELECT MAX(p2.tx) FROM triples p2
-                                 WHERE p2.subject = p.subject AND p2.predicate = p.predicate
-                                   AND p2.tx <= ?{snapshot_param})
-                    AND p.retracted = 0
-                  ORDER BY {lexical}, p.object_type, p.object_datatype
-                  LIMIT 1) AS field_{index}_value"
-            );
-            let selected_type = format!(
-                "(SELECT p.object_type FROM triples p
-                  WHERE p.subject = page_rows.related_iri
-                    AND p.predicate = ?{predicate_param}
-                    AND {type_filter}
-                    AND p.tx = (SELECT MAX(p2.tx) FROM triples p2
-                                 WHERE p2.subject = p.subject AND p2.predicate = p.predicate
-                                   AND p2.tx <= ?{snapshot_param})
-                    AND p.retracted = 0
-                  ORDER BY {lexical}, p.object_type, p.object_datatype
-                  LIMIT 1) AS field_{index}_type"
-            );
-            let selected_datatype = format!(
-                "(SELECT p.object_datatype FROM triples p
-                  WHERE p.subject = page_rows.related_iri
-                    AND p.predicate = ?{predicate_param}
-                    AND p.object_type = 'literal'
-                    AND p.tx = (SELECT MAX(p2.tx) FROM triples p2
-                                 WHERE p2.subject = p.subject AND p2.predicate = p.predicate
-                                   AND p2.tx <= ?{snapshot_param})
-                    AND p.retracted = 0
-                  ORDER BY {lexical}, p.object_datatype
-                  LIMIT 1) AS field_{index}_datatype"
-            );
-            format!("{selected_value}, {selected_type}, {selected_datatype}")
-        })
-        .collect::<Vec<_>>()
-        .join(",\n                ");
-
-    let sql = format!(
-        "WITH parents(parent_iri) AS (VALUES {parent_values}),
-         cursors(parent_iri, sort_value, related_iri) AS (VALUES {cursor_values}),
-         latest_relation AS (
-            SELECT t.subject, MAX(t.tx) AS group_tx
-              FROM parents JOIN triples t ON {relation_parent_join}
-             WHERE t.predicate = ?{relation_param} AND t.tx <= ?{snapshot_param}
-             GROUP BY t.subject
-         ), relation_values AS (
-            SELECT {related_expression} AS related_iri, {parent_expression} AS parent_iri
-              FROM latest_relation lr JOIN triples t
-                ON t.subject = lr.subject AND t.predicate = ?{relation_param} AND t.tx = lr.group_tx
-             WHERE t.retracted = 0 AND t.object_type = 'iri'
-         ), related_entities AS (
-            SELECT DISTINCT related_iri FROM relation_values
-         ), latest_type AS (
-            SELECT t.subject, MAX(t.tx) AS group_tx
-              FROM related_entities e JOIN triples t ON t.subject = e.related_iri
-             WHERE t.predicate = 'rdf:type' AND t.tx <= ?{snapshot_param}
-             GROUP BY t.subject
-         ), typed AS (
-            SELECT t.subject AS related_iri FROM latest_type ty JOIN triples t
-              ON t.subject = ty.subject AND t.predicate = 'rdf:type' AND t.tx = ty.group_tx
-             WHERE t.object = ?{class_param} AND t.object_type = 'iri' AND t.retracted = 0
-         ), latest_order AS (
-            SELECT t.subject, MAX(t.tx) AS group_tx
-              FROM related_entities e JOIN triples t ON t.subject = e.related_iri
-             WHERE t.predicate = ?{order_param} AND t.tx <= ?{snapshot_param}
-             GROUP BY t.subject
-         ), order_values AS (
-            SELECT t.subject AS related_iri,
-                   MIN(COALESCE(t.object_value, CAST(t.object_integer AS TEXT),
-                                CAST(t.object_number AS TEXT), CAST(t.object_boolean AS TEXT), t.object)) AS order_value
-              FROM latest_order lo JOIN triples t
-                ON t.subject = lo.subject AND t.predicate = ?{order_param} AND t.tx = lo.group_tx
-             WHERE t.retracted = 0
-             GROUP BY t.subject
-         ), candidates AS (
-            SELECT parents.parent_iri, relation_values.related_iri, order_values.order_value
-              FROM parents JOIN relation_values ON relation_values.parent_iri = parents.parent_iri
-              JOIN typed ON typed.related_iri = relation_values.related_iri
-              JOIN order_values ON order_values.related_iri = relation_values.related_iri
-         ), parent_totals AS (
-            SELECT parent_iri, COUNT(*) AS total_count FROM candidates GROUP BY parent_iri
-         ), after_cursor AS (
-            SELECT candidates.parent_iri, candidates.related_iri, candidates.order_value
-              FROM candidates JOIN cursors ON cursors.parent_iri = candidates.parent_iri
-             WHERE cursors.sort_value IS NULL
-                OR candidates.order_value {cursor_sort_operator} cursors.sort_value
-                OR (candidates.order_value = cursors.sort_value
-                    AND candidates.related_iri > cursors.related_iri)
-         ), ranked AS (
-            SELECT parent_iri, related_iri, order_value,
-                   ROW_NUMBER() OVER (PARTITION BY parent_iri ORDER BY order_value {order_sql}, related_iri ASC) AS rank
-              FROM after_cursor
-         ), page_rows AS (
-            SELECT parent_iri, related_iri, order_value, rank
-              FROM ranked WHERE rank <= ?{limit_param}
-         ), page_projected AS (
-            SELECT page_rows.parent_iri, page_rows.related_iri, page_rows.order_value, page_rows.rank,
-                   {projections}
-              FROM page_rows
-         )
-         SELECT parents.parent_iri, COALESCE(parent_totals.total_count, 0),
-                page_projected.related_iri, page_projected.order_value, page_projected.rank, {field_columns}
-           FROM parents
-           LEFT JOIN parent_totals ON parent_totals.parent_iri = parents.parent_iri
-           LEFT JOIN page_projected ON page_projected.parent_iri = parents.parent_iri
-          ORDER BY parents.parent_iri ASC, page_projected.rank ASC",
-        field_columns = fields
-            .iter()
-            .enumerate()
-            .map(|(index, _)| format!("page_projected.field_{index}_value, page_projected.field_{index}_type, page_projected.field_{index}_datatype"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-
-    let cursor_by_parent = after_cursors
-        .iter()
-        .map(|cursor| (cursor.parent_iri.as_str(), cursor))
-        .collect::<std::collections::HashMap<_, _>>();
-    let mut params = parent_iris
-        .iter()
-        .cloned()
-        .map(SqlValue::Text)
-        .collect::<Vec<_>>();
-    params.extend([
-        SqlValue::Text(relation_predicate.to_string()),
-        SqlValue::Text(related_class_iri.to_string()),
-        SqlValue::Text(order_by_predicate.to_string()),
-        SqlValue::Integer(snapshot_tx),
-        SqlValue::Integer((limit_per_parent + 1) as i64),
-    ]);
-    for parent_iri in parent_iris {
-        if let Some(cursor) = cursor_by_parent.get(parent_iri.as_str()) {
-            params.extend([
-                SqlValue::Text(parent_iri.clone()),
-                SqlValue::Text(cursor.sort_value.clone()),
-                SqlValue::Text(cursor.related_entity_iri.clone()),
-            ]);
-        } else {
-            params.extend([
-                SqlValue::Text(parent_iri.clone()),
-                SqlValue::Null,
-                SqlValue::Null,
-            ]);
+    let candidate = if conn.is_autocommit() {
+        let mut operation_error: Option<Box<dyn std::error::Error>> = None;
+        let result = crate::eavto::snapshot::with_read_snapshot(conn, |conn, _| match run_current(conn) {
+            Ok(value) => Ok(value),
+            Err(error) => { operation_error = Some(error); Err("operation_failed".into()) }
+        });
+        match result {
+            Ok(value) => value,
+            Err(error) if error == "operation_failed" => return Err(operation_error.expect("operation failure recorded")),
+            Err(error) => return Err(invalid_input(error)),
         }
-    }
-    params.extend(
-        fields
-            .iter()
-            .map(|field| SqlValue::Text(field.predicate.clone())),
-    );
-
-    let mut pages = parent_iris
-        .iter()
-        .map(|parent_iri| {
-            (
-                parent_iri.clone(),
-                RelatedCollectionPage {
-                    parent_iri: parent_iri.clone(),
-                    items: Vec::new(),
-                    total_count: 0,
-                    has_more: false,
-                    next_cursor: None,
-                },
-            )
-        })
-        .collect::<std::collections::BTreeMap<_, _>>();
-
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params_from_iter(params), |row| {
-        let parent_iri: String = row.get(0)?;
-        let total_count: i64 = row.get(1)?;
-        let related_entity_iri: Option<String> = row.get(2)?;
-        let sort_value: Option<String> = row.get(3)?;
-        if let Some(page) = pages.get_mut(&parent_iri) {
-            page.total_count = total_count.max(0) as usize;
-            if let (Some(related_entity_iri), Some(sort_value)) = (related_entity_iri, sort_value) {
-                let mut projected_fields = BTreeMap::new();
-                for (index, field) in fields.iter().enumerate() {
-                    let value_col = 5 + index * 3;
-                    let value: Option<String> = row.get(value_col)?;
-                    let kind: Option<String> = row.get(value_col + 1)?;
-                    let datatype: Option<String> = row.get(value_col + 2)?;
-                    if let (Some(value), Some(kind)) = (value, kind) {
-                        let projected = match kind.as_str() {
-                            "iri" => RelatedCollectionValue::Iri(value),
-                            "blank" => RelatedCollectionValue::Blank(value),
-                            "literal" => RelatedCollectionValue::Literal { value, datatype },
-                            _ => continue,
-                        };
-                        projected_fields.insert(field.key.clone(), projected);
-                    }
-                }
-                page.items.push(RelatedCollectionItem {
-                    related_entity_iri,
-                    sort_value,
-                    fields: projected_fields,
-                });
-            }
-        }
-        Ok(parent_iri)
-    })?;
-    for result in rows {
-        result?;
-    }
-
-    for page in pages.values_mut() {
-        if page.items.len() > limit_per_parent {
-            page.items.pop();
-            page.has_more = true;
-            page.next_cursor = page.items.last().map(|item| RelatedCollectionCursor {
-                parent_iri: page.parent_iri.clone(),
-                sort_value: item.sort_value.clone(),
-                related_entity_iri: item.related_entity_iri.clone(),
-            });
-        }
-    }
-
-    let historical_ms = historical_started.elapsed().as_millis();
-    if projection_started.elapsed().as_millis() >= 100 {
-        crate::diagnostics::log_backend("info", &format!(
-            "[EAVTO] related_collection request_id={projection_id} snapshot_path=historical current_attempt_ms={current_attempt_ms} historical_ms={historical_ms} total_ms={}",
-            projection_started.elapsed().as_millis()
-        ));
-    }
-    Ok(pages.into_values().collect())
+    } else { run_current(conn)? };
+    Ok(candidate)
 }
+
 
 /// Returns a bounded set of related entities for a bounded parent page. One SQL query
 /// ranks candidates independently per parent, applies `limit_per_parent`, and projects

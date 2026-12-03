@@ -7,7 +7,9 @@ mod xsd_type;
 
 pub mod connection;
 pub mod executor;
+pub mod maintenance;
 pub mod query;
+pub mod snapshot;
 pub mod stats;
 pub mod store;
 

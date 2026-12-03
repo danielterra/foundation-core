@@ -102,6 +102,29 @@ pub fn add_class_max_cardinality(
     max: u32,
     origin: &str,
 ) -> Result<()> {
+    add_class_cardinality_bound(conn, class_iri, property_iri, max, origin, false)
+}
+
+/// Add a direct minimum restriction without replacing existing restriction nodes.
+/// Existing individuals are not rewritten or retroactively validated.
+pub fn add_class_min_cardinality(
+    conn: &mut Connection,
+    class_iri: &str,
+    property_iri: &str,
+    min: u32,
+    origin: &str,
+) -> Result<()> {
+    add_class_cardinality_bound(conn, class_iri, property_iri, min, origin, true)
+}
+
+fn add_class_cardinality_bound(
+    conn: &mut Connection,
+    class_iri: &str,
+    property_iri: &str,
+    bound: u32,
+    origin: &str,
+    is_min: bool,
+) -> Result<()> {
     use crate::eavto::{store, Object, Triple};
     use sha2::{Digest, Sha256};
 
@@ -158,30 +181,55 @@ pub fn add_class_max_cardinality(
             if !direct && !relevant.is_empty() {
                 return Err(OwlError::InvalidOperation(format!("Inherited restriction on {property_iri} would be shadowed")));
             }
+            let mut lower = 0u32;
+            let mut upper = u32::MAX;
+            for r in &relevant {
+                if let Some(exact) = r.exact {
+                    lower = lower.max(exact);
+                    upper = upper.min(exact);
+                } else {
+                    if let Some(min) = r.min { lower = lower.max(min); }
+                    if let Some(max) = r.max { upper = upper.min(max); }
+                }
+            }
+            if lower > upper {
+                return Err(OwlError::InvalidOperation(format!("Conflicting restrictions on {property_iri}")));
+            }
             let mut satisfied = false;
             for r in relevant {
-                if r.min.is_some_and(|value| value > max)
-                    || r.exact.is_some_and(|value| value != max)
-                    || r.max.is_some_and(|value| value != max)
-                {
-                    return Err(OwlError::InvalidOperation(format!("Conflicting restriction on {property_iri}")));
+                if is_min {
+                    if r.max.is_some_and(|value| value < bound)
+                        || r.exact.is_some_and(|value| value < bound)
+                    {
+                        return Err(OwlError::InvalidOperation(format!("Conflicting restriction on {property_iri}")));
+                    }
+                    satisfied |= r.min.is_some_and(|value| value >= bound)
+                        || r.exact.is_some_and(|value| value >= bound);
+                } else {
+                    if r.min.is_some_and(|value| value > bound)
+                        || r.exact.is_some_and(|value| value != bound)
+                        || r.max.is_some_and(|value| value != bound)
+                    {
+                        return Err(OwlError::InvalidOperation(format!("Conflicting restriction on {property_iri}")));
+                    }
+                    satisfied |= r.max == Some(bound) || r.exact == Some(bound);
                 }
-                satisfied |= r.max == Some(max) || r.exact == Some(max);
             }
             Ok((direct, satisfied))
         };
         let (_, satisfied) = inspect().map_err(|e| e.to_string())?;
         if satisfied { return Ok(()); }
 
-        let hash = Sha256::digest(format!("{class_iri}\0{property_iri}\0{max}\0add-max").as_bytes());
-        let node = format!("_:max_{}", hash.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        let kind = if is_min { "min" } else { "max" };
+        let hash = Sha256::digest(format!("{class_iri}\0{property_iri}\0{bound}\0add-{kind}").as_bytes());
+        let node = format!("_:{kind}_{}", hash.iter().map(|b| format!("{b:02x}")).collect::<String>());
         if !query::get_by_entity(conn, &node).map_err(|e| e.to_string())?.triples.is_empty() {
             return Err(format!("Restriction node already exists: {node}"));
         }
         store::append_triples(conn, &[
             Triple::new(&node, "rdf:type", Object::Iri(owl::RESTRICTION.to_string())),
             Triple::new(&node, owl::ON_PROPERTY, Object::Iri(property_iri.to_string())),
-            Triple::new(&node, owl::MAX_CARDINALITY, Object::Integer(max as i64)),
+            Triple::new(&node, if is_min { owl::MIN_CARDINALITY } else { owl::MAX_CARDINALITY }, Object::Integer(bound as i64)),
             Triple::new(class_iri, "rdfs:subClassOf", Object::Blank(node)),
         ], origin).map_err(|e| e.to_string())?;
         Ok(())
@@ -498,3 +546,7 @@ pub fn set_class_required_fields(
 #[cfg(test)]
 #[path = "cardinality_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "cardinality_min_tests.rs"]
+mod min_tests;

@@ -72,6 +72,46 @@ pub mod test_helpers {
 }
 
 static INDEX_WATERMARK_PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
+static INDEX_EXCLUSION_POLICY: OnceLock<IndexExclusionPolicy> = OnceLock::new();
+static INDEX_INITIALIZING: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone)]
+pub struct IndexExclusionPolicy {
+    pub annotation_predicate: String,
+    pub always_excluded: Vec<String>,
+    pub version: String,
+}
+
+pub fn configure_index_exclusion_policy(policy: IndexExclusionPolicy) -> Result<(), &'static str> {
+    if policy.annotation_predicate.is_empty() || policy.version.is_empty()
+        || !policy.version.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err("invalid index exclusion policy");
+    }
+    INDEX_EXCLUSION_POLICY.set(policy).map_err(|_| "index exclusion policy already configured")
+}
+
+fn excluded_predicates(conn: &Connection) -> rusqlite::Result<std::collections::HashSet<String>> {
+    let Some(policy) = INDEX_EXCLUSION_POLICY.get() else { return Ok(Default::default()); };
+    excluded_predicates_with_policy(conn, policy)
+}
+
+fn excluded_predicates_with_policy(conn: &Connection, policy: &IndexExclusionPolicy) -> rusqlite::Result<std::collections::HashSet<String>> {
+    let mut excluded = policy.always_excluded.iter().cloned().collect::<std::collections::HashSet<_>>();
+    let mut stmt = conn.prepare("SELECT subject, object_boolean, COALESCE(object_value, object) FROM triples WHERE predicate = ?1 AND is_current = 1 AND retracted = 0")?;
+    let rows = stmt.query_map([&policy.annotation_predicate], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?, row.get::<_, Option<String>>(2)?)))?;
+    let mut seen = std::collections::HashSet::new();
+    for row in rows {
+        let (subject, boolean, literal) = row?;
+        if !seen.insert(subject.clone()) { return Err(rusqlite::Error::InvalidQuery); }
+        let is_excluded = match (boolean, literal.as_deref()) {
+            (Some(1), _) | (None, Some("true" | "1")) => true,
+            (Some(0), _) | (None, Some("false" | "0")) => false,
+            _ => return Err(rusqlite::Error::InvalidQuery),
+        };
+        if is_excluded { excluded.insert(subject); }
+    }
+    Ok(excluded)
+}
 static REINDEX_QUEUE: OnceLock<Arc<ReindexQueue>> = OnceLock::new();
 
 const REINDEX_DEBOUNCE: Duration = Duration::from_millis(120);
@@ -317,15 +357,20 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
             if work.target_tx > watermark {
                 let from_tx = watermark;
                 let to_tx = work.target_tx;
+                let annotation_predicate = INDEX_EXCLUSION_POLICY.get().map(|policy| policy.annotation_predicate.clone());
                 match executor
                     .read(move |conn| {
                         let mut statement = conn
                             .prepare(
-                                "SELECT DISTINCT subject FROM triples WHERE tx > ?1 AND tx <= ?2",
+                                "SELECT DISTINCT subject FROM triples WHERE tx > ?1 AND tx <= ?2
+                                 UNION SELECT DISTINCT value.subject FROM triples value
+                                 WHERE value.is_current = 1 AND value.retracted = 0 AND value.predicate IN (
+                                     SELECT subject FROM triples WHERE predicate = ?3 AND tx > ?1 AND tx <= ?2
+                                 )",
                             )
                             .map_err(|error| error.to_string())?;
                         let rows = statement
-                            .query_map(rusqlite::params![from_tx, to_tx], |row| row.get(0))
+                            .query_map(rusqlite::params![from_tx, to_tx, annotation_predicate], |row| row.get(0))
                             .map_err(|error| error.to_string())?;
                         rows.collect::<rusqlite::Result<Vec<String>>>()
                             .map_err(|error| error.to_string())
@@ -483,12 +528,21 @@ fn get_class_iris(conn: &Connection, subject: &str) -> Vec<String> {
 }
 
 pub fn init(index_dir: &Path, conn: &Connection) {
+    let safe_index_dir = INDEX_EXCLUSION_POLICY.get().map(|policy| index_dir.join(format!("redacted-{}", policy.version)));
+    let index_dir = safe_index_dir.as_deref().unwrap_or(index_dir);
     let _ = INDEX_WATERMARK_PATH.set(index_dir.join("foundation-indexed-tx"));
-    let mut guard = match SEARCH_INDEX.lock() {
-        Ok(g) => g,
-        Err(_) => return,
-    };
-    if guard.is_some() {
+    if SEARCH_INDEX.lock().map(|guard| guard.is_some()).unwrap_or(true) {
+        return;
+    }
+    if INDEX_INITIALIZING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return;
+    }
+    struct InitializationGuard;
+    impl Drop for InitializationGuard {
+        fn drop(&mut self) { INDEX_INITIALIZING.store(false, Ordering::Release); }
+    }
+    let _initialization_guard = InitializationGuard;
+    if SEARCH_INDEX.lock().map(|guard| guard.is_some()).unwrap_or(true) {
         return;
     }
     let t0 = std::time::Instant::now();
@@ -498,7 +552,9 @@ pub fn init(index_dir: &Path, conn: &Connection) {
     );
     match do_init(index_dir, conn) {
         Ok(idx) => {
-            *guard = Some(idx);
+            if let Ok(mut guard) = SEARCH_INDEX.lock() {
+                *guard = Some(idx);
+            }
             log_backend(
                 "info",
                 &format!("[SEARCH] Index ready in {}ms", t0.elapsed().as_millis()),
@@ -734,11 +790,12 @@ fn do_full_rebuild(
         ),
     );
 
+    let excluded = excluded_predicates(conn)?;
     idx.writer.delete_all_documents()?;
 
     for (i, subject) in subjects.iter().enumerate() {
         let is_class = class_iris.contains(subject.as_str());
-        if let Some(doc) = build_document(idx, conn, subject, is_class) {
+        if let Some(doc) = build_document(idx, conn, subject, is_class, &excluded) {
             idx.writer.add_document(doc)?;
         }
         if i > 0 && i % 1000 == 0 {
@@ -847,6 +904,7 @@ fn build_document(
     conn: &Connection,
     subject: &str,
     is_class: bool,
+    excluded: &std::collections::HashSet<String>,
 ) -> Option<TantivyDocument> {
     let mut stmt = conn
         .prepare(
@@ -868,7 +926,7 @@ fn build_document(
         .query_map([subject], |row| Ok((row.get(0)?, row.get(1)?)))
         .ok()?
         .filter_map(|r| r.ok())
-        .filter(|(_, v): &(String, String)| !v.is_empty())
+        .filter(|(predicate, v): &(String, String)| !v.is_empty() && !excluded.contains(predicate))
         .collect();
 
     let mut label = String::new();
@@ -905,6 +963,7 @@ fn build_document(
             .unwrap_or_default();
 
         for (predicate, obj_iri) in &iri_rows {
+            if excluded.contains(predicate) { continue; }
             let pred_label: Option<String> = conn
                 .query_row(
                     "SELECT object_value FROM triples \
@@ -996,6 +1055,7 @@ fn reindex_subjects_now(conn: &Connection, subjects: &[String]) -> Result<(), St
         return Ok(());
     }
 
+    let excluded = excluded_predicates(conn).map_err(|error| error.to_string())?;
     let mut guard = match SEARCH_INDEX.lock() {
         Ok(g) => g,
         Err(_) => return Err("search index mutex poisoned".to_string()),
@@ -1012,7 +1072,7 @@ fn reindex_subjects_now(conn: &Connection, subjects: &[String]) -> Result<(), St
         idx.writer.delete_term(term);
 
         let is_class = subject_is_class(conn, subject);
-        if let Some(doc) = build_document(idx, conn, subject, is_class) {
+        if let Some(doc) = build_document(idx, conn, subject, is_class, &excluded) {
             idx.writer
                 .add_document(doc)
                 .map_err(|error| format!("failed to add {subject}: {error}"))?;
@@ -1300,6 +1360,41 @@ mod tests {
     use super::{reindex_queue, track_access, PendingReindex, SEARCH_INDEX};
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn exclusion_policy_fails_closed_and_excludes_marked_properties_from_documents() {
+        use crate::eavto::{Object, Triple};
+        use tantivy::schema::Document;
+        let mut conn = crate::eavto::test_helpers::setup_test_db();
+        let policy = super::IndexExclusionPolicy {
+            annotation_predicate: "test:private".into(),
+            always_excluded: vec!["test:always".into()],
+            version: "test-v1".into(),
+        };
+        crate::eavto::store::assert_triples(&mut conn, &[
+            Triple::new("test:secret", "test:private", Object::Boolean(true)),
+            Triple::new("test:subject", "rdfs:label", Object::Literal { value: "visible label".into(), datatype: None, language: None }),
+            Triple::new("test:subject", "test:secret", Object::Literal { value: "hidden marker".into(), datatype: None, language: None }),
+            Triple::new("test:subject", "test:always", Object::Literal { value: "always hidden".into(), datatype: None, language: None }),
+            Triple::new("test:subject", "test:public", Object::Literal { value: "public marker".into(), datatype: None, language: None }),
+        ], "test").unwrap();
+        let excluded = super::excluded_predicates_with_policy(&conn, &policy).unwrap();
+        assert!(excluded.contains("test:secret"));
+        assert!(excluded.contains("test:always"));
+        let dir = tempfile::tempdir().unwrap();
+        let index = super::do_init(dir.path(), &conn).unwrap();
+        let doc = super::build_document(&index, &conn, "test:subject", false, &excluded).unwrap();
+        let json = doc.to_json(&index.index.schema());
+        assert!(json.contains("public marker"));
+        assert!(!json.contains("hidden marker"));
+        assert!(!json.contains("always hidden"));
+        let empty = rusqlite::Connection::open_in_memory().unwrap();
+        assert!(super::excluded_predicates_with_policy(&empty, &policy).is_err());
+        crate::eavto::store::assert_triples(&mut conn, &[
+            Triple::new("test:invalid", "test:private", Object::Literal { value: "invalid".into(), datatype: None, language: None }),
+        ], "test").unwrap();
+        assert!(super::excluded_predicates_with_policy(&conn, &policy).is_err());
+    }
 
     #[test]
     fn occupied_search_index_is_never_deleted_on_open_failure() {

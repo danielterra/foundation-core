@@ -60,6 +60,51 @@ impl Value {
             Value::Missing(_) => false,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum TypedValue {
+    Number(f64),
+    Text(String),
+    /// A property declared xsd:dateTime, retaining its original representation.
+    DateTime(String),
+    Bool(bool),
+    Missing(String),
+}
+
+impl TypedValue {
+    pub fn as_number(&self) -> Result<f64, String> {
+        match self {
+            TypedValue::Number(n) => Ok(*n),
+            TypedValue::Bool(b) => Ok(if *b { 1.0 } else { 0.0 }),
+            // A numeric-looking string is treated as the number it spells: values
+            // arrive from the store as text and their datatype is not always declared.
+            TypedValue::Text(t) | TypedValue::DateTime(t) => t
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| format!("'{}' is not a number", t)),
+            TypedValue::Missing(name) if name.is_empty() => Err("missing value".to_string()),
+            TypedValue::Missing(name) => Err(format!("Missing value for {{{{{}}}}}", name)),
+        }
+    }
+
+    pub fn as_text(&self) -> String {
+        match self {
+            TypedValue::Number(n) => crate::owl::formula::format_calculated_number(*n),
+            TypedValue::Text(t) | TypedValue::DateTime(t) => t.clone(),
+            TypedValue::Bool(b) => b.to_string(),
+            TypedValue::Missing(_) => String::new(),
+        }
+    }
+
+    pub fn as_bool(&self) -> bool {
+        match self {
+            TypedValue::Bool(b) => *b,
+            TypedValue::Number(n) => *n != 0.0,
+            TypedValue::Text(t) | TypedValue::DateTime(t) => !t.is_empty() && t != "false",
+            TypedValue::Missing(_) => false,
+        }
+    }
 
     /// True only for text that is not a number in disguise.
     ///
@@ -68,7 +113,29 @@ impl Value {
     /// "23" for any undeclared property. Text that parses as a number stays a
     /// number; `CONCAT()` is there when joining digits is what you actually meant.
     fn forces_text(&self) -> bool {
-        matches!(self, Value::Text(t) if t.trim().parse::<f64>().is_err())
+        matches!(self, TypedValue::Text(t) | TypedValue::DateTime(t) if t.trim().parse::<f64>().is_err())
+    }
+}
+
+impl From<Value> for TypedValue {
+    fn from(value: Value) -> Self {
+        match value {
+            Value::Number(n) => Self::Number(n),
+            Value::Text(t) => Self::Text(t),
+            Value::Bool(b) => Self::Bool(b),
+            Value::Missing(n) => Self::Missing(n),
+        }
+    }
+}
+
+impl From<TypedValue> for Value {
+    fn from(value: TypedValue) -> Self {
+        match value {
+            TypedValue::Number(n) => Self::Number(n),
+            TypedValue::Text(t) | TypedValue::DateTime(t) => Self::Text(t),
+            TypedValue::Bool(b) => Self::Bool(b),
+            TypedValue::Missing(n) => Self::Missing(n),
+        }
     }
 }
 
@@ -221,10 +288,17 @@ fn tokenize(input: &str) -> Result<Vec<Token>, String> {
 /// field cannot break the whole calculation.
 pub type Resolver<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 
+type TypedResolver<'a> = dyn Fn(&str) -> Option<TypedValue> + 'a;
+
+/// Evaluates an expression without exposing internal temporal values.
+pub fn evaluate(expression: &str, resolve: &Resolver<'_>) -> Result<Value, String> {
+    evaluate_typed(expression, &|iri| resolve(iri).map(TypedValue::from)).map(Value::from)
+}
+
 struct Parser<'a> {
     tokens: Vec<Token>,
     pos: usize,
-    resolve: &'a Resolver<'a>,
+    resolve: &'a TypedResolver<'a>,
 }
 
 impl<'a> Parser<'a> {
@@ -252,24 +326,24 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn expression(&mut self) -> Result<Value, String> {
+    fn expression(&mut self) -> Result<TypedValue, String> {
         self.or_expr()
     }
 
-    fn or_expr(&mut self) -> Result<Value, String> {
+    fn or_expr(&mut self) -> Result<TypedValue, String> {
         let mut left = self.and_expr()?;
         while self.eat_op(&["OR"]).is_some() {
             let right = self.and_expr()?;
-            left = Value::Bool(left.as_bool() || right.as_bool());
+            left = TypedValue::Bool(left.as_bool() || right.as_bool());
         }
         Ok(left)
     }
 
-    fn and_expr(&mut self) -> Result<Value, String> {
+    fn and_expr(&mut self) -> Result<TypedValue, String> {
         let mut left = self.not_expr()?;
         while self.eat_op(&["AND"]).is_some() {
             let right = self.not_expr()?;
-            left = Value::Bool(left.as_bool() && right.as_bool());
+            left = TypedValue::Bool(left.as_bool() && right.as_bool());
         }
         Ok(left)
     }
@@ -278,14 +352,14 @@ impl<'a> Parser<'a> {
     /// "a is not b". Binding it tighter — at unary level, next to `-` — would make
     /// it negate only `a` and then compare that to `b`, which is never what anyone
     /// means and fails silently rather than erroring.
-    fn not_expr(&mut self) -> Result<Value, String> {
+    fn not_expr(&mut self) -> Result<TypedValue, String> {
         if self.eat_op(&["NOT"]).is_some() {
-            return Ok(Value::Bool(!self.not_expr()?.as_bool()));
+            return Ok(TypedValue::Bool(!self.not_expr()?.as_bool()));
         }
         self.comparison()
     }
 
-    fn comparison(&mut self) -> Result<Value, String> {
+    fn comparison(&mut self) -> Result<TypedValue, String> {
         let left = self.additive()?;
         if let Some(op) = self.eat_op(&["==", "!=", ">=", "<=", ">", "<"]) {
             let right = self.additive()?;
@@ -294,76 +368,82 @@ impl<'a> Parser<'a> {
         Ok(left)
     }
 
-    fn additive(&mut self) -> Result<Value, String> {
+    fn additive(&mut self) -> Result<TypedValue, String> {
         let mut left = self.multiplicative()?;
         while let Some(op) = self.eat_op(&["+", "-"]) {
             let right = self.multiplicative()?;
             left = if op == "+" && (left.forces_text() || right.forces_text()) {
                 // '+' joins when either side is text — this is what makes
                 // "{{first}} + ' ' + {{last}}" read the way it looks.
-                Value::Text(format!("{}{}", left.as_text(), right.as_text()))
+                TypedValue::Text(format!("{}{}", left.as_text(), right.as_text()))
             } else if op == "+" {
-                Value::Number(left.as_number()? + right.as_number()?)
+                TypedValue::Number(left.as_number()? + right.as_number()?)
+            } else if let (TypedValue::DateTime(a), TypedValue::DateTime(b)) = (&left, &right) {
+                let a = chrono::DateTime::parse_from_rfc3339(a.trim())
+                    .map_err(|_| format!("'{}' is not a valid datetime", a))?;
+                let b = chrono::DateTime::parse_from_rfc3339(b.trim())
+                    .map_err(|_| format!("'{}' is not a valid datetime", b))?;
+                TypedValue::Number((a - b).num_milliseconds() as f64)
             } else {
-                Value::Number(left.as_number()? - right.as_number()?)
+                TypedValue::Number(left.as_number()? - right.as_number()?)
             };
         }
         Ok(left)
     }
 
-    fn multiplicative(&mut self) -> Result<Value, String> {
+    fn multiplicative(&mut self) -> Result<TypedValue, String> {
         let mut left = self.power()?;
         while let Some(op) = self.eat_op(&["*", "/", "%"]) {
             let right = self.power()?;
             let (a, b) = (left.as_number()?, right.as_number()?);
             left = match op.as_str() {
-                "*" => Value::Number(a * b),
+                "*" => TypedValue::Number(a * b),
                 "/" => {
                     if b == 0.0 {
                         return Err("division by zero".to_string());
                     }
-                    Value::Number(a / b)
+                    TypedValue::Number(a / b)
                 }
                 _ => {
                     if b == 0.0 {
                         return Err("modulo by zero".to_string());
                     }
-                    Value::Number(a % b)
+                    TypedValue::Number(a % b)
                 }
             };
         }
         Ok(left)
     }
 
-    fn power(&mut self) -> Result<Value, String> {
+    fn power(&mut self) -> Result<TypedValue, String> {
         let mut left = self.unary()?;
         while self.eat_op(&["**"]).is_some() {
             let right = self.unary()?;
-            left = Value::Number(left.as_number()?.powf(right.as_number()?));
+            left = TypedValue::Number(left.as_number()?.powf(right.as_number()?));
         }
         Ok(left)
     }
 
-    fn unary(&mut self) -> Result<Value, String> {
+    fn unary(&mut self) -> Result<TypedValue, String> {
         if self.eat_op(&["-"]).is_some() {
-            return Ok(Value::Number(-self.unary()?.as_number()?));
+            return Ok(TypedValue::Number(-self.unary()?.as_number()?));
         }
         self.primary()
     }
 
-    fn primary(&mut self) -> Result<Value, String> {
+    fn primary(&mut self) -> Result<TypedValue, String> {
         match self.peek().cloned() {
             Some(Token::Number(n)) => {
                 self.pos += 1;
-                Ok(Value::Number(n))
+                Ok(TypedValue::Number(n))
             }
             Some(Token::Text(t)) => {
                 self.pos += 1;
-                Ok(Value::Text(t))
+                Ok(TypedValue::Text(t))
             }
             Some(Token::Ref(iri)) => {
                 self.pos += 1;
-                Ok((self.resolve)(&iri).unwrap_or(Value::Missing(iri)))
+                Ok((self.resolve)(&iri).unwrap_or(TypedValue::Missing(iri)))
             }
             Some(Token::LParen) => {
                 self.pos += 1;
@@ -380,7 +460,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn call_args(&mut self) -> Result<Vec<Value>, String> {
+    fn call_args(&mut self) -> Result<Vec<TypedValue>, String> {
         self.expect(Token::LParen, "'(' after a function name")?;
         let mut args = Vec::new();
         if self.peek() == Some(&Token::RParen) {
@@ -404,7 +484,7 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn compare(left: &Value, op: &str, right: &Value) -> Result<Value, String> {
+fn compare(left: &TypedValue, op: &str, right: &TypedValue) -> Result<TypedValue, String> {
     // Text compares as text; anything else compares as a number, so a date string
     // and a number never silently compare as strings.
     let result = if left.forces_text() || right.forces_text() {
@@ -428,10 +508,10 @@ fn compare(left: &Value, op: &str, right: &Value) -> Result<Value, String> {
             _ => a <= b,
         }
     };
-    Ok(Value::Bool(result))
+    Ok(TypedValue::Bool(result))
 }
 
-fn arg(args: &[Value], i: usize, func: &str) -> Result<Value, String> {
+fn arg(args: &[TypedValue], i: usize, func: &str) -> Result<TypedValue, String> {
     args.get(i)
         .cloned()
         .ok_or_else(|| format!("{} is missing argument {}", func, i + 1))
@@ -439,7 +519,7 @@ fn arg(args: &[Value], i: usize, func: &str) -> Result<Value, String> {
 
 /// Parses a date from the shapes actually stored in the graph: an ISO date, or an
 /// RFC3339 timestamp whose date half is taken.
-fn parse_date(v: &Value) -> Result<NaiveDate, String> {
+fn parse_date(v: &TypedValue) -> Result<NaiveDate, String> {
     let raw = v.as_text();
     let text = raw.trim();
     if text.is_empty() {
@@ -449,22 +529,22 @@ fn parse_date(v: &Value) -> Result<NaiveDate, String> {
     NaiveDate::parse_from_str(head, "%Y-%m-%d").map_err(|_| format!("'{}' is not a date", text))
 }
 
-fn days_to_unit(days: i64, unit: &str) -> Value {
+fn days_to_unit(days: i64, unit: &str) -> TypedValue {
     match unit {
-        "WEEKS" => Value::Number(days as f64 / 7.0),
-        "MONTHS" => Value::Number(days as f64 / 30.436875),
-        "YEARS" => Value::Number(days as f64 / 365.2425),
-        _ => Value::Number(days as f64),
+        "WEEKS" => TypedValue::Number(days as f64 / 7.0),
+        "MONTHS" => TypedValue::Number(days as f64 / 30.436875),
+        "YEARS" => TypedValue::Number(days as f64 / 365.2425),
+        _ => TypedValue::Number(days as f64),
     }
 }
 
-fn unit_of(args: &[Value], i: usize) -> String {
+fn unit_of(args: &[TypedValue], i: usize) -> String {
     args.get(i)
         .map(|v| v.as_text().to_uppercase())
         .unwrap_or_else(|| "DAYS".to_string())
 }
 
-fn call_function(name: &str, args: Vec<Value>) -> Result<Value, String> {
+fn call_function(name: &str, args: Vec<TypedValue>) -> Result<TypedValue, String> {
     match name {
         "IF" => {
             let cond = arg(&args, 0, "IF")?;
@@ -475,12 +555,12 @@ fn call_function(name: &str, args: Vec<Value>) -> Result<Value, String> {
             };
             Ok(branch)
         }
-        "AND" => Ok(Value::Bool(args.iter().all(|a| a.as_bool()))),
-        "OR" => Ok(Value::Bool(args.iter().any(|a| a.as_bool()))),
-        "NOT" => Ok(Value::Bool(!arg(&args, 0, "NOT")?.as_bool())),
-        "CONCAT" => Ok(Value::Text(args.iter().map(|a| a.as_text()).collect())),
-        "TODAY" => Ok(Value::Text(Utc::now().date_naive().to_string())),
-        "NOW" => Ok(Value::Text(Utc::now().to_rfc3339())),
+        "AND" => Ok(TypedValue::Bool(args.iter().all(|a| a.as_bool()))),
+        "OR" => Ok(TypedValue::Bool(args.iter().any(|a| a.as_bool()))),
+        "NOT" => Ok(TypedValue::Bool(!arg(&args, 0, "NOT")?.as_bool())),
+        "CONCAT" => Ok(TypedValue::Text(args.iter().map(|a| a.as_text()).collect())),
+        "TODAY" => Ok(TypedValue::Text(Utc::now().date_naive().to_string())),
+        "NOW" => Ok(TypedValue::Text(Utc::now().to_rfc3339())),
         "DAYS_UNTIL" => {
             let target = parse_date(&arg(&args, 0, "DAYS_UNTIL")?)?;
             let days = (target - Utc::now().date_naive()).num_days();
@@ -497,14 +577,14 @@ fn call_function(name: &str, args: Vec<Value>) -> Result<Value, String> {
             let days = (to - from).num_days();
             Ok(days_to_unit(days, &unit_of(&args, 2)))
         }
-        "YEAR" => Ok(Value::Number(
-            parse_date(&arg(&args, 0, "YEAR")?)?.year() as f64
+        "YEAR" => Ok(TypedValue::Number(
+            parse_date(&arg(&args, 0, "YEAR")?)?.year() as f64,
         )),
-        "MONTH" => Ok(Value::Number(
-            parse_date(&arg(&args, 0, "MONTH")?)?.month() as f64
+        "MONTH" => Ok(TypedValue::Number(
+            parse_date(&arg(&args, 0, "MONTH")?)?.month() as f64,
         )),
-        "DAY" => Ok(Value::Number(
-            parse_date(&arg(&args, 0, "DAY")?)?.day() as f64
+        "DAY" => Ok(TypedValue::Number(
+            parse_date(&arg(&args, 0, "DAY")?)?.day() as f64,
         )),
         "ROUND" => {
             let n = arg(&args, 0, "ROUND")?.as_number()?;
@@ -514,16 +594,20 @@ fn call_function(name: &str, args: Vec<Value>) -> Result<Value, String> {
                 .transpose()?
                 .unwrap_or(0.0);
             let f = 10f64.powf(places);
-            Ok(Value::Number((n * f).round() / f))
+            Ok(TypedValue::Number((n * f).round() / f))
         }
-        "ABS" => Ok(Value::Number(arg(&args, 0, "ABS")?.as_number()?.abs())),
+        "ABS" => Ok(TypedValue::Number(arg(&args, 0, "ABS")?.as_number()?.abs())),
         "MIN" => fold_numeric(&args, "MIN", f64::min),
         "MAX" => fold_numeric(&args, "MAX", f64::max),
         other => Err(format!("unknown function {}()", other)),
     }
 }
 
-fn fold_numeric(args: &[Value], name: &str, f: fn(f64, f64) -> f64) -> Result<Value, String> {
+fn fold_numeric(
+    args: &[TypedValue],
+    name: &str,
+    f: fn(f64, f64) -> f64,
+) -> Result<TypedValue, String> {
     if args.is_empty() {
         return Err(format!("{}() needs at least one argument", name));
     }
@@ -531,14 +615,17 @@ fn fold_numeric(args: &[Value], name: &str, f: fn(f64, f64) -> f64) -> Result<Va
     for a in &args[1..] {
         acc = f(acc, a.as_number()?);
     }
-    Ok(Value::Number(acc))
+    Ok(TypedValue::Number(acc))
 }
 
 /// Evaluates `expression`, resolving `{{references}}` through `resolve`.
-pub fn evaluate(expression: &str, resolve: &Resolver<'_>) -> Result<Value, String> {
+pub(crate) fn evaluate_typed(
+    expression: &str,
+    resolve: &TypedResolver<'_>,
+) -> Result<TypedValue, String> {
     let tokens = tokenize(expression)?;
     if tokens.is_empty() {
-        return Ok(Value::Missing(String::new()));
+        return Ok(TypedValue::Missing(String::new()));
     }
     let mut parser = Parser {
         tokens,

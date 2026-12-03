@@ -7,6 +7,7 @@ mod graph_config;
 mod icons;
 mod individual;
 pub mod materialization;
+mod observation_integrity;
 mod property;
 pub mod query_property;
 pub mod search;
@@ -23,6 +24,19 @@ pub use icons::{
 pub use crate::eavto::get_stats;
 pub use crate::eavto::initialize_db;
 pub use crate::eavto::query::{DateTimePage, DateTimePageItem, DateTimePageStats};
+pub use crate::eavto::query::{RecentRelatedSubject, RecordListCursor, RecordListKeysetPage};
+pub use crate::eavto::query::LiteralCandidates;
+pub use crate::eavto::query::LiteralSubjectPage;
+pub use crate::eavto::query::ReferencePairCandidates;
+pub use crate::eavto::query::{BoundedPropertyValue, BoundedPropertyValues};
+pub use crate::eavto::query::{ActionObservationAggregate, ActionObservationBatch, ObservationAction};
+pub use crate::eavto::query::TypeBatchResult;
+pub use crate::eavto::query::FilteredReferenceResult;
+pub use crate::eavto::query::{FactSubjectPage, HistoricalLexicalMatches};
+pub use crate::eavto::query::{SingleReferenceCandidate,SingleReferenceCandidates};
+pub use crate::eavto::query::{ObservationAggregate, ObservationAggregateQuery};
+pub use observation_integrity::{observation_integrity_as_of, observation_integrity_without_key_as_of, observation_integrity_all_required_as_of, observation_integrity_all_required_without_key_as_of, IntegrityProperty, IntegrityTarget, ObservationIntegrityQuery, ObservationIntegrityNoKeyQuery};
+pub use crate::eavto::query::{PredicateReplayChange, PredicateReplayCoverage, PredicateReplayCursor, PredicateReplayPage};
 pub use crate::eavto::Connection;
 pub use crate::eavto::DbExecutor;
 pub use crate::eavto::Object;
@@ -31,6 +45,116 @@ pub use crate::eavto::Triple;
 pub fn current_snapshot_tx(conn: &Connection) -> std::result::Result<i64, String> {
     crate::eavto::query::current_snapshot_tx(conn)
         .map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
+}
+
+pub fn historical_literal_subjects(conn: &Connection, predicate: &str, value: &str, datatype: &str) -> Result<Vec<String>> {
+    crate::eavto::query::historical_literal_subjects(conn, predicate, value, datatype).map_err(Into::into)
+}
+
+pub fn literal_candidates_as_of(conn:&Connection,predicate:&str,datatype:&str,values:&[String],snapshot_tx:i64)->Result<Vec<LiteralCandidates>> {
+    crate::eavto::query::literal_candidates_as_of(conn,predicate,datatype,values,snapshot_tx).map_err(Into::into)
+}
+
+pub fn literal_subjects_page_as_of(conn: &Connection, predicate: &str, datatype: &str, value: &str, snapshot_tx: i64, cursor: Option<&str>, limit: usize) -> Result<LiteralSubjectPage> {
+    crate::eavto::query::literal_subjects_page_as_of(conn, predicate, datatype, value, snapshot_tx, cursor, limit).map_err(Into::into)
+}
+
+pub fn reference_pair_candidates_as_of(conn: &Connection, first_predicate: &str, second_predicate: &str, class: &str, pairs: &[(String,String)], snapshot_tx: i64) -> Result<Vec<ReferencePairCandidates>> {
+    if conn.is_autocommit() || snapshot_tx < 0 || snapshot_tx > crate::eavto::query::current_snapshot_tx(conn)? { return Err(OwlError::ValidationError("reference pair lookup requires a valid snapshot transaction".into())); }
+    if !observation_integrity::has_type(conn,class,vocabulary::owl::CLASS,snapshot_tx)? && !observation_integrity::has_type(conn,class,vocabulary::rdfs::CLASS,snapshot_tx)? { return Err(OwlError::ValidationError("reference pair class schema missing".into())); }
+    let classes=observation_integrity::subclasses(conn,class,snapshot_tx)?;
+    crate::eavto::query::reference_pair_candidates_as_of(conn,first_predicate,second_predicate,class,&classes,pairs,snapshot_tx).map_err(Into::into)
+}
+
+pub fn bounded_property_values_as_of(conn:&Connection,subjects:&[String],predicates:&[String],snapshot_tx:i64)->Result<Vec<BoundedPropertyValues>> {
+    crate::eavto::query::bounded_property_values_as_of(conn,subjects,predicates,snapshot_tx).map_err(Into::into)
+}
+
+pub fn aggregate_action_observations_as_of(conn:&Connection,q:&ActionObservationBatch<'_>)->Result<Vec<std::result::Result<ActionObservationAggregate,String>>> {
+    crate::eavto::query::aggregate_action_observations_as_of(conn,q).map_err(Into::into)
+}
+
+pub fn match_instances_batch_as_of(conn:&Connection,class:&str,subjects:&[String],snapshot_tx:i64)->Result<Vec<TypeBatchResult>> {
+    if conn.is_autocommit() || snapshot_tx<0 || snapshot_tx>crate::eavto::query::current_snapshot_tx(conn)? {return Err(OwlError::ValidationError("batch type lookup requires a valid snapshot transaction".into()));}
+    if !observation_integrity::has_type(conn,class,vocabulary::owl::CLASS,snapshot_tx)? && !observation_integrity::has_type(conn,class,vocabulary::rdfs::CLASS,snapshot_tx)? {return Err(OwlError::ValidationError("batch type class schema missing".into()));}
+    let classes=observation_integrity::subclasses(conn,class,snapshot_tx)?;
+    crate::eavto::query::match_types_batch_as_of(conn,vocabulary::rdf::TYPE,&classes,subjects,snapshot_tx).map_err(Into::into)
+}
+
+pub struct FilteredReferenceBatch<'a>{pub targets:&'a [String],pub item_class:&'a str,pub target_predicate:&'a str,pub candidate_predicate:&'a str,pub filter_predicate:&'a str,pub filter_value:&'a str,pub excluded_value:&'a str,pub snapshot_tx:i64}
+
+pub fn filtered_reference_candidates_as_of(conn:&Connection,q:&FilteredReferenceBatch<'_>)->Result<Vec<FilteredReferenceResult>>{
+    use vocabulary::{owl,rdf,rdfs};
+    if conn.is_autocommit() || q.snapshot_tx<0 || q.snapshot_tx>crate::eavto::query::current_snapshot_tx(conn)? {return Err(OwlError::ValidationError("filtered references require a valid snapshot transaction".into()));}
+    if !observation_integrity::has_type(conn,q.item_class,owl::CLASS,q.snapshot_tx)? && !observation_integrity::has_type(conn,q.item_class,rdfs::CLASS,q.snapshot_tx)? {return Err(OwlError::ValidationError("item class schema missing".into()));}
+    for p in [q.target_predicate,q.candidate_predicate] {if !observation_integrity::has_type(conn,p,owl::OBJECT_PROPERTY,q.snapshot_tx)? {return Err(OwlError::ValidationError("reference property schema missing".into()));}}
+    if !observation_integrity::has_type(conn,q.filter_predicate,owl::DATATYPE_PROPERTY,q.snapshot_tx)? {return Err(OwlError::ValidationError("filter property schema missing".into()));}
+    let ranges=crate::eavto::query::get_property_values_page(conn,q.filter_predicate,rdfs::RANGE,None,2,q.snapshot_tx)?;
+    if ranges.len()!=1 || ranges[0].object_type!="iri" || ranges[0].object.as_deref()!=Some("xsd:string"){return Err(OwlError::ValidationError("filter property range invalid".into()));}
+    let classes=observation_integrity::subclasses(conn,q.item_class,q.snapshot_tx)?;
+    crate::eavto::query::filtered_reference_candidates_as_of(conn,&crate::eavto::query::FilteredReferenceQuery{targets:q.targets,target_predicate:q.target_predicate,candidate_predicate:q.candidate_predicate,filter_predicate:q.filter_predicate,filter_value:q.filter_value,excluded_value:q.excluded_value,type_predicate:rdf::TYPE,accepted_item_types:&classes,snapshot_tx:q.snapshot_tx}).map_err(Into::into)
+}
+
+pub fn aggregate_observations_as_of(conn:&Connection,query:&ObservationAggregateQuery<'_>)->Result<ObservationAggregate> {
+    crate::eavto::query::aggregate_observations_as_of(conn,query).map_err(Into::into)
+}
+
+pub fn aggregate_observations_batch_isolated_as_of(conn:&Connection,queries:&[ObservationAggregateQuery<'_>])->Result<Vec<std::result::Result<ObservationAggregate,String>>> {
+    crate::eavto::query::aggregate_observations_batch_isolated_as_of(conn,queries).map_err(Into::into)
+}
+
+pub fn has_invalid_observation_keys_as_of(conn:&Connection,target_predicate:&str,target_iri:&str,key_predicate:&str,snapshot_tx:i64)->Result<bool> {
+    crate::eavto::query::has_invalid_observation_keys_as_of(conn,target_predicate,target_iri,key_predicate,snapshot_tx).map_err(Into::into)
+}
+
+pub fn replay_predicate_changes(conn:&Connection,predicates:&[String],since_tx:i64,snapshot_tx:Option<i64>,cursor:Option<&PredicateReplayCursor>,limit:usize)->Result<PredicateReplayPage> {
+    crate::eavto::query::replay_predicate_changes(conn,predicates,since_tx,snapshot_tx,cursor,limit).map_err(Into::into)
+}
+
+pub fn with_read_snapshot<T>(conn: &Connection, operation: impl FnOnce(&Connection, i64) -> std::result::Result<T, String>) -> std::result::Result<T, String> {
+    crate::eavto::snapshot::with_read_snapshot(conn, operation)
+}
+
+pub fn recent_related_subjects_as_of(conn:&Connection, relation_predicate:&str, object:&str, timestamp_predicate:&str, snapshot_tx:i64) -> std::result::Result<Vec<RecentRelatedSubject>, String> {
+    crate::eavto::query::recent_related_subjects_as_of(conn, relation_predicate, object, timestamp_predicate, snapshot_tx).map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
+}
+
+pub fn list_records_keyset_page(conn:&Connection, query:RecordListQuery<'_>, cursor:Option<&RecordListCursor>) -> Result<RecordListKeysetPage> {
+    crate::eavto::query::list_records_keyset_page(conn, query, cursor).map_err(Into::into)
+}
+
+pub use crate::eavto::query::BoundedFactSubjects;
+pub fn bounded_class_or_predicate_subjects_as_of(conn:&Connection,type_predicate:&str,class_iri:&str,predicates:&[String],snapshot_tx:i64,limit:usize)->Result<BoundedFactSubjects> {
+    crate::eavto::query::bounded_class_or_predicate_subjects_as_of(conn,type_predicate,class_iri,predicates,snapshot_tx,limit).map_err(Into::into)
+}
+
+pub fn class_or_predicate_subjects_page_as_of(conn:&Connection,type_predicate:&str,class_iri:&str,predicates:&[String],after_subject:Option<&str>,limit:usize,snapshot_tx:i64)->Result<FactSubjectPage> {
+    crate::eavto::query::class_or_predicate_subjects_page_as_of(conn,type_predicate,class_iri,predicates,after_subject,limit,snapshot_tx).map_err(Into::into)
+}
+
+pub fn any_historical_lexical_value_as_of(conn:&Connection,predicates:&[String],value:&str,snapshot_tx:i64)->Result<bool> {
+    crate::eavto::query::any_historical_lexical_value_as_of(conn,predicates,value,snapshot_tx).map_err(Into::into)
+}
+
+pub fn historical_lexical_matches_as_of(conn:&Connection,predicates:&[String],value:&str,snapshot_tx:i64)->Result<HistoricalLexicalMatches> {
+    crate::eavto::query::historical_lexical_matches_as_of(conn,predicates,value,snapshot_tx).map_err(Into::into)
+}
+
+pub fn single_reference_candidates_as_of(conn:&Connection,predicate:&str,target:&str,limit:usize,snapshot:i64)->Result<SingleReferenceCandidates>{
+    crate::eavto::query::single_reference_candidates_as_of(conn,predicate,target,limit,snapshot).map_err(Into::into)
+}
+
+/// Requires the caller to hold the serialized write transaction through creation.
+pub fn subject_has_any_historical_use(conn: &Connection, iri: &str) -> Result<bool> {
+    crate::eavto::query::subject_has_any_historical_use(conn, iri).map_err(Into::into)
+}
+
+pub fn single_reference_candidates_page_as_of(conn:&Connection,predicate:&str,target:&str,after_subject:Option<&str>,limit:usize,snapshot:i64)->Result<SingleReferenceCandidates>{
+    crate::eavto::query::single_reference_candidates_page_as_of(conn,predicate,target,after_subject,limit,snapshot).map_err(Into::into)
+}
+
+pub fn any_class_or_predicate_fact_as_of(conn:&Connection, type_predicate:&str, class_iri:&str, predicates:&[String], snapshot_tx:i64) -> Result<bool> {
+    crate::eavto::query::any_class_or_predicate_fact_as_of(conn,type_predicate,class_iri,predicates,snapshot_tx).map_err(Into::into)
 }
 
 pub fn entity_last_tx(

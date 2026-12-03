@@ -94,17 +94,11 @@ pub fn evaluate_formula_for_instance(
     evaluate_formula_for_instance_raw(conn, instance_iri, property_iri)
 }
 
-fn is_numeric_property(conn: &Connection, property_iri: &str) -> bool {
-    let range: Option<String> =
-        crate::eavto::query::get_by_entity_predicate(conn, property_iri, "rdfs:range")
-            .ok()
-            .and_then(|r| r.triples.into_iter().next())
-            .and_then(|t| t.object.as_iri().map(|s| s.to_string()));
-
-    range
-        .as_deref()
-        .map(|r| NUMERIC_RANGES.contains(&r))
-        .unwrap_or(false)
+fn property_range(conn: &Connection, property_iri: &str) -> Option<String> {
+    crate::eavto::query::get_by_entity_predicate(conn, property_iri, "rdfs:range")
+        .ok()
+        .and_then(|r| r.triples.into_iter().next())
+        .and_then(|t| t.object.as_iri().map(|s| s.to_string()))
 }
 
 /// Evaluate a formula for a specific instance using a raw `rusqlite::Connection`.
@@ -121,7 +115,7 @@ pub fn evaluate_formula_for_instance_raw(
         .ok_or_else(|| format!("Failed to load formula for {}", property_iri))?;
 
     let resolver = |ref_iri: &str| resolve_ref_typed(conn, instance_iri, ref_iri);
-    match crate::owl::expr::evaluate(&formula, &resolver) {
+    match crate::owl::expr::evaluate_typed(&formula, &resolver) {
         Ok(value) => value
             .as_number()
             .map(crate::owl::formula::format_calculated_number)
@@ -141,10 +135,14 @@ fn resolve_ref_typed(
     conn: &Connection,
     instance_iri: &str,
     ref_iri: &str,
-) -> Option<crate::owl::expr::Value> {
-    use crate::owl::expr::Value;
+) -> Option<crate::owl::expr::TypedValue> {
+    use crate::owl::expr::TypedValue as Value;
 
-    let numeric = is_numeric_property(conn, ref_iri);
+    let range = property_range(conn, ref_iri);
+    let numeric = range
+        .as_deref()
+        .is_some_and(|r| NUMERIC_RANGES.contains(&r));
+    let temporal = range.as_deref() == Some("xsd:dateTime");
 
     let stored = conn
         .query_row(
@@ -158,6 +156,9 @@ fn resolve_ref_typed(
         .flatten();
 
     if let Some(raw) = stored {
+        if temporal {
+            return Some(Value::DateTime(raw));
+        }
         return Some(match (numeric, raw.trim().parse::<f64>()) {
             (true, Ok(n)) => Value::Number(n),
             _ => Value::Text(raw),
@@ -184,6 +185,7 @@ fn resolve_ref_typed(
             .ok()
             .map(|v| match (numeric, v.trim().parse::<f64>()) {
                 (true, Ok(n)) => Value::Number(n),
+                _ if temporal => Value::DateTime(v),
                 _ => Value::Text(v),
             });
     }
@@ -553,6 +555,63 @@ mod tests {
             rusqlite::params![instance_iri, predicate, value, tx],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn datetime_subtraction_uses_declared_ranges_and_preserves_text_semantics() {
+        let conn = setup_test_db();
+        let tx = insert_tx(&conn);
+        for property in ["p:start", "p:end"] {
+            conn.execute(
+                "INSERT INTO triples (subject, predicate, object, object_type, origin_id, tx, created_at, retracted) VALUES (?, 'rdfs:range', 'xsd:dateTime', 'iri', 1, ?, 0, 0)",
+                rusqlite::params![property, tx],
+            ).unwrap();
+        }
+        insert_formula(&conn, tx, "p:elapsed", "{{p:end}} - {{p:start}}");
+        insert_value(
+            &conn,
+            tx,
+            "inst:done",
+            "p:start",
+            "2026-12-03T17:34:19.210-03:00",
+        );
+        insert_value(&conn, tx, "inst:done", "p:end", "2026-12-03T20:34:19.873Z");
+        assert_eq!(
+            evaluate_formula_for_instance_raw(&conn, "inst:done", "p:elapsed").unwrap(),
+            "663"
+        );
+        insert_formula(&conn, tx, "p:reverse", "{{p:start}} - {{p:end}}");
+        assert_eq!(
+            evaluate_formula_for_instance_raw(&conn, "inst:done", "p:reverse").unwrap(),
+            "-663"
+        );
+        insert_formula(&conn, tx, "p:text", "{{p:start}}");
+        assert_eq!(
+            evaluate_formula_for_instance_raw(&conn, "inst:done", "p:text").unwrap(),
+            "2026-12-03T17:34:19.210-03:00"
+        );
+        insert_formula(
+            &conn,
+            tx,
+            "p:conditional",
+            "IF({{p:start}} < {{p:end}}, YEAR({{p:start}}), 0)",
+        );
+        assert_eq!(
+            evaluate_formula_for_instance_raw(&conn, "inst:done", "p:conditional").unwrap(),
+            "2026"
+        );
+        insert_value(
+            &conn,
+            tx,
+            "inst:partial",
+            "p:start",
+            "2026-12-03T17:34:19.210Z",
+        );
+        assert!(evaluate_formula_for_instance_raw(&conn, "inst:partial", "p:elapsed").is_err());
+        insert_formula(&conn, tx, "p:untyped", "{{p:a}} - {{p:b}}");
+        insert_value(&conn, tx, "inst:done", "p:a", "2026-12-03T20:34:19.873Z");
+        insert_value(&conn, tx, "inst:done", "p:b", "2026-12-03T20:34:19.210Z");
+        assert!(evaluate_formula_for_instance_raw(&conn, "inst:done", "p:untyped").is_err());
     }
 
     // ── extract_references ────────────────────────────────────────────────────

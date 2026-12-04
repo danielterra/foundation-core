@@ -1279,6 +1279,34 @@ pub fn get_by_predicate_object(
     Ok(QueryResult::new(triples))
 }
 
+/// Matches the current subject and predicate using the same physical-object
+/// semantics as `get_by_predicate_object`, without enumerating other subjects.
+pub(crate) fn subject_has_predicate_object(
+    conn: &Connection,
+    subject: &str,
+    predicate: &str,
+    object: &str,
+) -> Result<bool> {
+    let condition = match object {
+        "true" => "t.object_boolean=1",
+        "false" => "t.object_boolean=0",
+        _ => "t.object=?3",
+    };
+    let sql = format!("SELECT subject, predicate, object, object_value, object_datatype, object_language, object_type, object_number, object_integer, object_boolean, tx, origin_id, retracted, created_at FROM triples t WHERE t.subject=?1 AND t.predicate=?2 AND {condition} AND t.retracted=0 AND t.is_current=1 ORDER BY t.tx DESC");
+    let mut stmt = conn.prepare(&sql)?;
+    let params: Vec<&dyn rusqlite::ToSql> = if object == "true" || object == "false" {
+        vec![&subject, &predicate]
+    } else {
+        vec![&subject, &predicate, &object]
+    };
+    let mut found = false;
+    for triple in stmt.query_map(params.as_slice(), row_to_triple)? {
+        triple?;
+        found = true;
+    }
+    Ok(found)
+}
+
 /// Returns current literal triples matching a predicate and literal value.
 pub fn get_by_predicate_literal_value(
     conn: &Connection,
@@ -2172,14 +2200,13 @@ pub fn get_property_values_page(
     limit: usize,
     snapshot_tx: i64,
 ) -> Result<Vec<PropertyValueRow>> {
-    let base_cte = format!(
-        "
+    const BASE_CTE: &str = "
         WITH latest_group AS (
             SELECT MAX(tx) AS group_tx
             FROM triples
             WHERE subject = ?1
               AND predicate = ?2
-              AND tx <= {snapshot_tx}
+              AND tx <= ?3
         ),
         vals_raw AS (
             SELECT t.object,
@@ -2196,20 +2223,19 @@ pub fn get_property_values_page(
         )
         SELECT object, object_value, object_datatype, object_type, object_language, value_tx
         FROM vals_raw
-    "
-    );
+    ";
+    static CURSOR_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!(
+        "{BASE_CTE}\nWHERE (value_tx < ?4 OR (value_tx = ?4 AND COALESCE(object, object_value) > ?5))\nORDER BY value_tx DESC, COALESCE(object, object_value) ASC\nLIMIT ?6"
+    ));
+    static FIRST_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!(
+        "{BASE_CTE}\nORDER BY value_tx DESC, COALESCE(object, object_value) ASC\nLIMIT ?4"
+    ));
 
     let rows: Vec<PropertyValueRow> = if let Some((cursor_tx, ref cursor_obj_key)) = after_cursor {
-        let sql = format!(
-            "{base_cte}
-          WHERE (value_tx < ?3 OR (value_tx = ?3 AND COALESCE(object, object_value) > ?4))
-          ORDER BY value_tx DESC, COALESCE(object, object_value) ASC
-          LIMIT ?5"
-        );
-        let mut stmt = conn.prepare(&sql)?;
+        let mut stmt = conn.prepare_cached(&CURSOR_SQL)?;
         let x = stmt
             .query_map(
-                rusqlite::params![subject, predicate, cursor_tx, cursor_obj_key, limit as i64],
+                rusqlite::params![subject, predicate, snapshot_tx, cursor_tx, cursor_obj_key, limit as i64],
                 |row| {
                     Ok(PropertyValueRow {
                         predicate: predicate.to_string(),
@@ -2226,14 +2252,9 @@ pub fn get_property_values_page(
             .collect::<std::result::Result<Vec<_>, _>>()?;
         x
     } else {
-        let sql = format!(
-            "{base_cte}
-          ORDER BY value_tx DESC, COALESCE(object, object_value) ASC
-          LIMIT ?3"
-        );
-        let mut stmt = conn.prepare(&sql)?;
+        let mut stmt = conn.prepare_cached(&FIRST_SQL)?;
         let x = stmt
-            .query_map(rusqlite::params![subject, predicate, limit as i64], |row| {
+            .query_map(rusqlite::params![subject, predicate, snapshot_tx, limit as i64], |row| {
                 Ok(PropertyValueRow {
                     predicate: predicate.to_string(),
                     object: row.get(0)?,
@@ -2250,6 +2271,7 @@ pub fn get_property_values_page(
     };
     Ok(rows)
 }
+
 
 #[cfg(test)]
 mod property_values_page_snapshot_tests {
@@ -2289,6 +2311,25 @@ mod property_values_page_snapshot_tests {
         rows.iter()
             .map(|row| row.object_value.clone().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn cached_page_preserves_groups_retractions_duplicates_and_cursor() {
+        let conn = setup_test_db();
+        let first = insert_group(&conn, &["A", "A", "B", "C"]);
+        let second = insert_group(&conn, &["B", "C"]);
+        conn.execute("INSERT INTO transactions (origin, created_at) VALUES ('test', 0)", []).unwrap();
+        let retracted = conn.last_insert_rowid();
+        conn.execute("INSERT INTO triples (subject,predicate,object_value,object_type,tx,origin_id,retracted,created_at,is_current) VALUES ('ex:Subject','ex:values','B','literal',?1,1,1,0,1)", [retracted]).unwrap();
+        for _ in 0..2 {
+            let old = page(&conn, first, None, 10);
+            assert_eq!(page_values(&old), ["A", "A", "B", "C"]);
+            assert!(old.iter().all(|row| row.value_tx == first && row.object_type == "literal" && row.object_datatype.is_none()));
+            assert_eq!(page_values(&page(&conn, first, Some((first, "A".into())), 10)), ["B", "C"]);
+            assert_eq!(page_values(&page(&conn, second, None, 1)), ["B"]);
+            assert_eq!(page_values(&page(&conn, second, Some((second, "B".into())), 10)), ["C"]);
+            assert!(page(&conn, retracted, None, 10).is_empty());
+        }
     }
 
     #[test]

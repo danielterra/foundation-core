@@ -260,13 +260,14 @@ pub fn get_class_cardinality_restrictions(
     class_iri: &str,
 ) -> Result<Vec<CardinalityRestriction>> {
     let mut visited = std::collections::HashSet::new();
-    get_class_cardinality_restrictions_inner(conn, class_iri, &mut visited)
+    get_class_cardinality_restrictions_inner(conn, class_iri, &mut visited, None)
 }
 
 fn get_class_cardinality_restrictions_inner(
     conn: &Connection,
     class_iri: &str,
     visited: &mut std::collections::HashSet<String>,
+    property_filter: Option<&str>,
 ) -> Result<Vec<CardinalityRestriction>> {
     if !visited.insert(class_iri.to_string()) {
         return Ok(Vec::new());
@@ -300,6 +301,10 @@ fn get_class_cardinality_restrictions_inner(
                     Some(iri) => iri.to_string(),
                     None => continue,
                 };
+
+                if property_filter.is_some_and(|target| target != property_iri) {
+                    continue;
+                }
 
                 let mut min = None;
                 let mut max = None;
@@ -346,7 +351,7 @@ fn get_class_cardinality_restrictions_inner(
     }
 
     for parent_iri in parent_iris {
-        let inherited = get_class_cardinality_restrictions_inner(conn, &parent_iri, visited)?;
+        let inherited = get_class_cardinality_restrictions_inner(conn, &parent_iri, visited, property_filter)?;
         for r in inherited {
             if !seen_properties.contains(&r.property_iri) {
                 seen_properties.insert(r.property_iri.clone());
@@ -379,22 +384,26 @@ pub fn validate_property_cardinality(
                 continue;
             }
 
-            let restrictions = get_class_cardinality_restrictions(conn, class_iri)?;
+            let mut visited = std::collections::HashSet::new();
+            let restrictions = get_class_cardinality_restrictions_inner(
+                conn,
+                class_iri,
+                &mut visited,
+                Some(property_iri),
+            )?;
 
             for restriction in restrictions {
-                if restriction.property_iri == property_iri {
-                    if restriction.is_violated(new_value_count) {
-                        let prop_label_result =
-                            query::get_by_entity_predicate(conn, property_iri, "rdfs:label")?;
-                        let prop_label = prop_label_result
-                            .triples
-                            .first()
-                            .and_then(|t| t.object.as_literal());
+                if restriction.is_violated(new_value_count) {
+                    let prop_label_result =
+                        query::get_by_entity_predicate(conn, property_iri, "rdfs:label")?;
+                    let prop_label = prop_label_result
+                        .triples
+                        .first()
+                        .and_then(|t| t.object.as_literal());
 
-                        return Err(OwlError::CardinalityViolation(
-                            restriction.violation_message(new_value_count, prop_label.as_deref()),
-                        ));
-                    }
+                    return Err(OwlError::CardinalityViolation(
+                        restriction.violation_message(new_value_count, prop_label.as_deref()),
+                    ));
                 }
             }
         }

@@ -1,6 +1,53 @@
 use super::*;
 
 #[test]
+fn targeted_cardinality_matches_full_traversal_for_legacy_graphs() {
+    use crate::eavto::{test_helpers::setup_test_db, store, Object, Triple};
+    let mut conn = setup_test_db();
+    let mut facts = vec![
+        Triple::new("foundation:Child", "rdfs:subClassOf", Object::Iri("foundation:ParentA".into())),
+        Triple::new("foundation:Child", "rdfs:subClassOf", Object::Iri("foundation:ParentB".into())),
+        Triple::new("foundation:ParentA", "rdfs:subClassOf", Object::Iri("foundation:Child".into())),
+    ];
+    for (class, node, property, value) in [
+        ("foundation:Child", "_:direct1", "foundation:target", Object::Integer(2)),
+        ("foundation:Child", "_:direct2", "foundation:target", Object::Literal { value: "malformed".into(), datatype: None, language: None }),
+        ("foundation:Child", "_:other", "foundation:other", Object::Integer(3)),
+        ("foundation:ParentA", "_:parent1", "foundation:target", Object::Integer(7)),
+        ("foundation:ParentB", "_:parent2", "foundation:target", Object::Integer(9)),
+        ("owl:Thing", "_:universal", "foundation:universal", Object::Integer(1)),
+    ] {
+        facts.extend([
+            Triple::new(class, "rdfs:subClassOf", Object::Blank(node.into())),
+            Triple::new(node, "rdf:type", Object::Iri(owl::RESTRICTION.into())),
+            Triple::new(node, owl::ON_PROPERTY, Object::Iri(property.into())),
+            Triple::new(node, owl::MAX_CARDINALITY, value),
+        ]);
+    }
+    facts.extend([
+        Triple::new("foundation:multi", "rdf:type", Object::Iri("foundation:Child".into())),
+        Triple::new("foundation:multi", "rdf:type", Object::Iri("foundation:ParentB".into())),
+    ]);
+    store::append_triples(&mut conn, &facts, "test").unwrap();
+    for class in ["foundation:Child", "foundation:ParentA", "foundation:ParentB", "foundation:Missing"] {
+        for target in ["foundation:target", "foundation:other", "foundation:universal", "foundation:absent"] {
+            let reference: Vec<_> = get_class_cardinality_restrictions(&conn, class).unwrap().into_iter().filter(|r| r.property_iri == target).map(|r| (r.property_iri, r.min, r.max, r.exact)).collect();
+            let mut visited = std::collections::HashSet::new();
+            let selected: Vec<_> = get_class_cardinality_restrictions_inner(&conn, class, &mut visited, Some(target)).unwrap().into_iter().map(|r| (r.property_iri, r.min, r.max, r.exact)).collect();
+            assert_eq!(selected, reference, "class={class} target={target}");
+        }
+    }
+    for count in [0, 1, 2, 3, 9] {
+        let expected_failure = ["foundation:Child", "foundation:ParentB"].iter().any(|class| {
+            get_class_cardinality_restrictions(&conn, class).unwrap().iter().any(|restriction| {
+                restriction.property_iri == "foundation:target" && restriction.is_violated(count)
+            })
+        });
+        assert_eq!(validate_property_cardinality(&conn, "foundation:multi", "foundation:target", count).is_err(), expected_failure, "multiple types count={count}");
+    }
+}
+
+#[test]
 fn additive_max_preserves_other_restrictions_and_is_idempotent() {
     use crate::eavto::{test_helpers::setup_test_db, query, store, Object, Triple};
     let mut conn = setup_test_db();

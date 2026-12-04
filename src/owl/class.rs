@@ -281,9 +281,25 @@ impl Class {
     /// Check if a property is valid for a class (declared, universal, or inherited).
     /// Much cheaper than Class::get() — does not load instances or backlinks.
     pub fn has_property(conn: &Connection, class_iri: &str, property_iri: &str) -> bool {
-        Self::get_properties(conn, class_iri)
-            .map(|props| props.iter().any(|(p, _)| p == property_iri))
-            .unwrap_or(false)
+        fn check(conn: &Connection, class_iri: &str, property_iri: &str) -> Result<bool> {
+            let mut found = false;
+            let mut visited = std::collections::HashSet::new();
+            let mut pending = vec![class_iri.to_string()];
+            for universal in ["owl:Thing", "rdfs:Resource"] {
+                found |= query::subject_has_predicate_object(conn, property_iri, rdfs::DOMAIN, universal)?;
+            }
+            while let Some(class) = pending.pop() {
+                if !visited.insert(class.clone()) { continue; }
+                found |= query::subject_has_predicate_object(conn, property_iri, rdfs::DOMAIN, &class)?;
+                for triple in query::get_by_entity_predicate(conn, &class, rdfs::SUB_CLASS_OF)?.triples {
+                    if let Object::Iri(parent) | Object::Blank(parent) = triple.object {
+                        if parent != "owl:Thing" && parent != "rdfs:Resource" { pending.push(parent); }
+                    }
+                }
+            }
+            Ok(found)
+        }
+        check(conn, class_iri, property_iri).unwrap_or(false)
     }
 
     /// Get all properties for this class (declared, used, and inherited)

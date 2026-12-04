@@ -329,10 +329,12 @@ mod related_projection_tests {
                 iri("test:item-middle", "rdf:type", "test:Message"),
                 iri("test:item-new", "rdf:type", "test:Message"),
                 iri("test:item-other-parent", "rdf:type", "test:Message"),
+                iri("test:item-without-date", "rdf:type", "test:Message"),
                 iri("test:item-old", "test:belongsTo", "test:parent-a"),
                 iri("test:item-middle", "test:belongsTo", "test:parent-a"),
                 iri("test:item-new", "test:belongsTo", "test:parent-a"),
                 iri("test:item-other-parent", "test:belongsTo", "test:parent-b"),
+                iri("test:item-without-date", "test:belongsTo", "test:parent-a"),
                 datetime("test:item-old", "test:sentAt", "2026-01-01T00:00:00Z"),
                 datetime("test:item-middle", "test:sentAt", "2026-01-02T00:00:00Z"),
                 datetime("test:item-new", "test:sentAt", "2026-01-03T00:00:00Z"),
@@ -582,8 +584,9 @@ pub fn get_by_entity(conn: &Connection, entity: &str) -> Result<QueryResult> {
 
 /// Whether a subject has at least one current direct fact in the connection's snapshot.
 pub fn entity_exists(conn: &Connection, entity: &str) -> Result<bool> {
-    Ok(conn.query_row(
+    Ok(conn.prepare_cached(
         "SELECT EXISTS(SELECT 1 FROM triples_current WHERE subject = ?1 LIMIT 1)",
+    )?.query_row(
         [entity],
         |row| row.get(0),
     )?)
@@ -1444,78 +1447,125 @@ pub fn get_backlinks_grouped_limited(
     object: &str,
     limit_per_group: usize,
 ) -> Result<Vec<BacklinkRow>> {
-    let sql = format!(
-        "WITH
-         backlinks_raw AS (
+    use std::cmp::Reverse;
+    use std::collections::{BinaryHeap, HashMap};
+
+    if limit_per_group == 0 {
+        return Ok(Vec::new());
+    }
+    if let Ok(Some(rows)) = super::current_relationships::grouped(conn, object, limit_per_group) {
+        return Ok(rows);
+    }
+    let started = std::time::Instant::now();
+    // The object-first historical index is cheap for sparse references. A popular
+    // target can instead have many stale versions, so seek each active predicate's
+    // current object range without visiting the old facts.
+    const HISTORY_PROBE_LIMIT: i64 = 2_048;
+    let dense_history: bool = conn
+        .prepare_cached(
+            "SELECT EXISTS(
+                SELECT 1 FROM triples INDEXED BY idx_backlinks_active
+                WHERE object = ?1 AND object_type='iri' AND retracted=0 AND predicate != 'rdf:type'
+                LIMIT 1 OFFSET ?2
+            )",
+        )?
+        .query_row(rusqlite::params![object, HISTORY_PROBE_LIMIT], |row| row.get(0))?;
+    let source = if dense_history {
+        "predicates(predicate) AS (
+             SELECT MIN(predicate) FROM triples INDEXED BY idx_cur_pos
+             WHERE is_current=1 AND retracted=0
+             UNION ALL
+             SELECT (
+                 SELECT MIN(t.predicate) FROM triples t INDEXED BY idx_cur_pos
+                 WHERE t.is_current=1 AND t.retracted=0 AND t.predicate > p.predicate
+             )
+             FROM predicates p WHERE p.predicate IS NOT NULL
+         ),
+         backlinks_raw AS MATERIALIZED (
              SELECT t.subject, t.predicate, MAX(t.tx) AS last_tx
-             FROM triples t
-             WHERE t.object = ?1
-               AND t.object_type = 'iri'
-               AND t.retracted = 0
-               AND t.predicate != 'rdf:type'
-               AND t.subject != ?1
-               AND t.is_current = 1
+             FROM predicates p
+             CROSS JOIN triples t INDEXED BY idx_cur_pos
+             WHERE p.predicate != 'rdf:type' AND t.predicate=p.predicate
+               AND t.object=?1 AND t.subject!=?1 AND t.object_type='iri'
+               AND t.is_current=1 AND t.retracted=0
              GROUP BY t.subject, t.predicate
-         ),
-         subject_class AS (
-             SELECT br.subject, MIN(tc.object) AS source_class
-             FROM backlinks_raw br
-             LEFT JOIN triples_current tc
-               ON tc.subject = br.subject
-              AND tc.predicate = 'rdf:type'
-              AND tc.object_type = 'iri'
-             GROUP BY br.subject
-         ),
-         backlinks_with_class AS (
-             SELECT
-                 br.subject,
-                 br.predicate,
-                 br.last_tx,
-                 sc.source_class
-             FROM backlinks_raw br
-             LEFT JOIN subject_class sc ON sc.subject = br.subject
-         ),
-         group_counts AS (
-             SELECT predicate, source_class, COUNT(*) AS total
-             FROM backlinks_with_class
-             GROUP BY predicate, source_class
-         ),
-         ranked AS (
-             SELECT
-                 bwc.subject, bwc.predicate, bwc.source_class, bwc.last_tx,
-                 gc.total AS group_total,
-                 ROW_NUMBER() OVER (
-                     PARTITION BY bwc.predicate, bwc.source_class
-                     ORDER BY bwc.last_tx DESC, bwc.subject ASC
-                 ) AS rn
-             FROM backlinks_with_class bwc
-             JOIN group_counts gc
-               ON gc.predicate = bwc.predicate
-              AND gc.source_class IS bwc.source_class
-         )
-         SELECT subject, predicate, source_class, group_total, last_tx
-         FROM ranked
-         WHERE rn <= {}
-         ORDER BY last_tx DESC, subject ASC",
-        limit_per_group
+         )"
+    } else {
+        "backlinks_raw AS MATERIALIZED (
+             SELECT t.subject, t.predicate, MAX(t.tx) AS last_tx
+             FROM triples t INDEXED BY idx_backlinks_active
+             WHERE t.object=?1 AND t.subject!=?1 AND t.object_type='iri'
+               AND t.predicate!='rdf:type' AND t.is_current=1 AND t.retracted=0
+             GROUP BY t.subject, t.predicate
+         )"
+    };
+    let type_index = if dense_history { "idx_cur_spo" } else { "idx_spr" };
+    let sql = format!(
+        "WITH RECURSIVE {source}
+         SELECT br.subject, br.predicate, (
+             SELECT MIN(tc.object) FROM triples tc INDEXED BY {type_index}
+             WHERE tc.subject=br.subject AND tc.predicate='rdf:type'
+               AND tc.object_type='iri' AND tc.retracted=0 AND tc.is_current=1
+         ) AS source_class, br.last_tx
+         FROM backlinks_raw br"
     );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt
-        .query_map([object], |row| {
-            let subject: String = row.get(0)?;
-            let predicate: String = row.get(1)?;
-            let source_class: Option<String> = row.get(2)?;
-            let group_total: i64 = row.get(3)?;
-            let last_tx: i64 = row.get(4)?;
-            Ok(BacklinkRow {
+    let mut stmt = conn.prepare_cached(&sql)?;
+    use rusqlite::StatementStatus::{FullscanStep, VmStep};
+    stmt.reset_status(FullscanStep);
+    stmt.reset_status(VmStep);
+    let execution_started = std::time::Instant::now();
+    #[derive(Default)]
+    struct Group {
+        count: usize,
+        newest: BinaryHeap<(Reverse<i64>, String)>,
+    }
+
+    // Keep the exact count of each group and only the rows that will be returned.
+    // The heap's head is the oldest row, with the largest subject losing ties.
+    let mut groups: HashMap<(String, Option<String>), Group> = HashMap::new();
+    let mut candidates = 0;
+    {
+        let mut query_rows = stmt.query([object])?;
+        while let Some(row) = query_rows.next()? {
+            let group = groups.entry((row.get(1)?, row.get(2)?)).or_default();
+            let candidate = (Reverse(row.get(3)?), row.get(0)?);
+            candidates += 1;
+            group.count += 1;
+            if group.newest.len() < limit_per_group {
+                group.newest.push(candidate);
+            } else if let Some(mut oldest) = group.newest.peek_mut() {
+                if candidate < *oldest {
+                    *oldest = candidate;
+                }
+            }
+        }
+    }
+    let mut rows: Vec<_> = groups
+        .into_iter()
+        .flat_map(|((predicate, source_class), group)| {
+            group.newest.into_iter().map(move |(Reverse(last_tx), subject)| BacklinkRow {
                 subject,
-                predicate,
-                source_class,
-                group_total: group_total as usize,
+                predicate: predicate.clone(),
+                source_class: source_class.clone(),
+                group_total: group.count,
                 last_tx,
             })
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+        })
+        .collect();
+    rows.sort_unstable_by(|a, b| {
+        b.last_tx.cmp(&a.last_tx)
+            .then_with(|| a.subject.cmp(&b.subject))
+            .then_with(|| a.predicate.cmp(&b.predicate))
+            .then_with(|| a.source_class.cmp(&b.source_class))
+    });
+    let elapsed_ms = started.elapsed().as_millis();
+    if elapsed_ms >= 100 {
+        crate::diagnostics::log_backend("debug", &format!(
+            "[EAVTO] grouped_backlinks dense_history={dense_history} elapsed_ms={elapsed_ms} execution_ms={} candidates={candidates} rows={} fullscan_steps={} vm_steps={}",
+            execution_started.elapsed().as_millis(), rows.len(), stmt.get_status(FullscanStep), stmt.get_status(VmStep),
+        ));
+    }
+
     Ok(rows)
 }
 
@@ -2201,25 +2251,22 @@ pub fn get_property_values_page(
     snapshot_tx: i64,
 ) -> Result<Vec<PropertyValueRow>> {
     const BASE_CTE: &str = "
-        WITH latest_group AS (
-            SELECT MAX(tx) AS group_tx
-            FROM triples
-            WHERE subject = ?1
-              AND predicate = ?2
-              AND tx <= ?3
-        ),
-        vals_raw AS (
+        WITH vals_raw AS (
             SELECT t.object,
                    t.object_value,
                    t.object_datatype,
                    t.object_type,
                    t.object_language,
                    t.tx AS value_tx
-            FROM triples t
-            JOIN latest_group g ON t.tx = g.group_tx
+            FROM triples t INDEXED BY idx_spr
             WHERE t.subject = ?1
               AND t.predicate = ?2
               AND t.retracted = 0
+              AND t.tx = (
+                  SELECT MAX(tx)
+                  FROM triples INDEXED BY idx_spr
+                  WHERE subject = ?1 AND predicate = ?2 AND tx <= ?3
+              )
         )
         SELECT object, object_value, object_datatype, object_type, object_language, value_tx
         FROM vals_raw
@@ -4156,6 +4203,31 @@ mod backlinks_grouped_tests {
             expected_order[..15].to_vec(),
             "page-1 must be the first 15 subjects in last_tx DESC, subject ASC"
         );
+    }
+
+    #[test]
+    fn dense_backlink_history_keeps_current_groups_only() {
+        let conn = setup_test_db();
+        conn.execute_batch(
+            "CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value)
+                WHERE is_current=1 AND retracted=0;
+             CREATE INDEX idx_cur_spo ON triples(subject, predicate)
+                WHERE is_current=1 AND retracted=0;",
+        ).unwrap();
+        let (_, expected_order) = setup_boundary_tie(&conn);
+        let tx = insert_tx(&conn);
+        conn.execute(
+            "WITH RECURSIVE history(id) AS (
+                VALUES (1) UNION ALL SELECT id + 1 FROM history WHERE id < 3000
+             )
+             INSERT INTO triples(subject, predicate, object, object_type, tx, origin_id, retracted, created_at, is_current)
+             SELECT 'ex:stale' || id, 'ex:ref', 'ex:Target', 'iri', ?1, 1, 0, 0, 0 FROM history",
+            [tx],
+        ).unwrap();
+
+        let rows = get_backlinks_grouped_limited(&conn, "ex:Target", 15).unwrap();
+        assert_eq!(rows.iter().map(|row| &row.subject).collect::<Vec<_>>(), expected_order[..15].iter().collect::<Vec<_>>());
+        assert!(rows.iter().all(|row| row.group_total == 17 && row.source_class.as_deref() == Some("ex:Cls")));
     }
 
     /// Assert B: union of page-1 and page-2 is contiguous — no gap, no duplicate.

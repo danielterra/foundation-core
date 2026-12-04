@@ -177,8 +177,7 @@ impl Individual {
             None => return Ok(()),
         };
 
-        let result = query::get_by_entity(conn, value_iri)?;
-        if result.triples.is_empty() {
+        if !query::entity_exists(conn, value_iri)? {
             return Err(OwlError::ValidationError(format!(
                 "IRI '{}' does not exist in the graph. \
                  Cannot set property '{}' to a non-existent resource.",
@@ -289,6 +288,24 @@ mod tests {
         vocabulary::{owl, rdf},
         Class, ClassType, Property, PropertyType,
     };
+
+    #[test]
+    fn iri_value_validation_requires_a_current_forward_fact() {
+        let mut conn = setup_test_db();
+        let target = Object::Iri("test:reference".into());
+        let direct = Triple::new(
+            "test:reference",
+            rdfs::LABEL,
+            Object::Literal { value: "Legacy resource".into(), datatype: None, language: None },
+        );
+        let inbound = Triple::new("test:source", "test:link", target.clone());
+        store::assert_triples(&mut conn, &[inbound, direct.clone()], "test").unwrap();
+        assert!(Individual::validate_iri_exists(&conn, "test:link", &target).is_ok());
+
+        store::retract_triples(&mut conn, &[direct], "test").unwrap();
+        let error = Individual::validate_iri_exists(&conn, "test:link", &target).unwrap_err();
+        assert!(matches!(error, OwlError::ValidationError(message) if message.contains("does not exist")));
+    }
 
     #[test]
     fn test_owl_one_of_validation_success() {

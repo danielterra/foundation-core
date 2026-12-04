@@ -566,58 +566,93 @@ fn run_vacuum_once(conn: &Connection, emit_fn: Option<&dyn Fn(&str, serde_json::
     }
 }
 
+const CURRENT_VIEWS: &[(&str, &str)] = &[
+    (
+        "triples_current",
+        "CREATE VIEW triples_current AS
+         SELECT subject, predicate, object, object_value, object_datatype, object_language,
+                object_number, object_integer, object_boolean, tx, origin_id, object_type, created_at
+         FROM triples
+         WHERE is_current = 1 AND retracted = 0",
+    ),
+    (
+        "entities",
+        "CREATE VIEW entities AS SELECT DISTINCT subject FROM triples_current",
+    ),
+    (
+        "ontology_classes",
+        "CREATE VIEW ontology_classes AS
+         SELECT DISTINCT subject as class_id,
+           (SELECT object_value FROM triples_current
+            WHERE subject = class_id AND predicate = 'rdfs:label' LIMIT 1) as label,
+           (SELECT object_value FROM triples_current
+            WHERE subject = class_id AND predicate = 'rdfs:comment' LIMIT 1) as comment,
+           (SELECT object FROM triples_current
+            WHERE subject = class_id AND predicate = 'rdfs:subClassOf' LIMIT 1) as parent_class
+         FROM triples_current
+         WHERE predicate = 'rdf:type'
+           AND object IN ('owl:Class', 'rdfs:Class')",
+    ),
+    (
+        "ontology_properties",
+        "CREATE VIEW ontology_properties AS
+         SELECT DISTINCT subject as property_id,
+           (SELECT object FROM triples_current
+            WHERE subject = property_id AND predicate = 'rdf:type' LIMIT 1) as property_type,
+           (SELECT object_value FROM triples_current
+            WHERE subject = property_id AND predicate = 'rdfs:label' LIMIT 1) as label,
+           (SELECT object FROM triples_current
+            WHERE subject = property_id AND predicate = 'rdfs:domain' LIMIT 1) as domain,
+           (SELECT object FROM triples_current
+            WHERE subject = property_id AND predicate = 'rdfs:range' LIMIT 1) as range
+         FROM triples_current
+         WHERE predicate = 'rdf:type'
+           AND object IN ('owl:ObjectProperty', 'owl:DatatypeProperty',
+                          'owl:AnnotationProperty', 'rdf:Property')",
+    ),
+];
+
+fn ensure_current_views(conn: &Connection) -> Result<(), DbError> {
+    use rusqlite::OptionalExtension;
+
+    let mut ddl = String::new();
+    let mut definition = conn.prepare(
+        "SELECT sql FROM sqlite_schema WHERE type='view' AND name=?1",
+    )?;
+    for &(view, expected) in CURRENT_VIEWS {
+        let existing: Option<String> = definition.query_row([view], |row| row.get(0)).optional()?;
+        let matches = existing.is_some_and(|sql| {
+            sql.split_ascii_whitespace().eq(expected.split_ascii_whitespace())
+        });
+        if !matches {
+            use std::fmt::Write;
+            writeln!(ddl, "DROP VIEW IF EXISTS {view};\n{expected};")
+                .expect("writing to String cannot fail");
+        }
+    }
+    drop(definition);
+    // Opening a database that already has these views needs no schema write.
+    if !ddl.is_empty() {
+        let transaction = conn.unchecked_transaction()?;
+        transaction.execute_batch(&ddl)?;
+        transaction.commit()?;
+    }
+    Ok(())
+}
+
 fn run_migrations(conn: &Connection, run_optional_analyze: bool) -> Result<(), DbError> {
+    let started = std::time::Instant::now();
     drop_object_datetime_if_exists(conn)?;
     if run_optional_analyze {
         migrate_is_current(conn)?;
     } else {
         migrate_is_current_with_analyze(conn, false)?;
     }
-    conn.execute_batch(
-        "
-        DROP VIEW IF EXISTS triples_current;
-        DROP VIEW IF EXISTS entities;
-        DROP VIEW IF EXISTS ontology_classes;
-        DROP VIEW IF EXISTS ontology_properties;
-
-        CREATE VIEW IF NOT EXISTS triples_current AS
-        SELECT subject, predicate, object, object_value, object_datatype, object_language,
-               object_number, object_integer, object_boolean, tx, origin_id, object_type, created_at
-        FROM triples
-        WHERE is_current = 1 AND retracted = 0;
-
-        CREATE VIEW IF NOT EXISTS entities AS
-        SELECT DISTINCT subject FROM triples_current;
-
-        CREATE VIEW IF NOT EXISTS ontology_classes AS
-        SELECT DISTINCT subject as class_id,
-          (SELECT object_value FROM triples_current
-           WHERE subject = class_id AND predicate = 'rdfs:label' LIMIT 1) as label,
-          (SELECT object_value FROM triples_current
-           WHERE subject = class_id AND predicate = 'rdfs:comment' LIMIT 1) as comment,
-          (SELECT object FROM triples_current
-           WHERE subject = class_id AND predicate = 'rdfs:subClassOf' LIMIT 1) as parent_class
-        FROM triples_current
-        WHERE predicate = 'rdf:type'
-          AND object IN ('owl:Class', 'rdfs:Class');
-
-        CREATE VIEW IF NOT EXISTS ontology_properties AS
-        SELECT DISTINCT subject as property_id,
-          (SELECT object FROM triples_current
-           WHERE subject = property_id AND predicate = 'rdf:type' LIMIT 1) as property_type,
-          (SELECT object_value FROM triples_current
-           WHERE subject = property_id AND predicate = 'rdfs:label' LIMIT 1) as label,
-          (SELECT object FROM triples_current
-           WHERE subject = property_id AND predicate = 'rdfs:domain' LIMIT 1) as domain,
-          (SELECT object FROM triples_current
-           WHERE subject = property_id AND predicate = 'rdfs:range' LIMIT 1) as range
-        FROM triples_current
-        WHERE predicate = 'rdf:type'
-          AND object IN ('owl:ObjectProperty', 'owl:DatatypeProperty',
-                         'owl:AnnotationProperty', 'rdf:Property');
-    ",
-    )?;
-
+    let legacy_ms = started.elapsed().as_millis();
+    let views_started = std::time::Instant::now();
+    ensure_current_views(conn)?;
+    let views_ms = views_started.elapsed().as_millis();
+    let indexes_started = std::time::Instant::now();
     conn.execute_batch(
         "
         CREATE INDEX IF NOT EXISTS idx_cur_spo ON triples(subject, predicate)
@@ -641,6 +676,10 @@ fn run_migrations(conn: &Connection, run_optional_analyze: bool) -> Result<(), D
     )?;
 
     crate::search::ensure_access_table(conn).map_err(DbError::ConnectionError)?;
+    let indexes_and_access_ms = indexes_started.elapsed().as_millis();
+    if started.elapsed().as_millis() >= 100 {
+        log_backend("debug", &format!("[STARTUP] migration_work legacy_ms={legacy_ms} views_ms={views_ms} indexes_and_access_ms={indexes_and_access_ms}"));
+    }
 
     Ok(())
 }
@@ -693,6 +732,24 @@ mod tests {
             .expect("Failed to query tables");
 
         assert!(count > 0, "Schema should create tables");
+    }
+
+    #[test]
+    fn current_views_are_only_rebuilt_for_legacy_definitions() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        let schema_version = || conn.pragma_query_value(None, "schema_version", |row| row.get::<_, i64>(0)).unwrap();
+        let version = schema_version();
+        ensure_current_views(&conn).unwrap();
+        assert_eq!(schema_version(), version);
+
+        conn.execute_batch("DROP VIEW entities; CREATE VIEW entities AS SELECT DISTINCT subject FROM triples;").unwrap();
+        let legacy_version = schema_version();
+        ensure_current_views(&conn).unwrap();
+        let repaired_version = schema_version();
+        assert!(repaired_version > legacy_version);
+        ensure_current_views(&conn).unwrap();
+        assert_eq!(schema_version(), repaired_version);
     }
 
     #[test]

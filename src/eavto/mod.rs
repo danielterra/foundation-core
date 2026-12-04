@@ -6,6 +6,7 @@ mod triple_type;
 mod xsd_type;
 
 pub mod connection;
+pub mod current_relationships;
 pub mod executor;
 pub mod maintenance;
 pub mod query;

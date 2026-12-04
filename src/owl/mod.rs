@@ -32,6 +32,7 @@ pub use crate::eavto::query::{BoundedPropertyValue, BoundedPropertyValues};
 pub use crate::eavto::query::{ActionObservationAggregate, ActionObservationBatch, ObservationAction};
 pub use crate::eavto::query::TypeBatchResult;
 pub use crate::eavto::query::FilteredReferenceResult;
+pub use crate::eavto::query::get_predicates_for_subjects;
 pub use crate::eavto::query::{FactSubjectPage, HistoricalLexicalMatches};
 pub use crate::eavto::query::{SingleReferenceCandidate,SingleReferenceCandidates};
 pub use crate::eavto::query::{ObservationAggregate, ObservationAggregateQuery};
@@ -39,6 +40,10 @@ pub use observation_integrity::{observation_integrity_as_of, observation_integri
 pub use crate::eavto::query::{PredicateReplayChange, PredicateReplayCoverage, PredicateReplayCursor, PredicateReplayPage};
 pub use crate::eavto::Connection;
 pub use crate::eavto::DbExecutor;
+pub use crate::eavto::current_relationships::{
+    current_relationship_projections_ready, disable_current_relationship_projections,
+    start_current_relationship_projection_worker, OrderedRelationshipRule,
+};
 pub use crate::eavto::Object;
 pub use crate::eavto::Triple;
 

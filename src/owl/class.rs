@@ -44,13 +44,17 @@ impl Class {
         }
     }
 
-    /// Cheap existence check: returns true iff `iri` is a known class in the graph.
-    /// Accepts OWL/RDFS built-in roots that may not have explicit triples.
-    pub fn exists(conn: &Connection, iri: &str) -> bool {
-        if matches!(
+    /// OWL/RDFS roots that exist even without explicit facts.
+    pub fn is_builtin_root(iri: &str) -> bool {
+        matches!(
             iri,
             "owl:Thing" | "rdfs:Resource" | "rdfs:Class" | "owl:Class"
-        ) {
+        )
+    }
+
+    /// Cheap existence check: returns true iff `iri` is a known class in the graph.
+    pub fn exists(conn: &Connection, iri: &str) -> bool {
+        if Self::is_builtin_root(iri) {
             return true;
         }
         let types_result = match query::get_by_entity_predicate(conn, iri, rdf::TYPE) {

@@ -118,7 +118,24 @@ pub struct RelatedCollectionPage {
 }
 
 #[derive(Default)]
-struct ParentTimings { count_and_top_us: u128, projection_us: u128 }
+struct ParentTimings { count_and_top_us: u128, projection_us: u128, derived_parents: usize }
+
+fn related_candidates_page_sql(base: &str, direction: &str) -> String {
+    let (comparison, order) = if direction == "desc" { ("<", "DESC") } else { (">", "ASC") };
+    // Each candidate's sort value may require a correlated lookup. Materialize it once
+    // before counting and applying the cursor, including the rows without a sort value.
+    format!(
+        "WITH candidates AS MATERIALIZED ({base}),
+         total AS (SELECT COUNT(sort) AS n FROM candidates),
+         page AS (
+             SELECT related,sort FROM candidates
+             WHERE sort IS NOT NULL AND (?5 IS NULL OR sort {comparison} ?5 OR (sort = ?5 AND related > ?6))
+             ORDER BY sort {order},related ASC LIMIT ?7
+         )
+         SELECT total.n,page.related,page.sort FROM total LEFT JOIN page ON TRUE
+         ORDER BY page.sort {order},page.related ASC"
+    )
+}
 
 fn get_related_collection_page_current_indexed(
     conn: &Connection, parent: &str, relation: &str, direction: &str, class: &str,
@@ -126,22 +143,51 @@ fn get_related_collection_page_current_indexed(
     fields: &[RelatedCollectionField], limit: usize, timings: &mut ParentTimings,
 ) -> rusqlite::Result<RelatedCollectionPage> {
     use rusqlite::OptionalExtension;
-    let (related, parent_filter, index) = if direction == "incoming" {
-        ("rel.subject", "rel.object", "idx_cur_pos")
+    let count_started = std::time::Instant::now();
+    let indexed = if direction == "incoming" && sort_dir == "desc" {
+        crate::eavto::current_relationships::ordered(
+            conn, parent, relation, class, order,
+            cursor.map(|cursor| (cursor.sort_value.as_str(), cursor.related_entity_iri.as_str())),
+            limit + 1,
+        ).ok().flatten()
     } else {
-        ("rel.object", "rel.subject", "idx_cur_spo")
+        None
     };
-    let lexical = "COALESCE(ord.object_value, CAST(ord.object_integer AS TEXT), CAST(ord.object_number AS TEXT), CAST(ord.object_boolean AS TEXT), ord.object)";
-    let base = format!("SELECT {related} AS related, (SELECT MIN({lexical}) FROM triples ord INDEXED BY idx_cur_spo WHERE ord.subject={related} AND ord.predicate=?3 AND ord.is_current=1 AND ord.retracted=0) AS sort FROM triples rel INDEXED BY {index} JOIN triples typ INDEXED BY idx_cur_spo ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.is_current=1 AND typ.retracted=0 WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.is_current=1 AND rel.retracted=0");
-    let eligible = format!("SELECT related,sort FROM ({base}) WHERE sort IS NOT NULL");
-    let started = std::time::Instant::now();
-    let (cmp, direction_sql) = if sort_dir == "desc" { ("<", "DESC") } else { (">", "ASC") };
-    let sql = format!("WITH eligible AS MATERIALIZED ({eligible}), total AS (SELECT COUNT(*) AS n FROM eligible), page AS (SELECT related,sort FROM eligible WHERE ?5 IS NULL OR sort {cmp} ?5 OR (sort = ?5 AND related > ?6) ORDER BY sort {direction_sql},related ASC LIMIT ?7) SELECT total.n,page.related,page.sort FROM total LEFT JOIN page ON TRUE ORDER BY page.sort {direction_sql},page.related ASC");
-    let mut stmt = conn.prepare(&sql)?;
-    let raw = stmt.query_map(rusqlite::params![relation,class,order,parent,cursor.map(|c|c.sort_value.as_str()),cursor.map(|c|c.related_entity_iri.as_str()),(limit+1) as i64], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    let total_count = raw.first().map(|r| r.0).unwrap_or(0);
-    let rows = raw.into_iter().filter_map(|(_,related,sort)| related.zip(sort)).collect::<Vec<_>>();
-    timings.count_and_top_us += started.elapsed().as_micros();
+    let (total_count, rows) = match indexed {
+        Some(page) => {
+            timings.derived_parents += 1;
+            page
+        }
+        None => {
+            let (related, parent_filter, index) = if direction == "incoming" {
+                ("rel.subject", "rel.object", "idx_cur_pos")
+            } else {
+                ("rel.object", "rel.subject", "idx_cur_spo")
+            };
+            let lexical = "COALESCE(ord.object_value, CAST(ord.object_integer AS TEXT), CAST(ord.object_number AS TEXT), CAST(ord.object_boolean AS TEXT), ord.object)";
+            // The parent association narrows the candidates before the class lookup.
+            let base = format!("SELECT {related} AS related, (SELECT MIN({lexical}) FROM triples ord INDEXED BY idx_cur_spo WHERE ord.subject={related} AND ord.predicate=?3 AND ord.is_current=1 AND ord.retracted=0) AS sort FROM triples rel INDEXED BY {index} CROSS JOIN triples typ INDEXED BY idx_cur_spo ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.is_current=1 AND typ.retracted=0 WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.is_current=1 AND rel.retracted=0");
+            let started = std::time::Instant::now();
+            let sql = related_candidates_page_sql(&base, sort_dir);
+            let mut stmt = conn.prepare_cached(&sql)?;
+            let prepare_us = started.elapsed().as_micros();
+            use rusqlite::StatementStatus::{FullscanStep, VmStep};
+            stmt.reset_status(FullscanStep);
+            stmt.reset_status(VmStep);
+            let raw = stmt.query_map(rusqlite::params![relation,class,order,parent,cursor.map(|c|c.sort_value.as_str()),cursor.map(|c|c.related_entity_iri.as_str()),(limit+1) as i64], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let total_count = raw.first().map(|r| r.0).unwrap_or(0);
+            let count_and_top_us = started.elapsed().as_micros();
+            if count_and_top_us >= 100_000 {
+                crate::diagnostics::log_backend("debug", &format!(
+                    "[EAVTO] current_related_candidate_scan prepare_us={prepare_us} execution_us={} entries={total_count} fullscan_steps={} vm_steps={}",
+                    count_and_top_us.saturating_sub(prepare_us), stmt.get_status(FullscanStep), stmt.get_status(VmStep),
+                ));
+            }
+            let rows = raw.into_iter().filter_map(|(_,related,sort)| related.zip(sort)).collect::<Vec<_>>();
+            (total_count, rows)
+        }
+    };
+    timings.count_and_top_us += count_started.elapsed().as_micros();
     let started = std::time::Instant::now();
     let mut items = Vec::new();
     for (related_entity_iri, sort_value) in rows {
@@ -154,7 +200,7 @@ fn get_related_collection_page_current_indexed(
             };
             let lex = "COALESCE(p.object_value, CAST(p.object_integer AS TEXT), CAST(p.object_number AS TEXT), CAST(p.object_boolean AS TEXT), p.object)";
             let sql = format!("SELECT CASE WHEN p.object_type='literal' THEN {lex} ELSE p.object END,p.object_type,p.object_datatype FROM triples p INDEXED BY idx_cur_spo WHERE p.subject=?1 AND p.predicate=?2 AND p.is_current=1 AND p.retracted=0 AND {filter} ORDER BY {lex},p.object_type,p.object_datatype LIMIT 1");
-            let result: Option<(String,String,Option<String>)> = conn.query_row(&sql,rusqlite::params![related_entity_iri,field.predicate],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+            let result: Option<(String,String,Option<String>)> = conn.prepare_cached(&sql)?.query_row(rusqlite::params![related_entity_iri,field.predicate],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
             if let Some((value,kind,datatype)) = result {
                 let value = match kind.as_str() { "iri" => RelatedCollectionValue::Iri(value), "blank" => RelatedCollectionValue::Blank(value), _ => RelatedCollectionValue::Literal { value, datatype } };
                 projected.insert(field.key.clone(),value);
@@ -177,11 +223,10 @@ fn get_related_collection_page_historical_indexed(
     use rusqlite::OptionalExtension;
     let (related,parent_filter,index)=if direction=="incoming"{("rel.subject","rel.object",if has_pos_index {"INDEXED BY idx_pos"} else {""})}else{("rel.object","rel.subject","INDEXED BY idx_spr")};
     let lex="COALESCE(ord.object_value, CAST(ord.object_integer AS TEXT), CAST(ord.object_number AS TEXT), CAST(ord.object_boolean AS TEXT), ord.object)";
-    let base=format!("SELECT {related} AS related,(SELECT MIN({lex}) FROM triples ord INDEXED BY idx_spr WHERE ord.subject={related} AND ord.predicate=?3 AND ord.retracted=0 AND ord.tx<=?8 AND ord.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=ord.subject AND x.predicate=ord.predicate AND x.tx<=?8)) AS sort FROM triples rel {index} JOIN triples typ INDEXED BY idx_spr ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.retracted=0 AND typ.tx<=?8 AND typ.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=typ.subject AND x.predicate=typ.predicate AND x.tx<=?8) WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.retracted=0 AND rel.tx<=?8 AND rel.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=rel.subject AND x.predicate=rel.predicate AND x.tx<=?8)");
-    let (cmp,dir)=if sort_dir=="desc"{("<","DESC")}else{(">","ASC")};
-    let sql=format!("WITH eligible AS MATERIALIZED (SELECT related,sort FROM ({base}) WHERE sort IS NOT NULL), total AS (SELECT COUNT(*) AS n FROM eligible), page AS (SELECT related,sort FROM eligible WHERE ?5 IS NULL OR sort {cmp} ?5 OR (sort=?5 AND related>?6) ORDER BY sort {dir},related ASC LIMIT ?7) SELECT total.n,page.related,page.sort FROM total LEFT JOIN page ON TRUE ORDER BY page.sort {dir},page.related ASC");
+    let base=format!("SELECT {related} AS related,(SELECT MIN({lex}) FROM triples ord INDEXED BY idx_spr WHERE ord.subject={related} AND ord.predicate=?3 AND ord.retracted=0 AND ord.tx<=?8 AND ord.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=ord.subject AND x.predicate=ord.predicate AND x.tx<=?8)) AS sort FROM triples rel {index} CROSS JOIN triples typ INDEXED BY idx_spr ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.retracted=0 AND typ.tx<=?8 AND typ.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=typ.subject AND x.predicate=typ.predicate AND x.tx<=?8) WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.retracted=0 AND rel.tx<=?8 AND rel.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=rel.subject AND x.predicate=rel.predicate AND x.tx<=?8)");
+    let sql = related_candidates_page_sql(&base, sort_dir);
     let started=std::time::Instant::now();
-    let mut stmt=conn.prepare(&sql)?;
+    let mut stmt=conn.prepare_cached(&sql)?;
     let raw=stmt.query_map(rusqlite::params![relation,class,order,parent,cursor.map(|v|v.sort_value.as_str()),cursor.map(|v|v.related_entity_iri.as_str()),(limit+1) as i64,snapshot],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
     let total_count=raw.first().map(|v|v.0).unwrap_or(0);timings.count_and_top_us+=started.elapsed().as_micros();
     let started=std::time::Instant::now();let mut items=Vec::new();
@@ -190,7 +235,7 @@ fn get_related_collection_page_historical_indexed(
             let filter=match field.kind{RelatedCollectionFieldKind::Literal=>"p.object_type='literal'",RelatedCollectionFieldKind::Iri=>"p.object_type='iri'",RelatedCollectionFieldKind::Any=>"p.object_type IN ('literal','iri','blank')"};
             let lex="COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT),CAST(p.object_boolean AS TEXT),p.object)";
             let sql=format!("SELECT CASE WHEN p.object_type='literal' THEN {lex} ELSE p.object END,p.object_type,p.object_datatype FROM triples p INDEXED BY idx_spr WHERE p.subject=?1 AND p.predicate=?2 AND {filter} AND p.retracted=0 AND p.tx<=?3 AND p.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=p.subject AND x.predicate=p.predicate AND x.tx<=?3) ORDER BY {lex},p.object_type,p.object_datatype LIMIT 1");
-            let value:Option<(String,String,Option<String>)>=conn.query_row(&sql,rusqlite::params![related_entity_iri,field.predicate,snapshot],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+            let value:Option<(String,String,Option<String>)>=conn.prepare_cached(&sql)?.query_row(rusqlite::params![related_entity_iri,field.predicate,snapshot],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
             if let Some((value,kind,datatype))=value{projected.insert(field.key.clone(),match kind.as_str(){"iri"=>RelatedCollectionValue::Iri(value),"blank"=>RelatedCollectionValue::Blank(value),_=>RelatedCollectionValue::Literal{value,datatype}});}
         }items.push(RelatedCollectionItem{related_entity_iri,sort_value,fields:projected});
     }}
@@ -284,8 +329,7 @@ pub fn get_related_collection_pages(
     }
 
     let projection_id = NEXT_PROJECTION_ID.fetch_add(1, Ordering::Relaxed);
-    let run_current = |conn: &Connection| -> Result<Vec<RelatedCollectionPage>> {
-        let current: i64 = conn.query_row("SELECT COALESCE(MAX(tx),0) FROM triples", [], |r| r.get(0))?;
+    let run_current = |conn: &Connection, current: i64| -> Result<Vec<RelatedCollectionPage>> {
         let historical = current != snapshot_tx;
         let has_pos_index = if historical && direction=="incoming" { conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pos')",[],|r|r.get::<_,bool>(0))? } else { false };
         let mut pages = BTreeMap::new();
@@ -298,18 +342,18 @@ pub fn get_related_collection_pages(
             pages.insert(parent.clone(), page);
             parent_latencies.push(started.elapsed().as_micros());
         }
-        if timings.count_and_top_us + timings.projection_us >= 100_000 {
+        if timings.count_and_top_us + timings.projection_us >= 100_000 || timings.derived_parents >= 6 {
             parent_latencies.sort_unstable();
             let p50 = parent_latencies[(parent_latencies.len() * 50).div_ceil(100) - 1];
             let p95 = parent_latencies[(parent_latencies.len() * 95).div_ceil(100) - 1];
             let max = parent_latencies[parent_latencies.len() - 1];
-            crate::diagnostics::log_backend("info", &format!("[EAVTO] related_collection_per_parent request_id={projection_id} snapshot_path={} count_and_top_us={} projection_us={} parents={} parent_p50_us={p50} parent_p95_us={p95} parent_max_us={max}", if historical {"historical"} else {"current"}, timings.count_and_top_us, timings.projection_us, parent_iris.len()));
+            crate::diagnostics::log_backend("info", &format!("[EAVTO] related_collection_per_parent request_id={projection_id} snapshot_path={} count_and_top_us={} projection_us={} parents={} derived_parents={} parent_p50_us={p50} parent_p95_us={p95} parent_max_us={max}", if historical {"historical"} else {"current"}, timings.count_and_top_us, timings.projection_us, parent_iris.len(), timings.derived_parents));
         }
         Ok(pages.into_values().collect())
     };
     let candidate = if conn.is_autocommit() {
         let mut operation_error: Option<Box<dyn std::error::Error>> = None;
-        let result = crate::eavto::snapshot::with_read_snapshot(conn, |conn, _| match run_current(conn) {
+        let result = crate::eavto::snapshot::with_read_snapshot(conn, |conn, current| match run_current(conn, current) {
             Ok(value) => Ok(value),
             Err(error) => { operation_error = Some(error); Err("operation_failed".into()) }
         });
@@ -318,7 +362,7 @@ pub fn get_related_collection_pages(
             Err(error) if error == "operation_failed" => return Err(operation_error.expect("operation failure recorded")),
             Err(error) => return Err(invalid_input(error)),
         }
-    } else { run_current(conn)? };
+    } else { run_current(conn, super::current_snapshot_tx(conn)?)? };
     Ok(candidate)
 }
 

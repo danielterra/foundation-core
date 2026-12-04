@@ -1495,7 +1495,12 @@ mod tests {
     #[ignore = "synthetic backlink performance measurement"]
     fn exists_avoids_loading_many_backlinks() {
         let mut conn = setup_test_db();
-        conn.execute_batch("CREATE INDEX idx_cur_spo ON triples(subject, predicate) WHERE is_current = 1 AND retracted = 0").unwrap();
+        conn.execute_batch(
+            "CREATE INDEX idx_cur_spo ON triples(subject, predicate)
+                 WHERE is_current = 1 AND retracted = 0;
+             CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value)
+                 WHERE is_current = 1 AND retracted = 0;",
+        ).unwrap();
         let mut facts = vec![Triple::new(
             "ex:target",
             "ex:label",

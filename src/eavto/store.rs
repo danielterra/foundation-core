@@ -1,5 +1,6 @@
 use super::object_type::Object;
 use super::triple_type::Triple;
+use super::current_relationships::{covered_write, covered_write_ref};
 use crate::diagnostics::log_backend;
 use chrono;
 /// EVTO Store Functions
@@ -96,7 +97,7 @@ where
     conn.execute_batch("BEGIN IMMEDIATE")
         .map_err(|e| format!("begin tx: {}", e))?;
     let mut tracking = SavepointTrackingGuard::new();
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(conn)));
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| covered_write(conn, f)));
     match outcome {
         Ok(Ok(value)) => match conn.execute_batch("COMMIT") {
             Ok(()) => { tracking.committed = true; Ok(value) }
@@ -167,7 +168,7 @@ where
     let _batch = enter_batch_transaction();
     conn.execute_batch("SAVEPOINT foundation_atomic").map_err(|e| format!("begin savepoint: {e}"))?;
     let mut tracking = SavepointTrackingGuard::new();
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(conn))) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| covered_write(conn, f))) {
         Ok(Ok(value)) => {
             if let Err(error) = conn.execute_batch("RELEASE SAVEPOINT foundation_atomic") {
                 if conn.execute_batch("ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic").is_err() {
@@ -259,7 +260,7 @@ fn is_vocabulary_iri(iri: &str) -> bool {
 
 fn assert_triples_begin(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let tx_id = do_assert_triples(&tx, triples, origin)?;
+    let tx_id = covered_write_ref(&tx, || do_assert_triples(&tx, triples, origin))?;
     tx.commit()?;
     Ok(tx_id)
 }
@@ -270,7 +271,7 @@ fn assert_triples_savepoint(
     origin: &str,
 ) -> Result<i64> {
     let sp = conn.savepoint()?;
-    let tx_id = do_assert_triples(&sp, triples, origin)?;
+    let tx_id = covered_write_ref(&sp, || do_assert_triples(&sp, triples, origin))?;
     sp.commit()?;
     Ok(tx_id)
 }
@@ -398,12 +399,12 @@ fn do_assert_triples(tx: &rusqlite::Connection, triples: &[Triple], origin: &str
 pub fn append_triples(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
     let tx_id = if IN_BATCH_TX.with(|f| f.get()) {
         let sp = conn.savepoint()?;
-        let tx_id = do_append_triples(&sp, triples, origin)?;
+        let tx_id = covered_write_ref(&sp, || do_append_triples(&sp, triples, origin))?;
         sp.commit()?;
         tx_id
     } else {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let tx_id = do_append_triples(&tx, triples, origin)?;
+        let tx_id = covered_write_ref(&tx, || do_append_triples(&tx, triples, origin))?;
         tx.commit()?;
         tx_id
     };
@@ -521,12 +522,12 @@ fn do_append_triples(tx: &rusqlite::Connection, triples: &[Triple], origin: &str
 pub fn retract_triples(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
     let tx_id = if IN_BATCH_TX.with(|f| f.get()) {
         let sp = conn.savepoint()?;
-        let tx_id = do_retract_triples(&sp, triples, origin)?;
+        let tx_id = covered_write_ref(&sp, || do_retract_triples(&sp, triples, origin))?;
         sp.commit()?;
         tx_id
     } else {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let tx_id = do_retract_triples(&tx, triples, origin)?;
+        let tx_id = covered_write_ref(&tx, || do_retract_triples(&tx, triples, origin))?;
         tx.commit()?;
         tx_id
     };
@@ -1048,11 +1049,11 @@ fn get_or_create_origin(tx: &rusqlite::Connection, origin: &str) -> rusqlite::Re
 pub fn rename_iri(conn: &mut Connection, old_iri: &str, new_iri: &str, origin: &str) -> Result<()> {
     if IN_BATCH_TX.with(|f| f.get()) {
         let sp = conn.savepoint()?;
-        do_rename_iri(&sp, old_iri, new_iri, origin)?;
+        covered_write_ref(&sp, || do_rename_iri(&sp, old_iri, new_iri, origin))?;
         sp.commit()?;
     } else {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        do_rename_iri(&tx, old_iri, new_iri, origin)?;
+        covered_write_ref(&tx, || do_rename_iri(&tx, old_iri, new_iri, origin))?;
         tx.commit()?;
     }
     crate::search::enqueue_reindex_subjects(&[old_iri.to_string(), new_iri.to_string()]);

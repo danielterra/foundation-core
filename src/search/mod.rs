@@ -1,7 +1,7 @@
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -14,8 +14,8 @@ use tantivy::{
         STRING, TEXT,
     },
     tokenizer::{LowerCaser, NgramTokenizer, TextAnalyzer},
-    DocId, Index, IndexReader, IndexWriter, ReloadPolicy, Score, SegmentReader, TantivyDocument,
-    Term,
+    DocId, Index, IndexReader, IndexWriter, ReloadPolicy, Score, Searcher, SegmentReader,
+    TantivyDocument, Term,
 };
 
 use crate::diagnostics::log_backend;
@@ -28,6 +28,11 @@ struct SearchIndex {
     index: Index,
     writer: IndexWriter,
     reader: IndexReader,
+    fields: SearchFields,
+}
+
+#[derive(Clone, Copy)]
+struct SearchFields {
     f_iri: Field,
     f_label: Field,
     f_comment: Field,
@@ -39,8 +44,30 @@ struct SearchIndex {
     f_completed: Field,
 }
 
+#[derive(Clone)]
+struct PublishedSearch {
+    index: Index,
+    searcher: Searcher,
+    fields: SearchFields,
+}
+
+impl SearchIndex {
+    fn published_view(&self) -> PublishedSearch {
+        PublishedSearch {
+            index: self.index.clone(),
+            searcher: self.reader.searcher(),
+            fields: self.fields,
+        }
+    }
+}
+
 lazy_static::lazy_static! {
     static ref SEARCH_INDEX: Mutex<Option<SearchIndex>> = Mutex::new(None);
+    static ref PUBLISHED_SEARCH: RwLock<Option<PublishedSearch>> = RwLock::new(None);
+}
+
+fn published_search() -> Option<PublishedSearch> {
+    PUBLISHED_SEARCH.read().ok()?.clone()
 }
 
 #[cfg(feature = "test-helpers")]
@@ -48,7 +75,7 @@ pub mod test_helpers {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::MutexGuard;
 
-    static INITIALIZATION_LOCK_ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
+    static PUBLISHED_VIEW_CHECKS: AtomicUsize = AtomicUsize::new(0);
 
     pub struct SearchIndexGuard(MutexGuard<'static, Option<super::SearchIndex>>);
 
@@ -62,12 +89,12 @@ pub mod test_helpers {
         SearchIndexGuard(super::SEARCH_INDEX.lock().expect("lock search index"))
     }
 
-    pub fn initialization_lock_attempts() -> usize {
-        INITIALIZATION_LOCK_ATTEMPTS.load(Ordering::SeqCst)
+    pub fn published_view_checks() -> usize {
+        PUBLISHED_VIEW_CHECKS.load(Ordering::SeqCst)
     }
 
-    pub(super) fn note_initialization_lock_attempt() {
-        INITIALIZATION_LOCK_ATTEMPTS.fetch_add(1, Ordering::SeqCst);
+    pub(super) fn note_published_view_check() {
+        PUBLISHED_VIEW_CHECKS.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -116,6 +143,8 @@ static REINDEX_QUEUE: OnceLock<Arc<ReindexQueue>> = OnceLock::new();
 
 const REINDEX_DEBOUNCE: Duration = Duration::from_millis(120);
 const REINDEX_CHUNK_SIZE: usize = 32;
+const REINDEX_DISCOVERY_PAGE_SIZE: usize = REINDEX_CHUNK_SIZE * 4;
+const REINDEX_DISCOVERY_FACTS: usize = REINDEX_DISCOVERY_PAGE_SIZE * 16;
 
 #[derive(Default)]
 struct PendingReindex {
@@ -129,7 +158,6 @@ impl PendingReindex {
     fn track_access(&mut self, iri: &str) {
         let count = self.access_counts.entry(iri.to_string()).or_default();
         *count = count.saturating_add(1);
-        self.explicit_subjects.insert(iri.to_string());
     }
 
     fn enqueue_subjects(&mut self, subjects: &[String]) {
@@ -148,6 +176,7 @@ impl PendingReindex {
 struct ReindexQueue {
     pending: Mutex<PendingReindex>,
     changed: tokio::sync::Notify,
+    access_changed: tokio::sync::Notify,
     started: AtomicBool,
 }
 
@@ -156,6 +185,7 @@ impl Default for ReindexQueue {
         Self {
             pending: Mutex::new(PendingReindex::default()),
             changed: tokio::sync::Notify::new(),
+            access_changed: tokio::sync::Notify::new(),
             started: AtomicBool::new(false),
         }
     }
@@ -226,7 +256,7 @@ pub fn track_access(iri: &str) {
     if let Ok(mut pending) = queue.pending.lock() {
         pending.track_access(iri);
     }
-    queue.changed.notify_one();
+    queue.access_changed.notify_one();
 }
 
 pub fn enqueue_reindex_subjects(subjects: &[String]) {
@@ -262,18 +292,32 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
     {
         return;
     }
+    start_access_count_worker(executor.clone(), queue.clone());
 
     tokio::spawn(async move {
+        let source = loop {
+            if INDEX_INITIALIZING.load(Ordering::Acquire)
+                || !is_initialized()
+                || INDEX_WATERMARK_PATH.get().is_none()
+            {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                continue;
+            }
+            let reader_executor = executor.clone();
+            let opened = tokio::task::spawn_blocking(move || reader_executor.open_maintenance_reader()).await;
+            match opened {
+                Ok(Ok(connection)) => break Arc::new(Mutex::new(connection)),
+                error => {
+                    log_backend("warn", &format!("[SEARCH] Maintenance reader unavailable: {error:?}"));
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+            }
+        };
         let mut startup_recovery_done = false;
         loop {
             if !startup_recovery_done {
-                if !is_initialized() || INDEX_WATERMARK_PATH.get().is_none() {
-                    tokio::time::sleep(Duration::from_millis(250)).await;
-                    continue;
-                }
                 let watermark = read_index_watermark();
-                match executor
-                    .read(|conn| {
+                match read_index_source(&source, |conn| {
                         conn.query_row("SELECT COALESCE(MAX(tx), 0) FROM triples", [], |row| {
                             row.get::<_, i64>(0)
                         })
@@ -300,17 +344,19 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
 
             queue.changed.notified().await;
             tokio::time::sleep(REINDEX_DEBOUNCE).await;
-            let mut work = match queue.pending.lock() {
-                Ok(mut pending) => std::mem::take(&mut *pending),
+            let work = match queue.pending.lock() {
+                Ok(mut pending) => PendingReindex {
+                    target_tx: std::mem::take(&mut pending.target_tx),
+                    coalesced_notifications: std::mem::take(&mut pending.coalesced_notifications),
+                    explicit_subjects: std::mem::take(&mut pending.explicit_subjects),
+                    ..PendingReindex::default()
+                },
                 Err(_) => {
                     log_backend("error", "[SEARCH] Reindex queue mutex poisoned");
                     continue;
                 }
             };
-            if work.target_tx == 0
-                && work.explicit_subjects.is_empty()
-                && work.access_counts.is_empty()
-            {
+            if work.target_tx == 0 && work.explicit_subjects.is_empty() {
                 continue;
             }
             if !is_initialized() {
@@ -319,125 +365,220 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
                 continue;
             }
 
-            let access_updates = work.access_counts.len();
-            if access_updates > 0 {
-                let access_counts = work.access_counts.clone();
-                let access_write = executor
-                    .write(move |conn| {
-                        ensure_access_table(conn).map_err(|error| error.to_string())?;
-                        let mut statement = conn
-                            .prepare_cached(
-                                "INSERT INTO entity_access_count (iri, count) VALUES (?1, ?2)
-                                 ON CONFLICT(iri) DO UPDATE SET count = count + excluded.count",
-                            )
-                            .map_err(|error| error.to_string())?;
-                        for (iri, count) in access_counts {
-                            statement
-                                .execute(rusqlite::params![iri, count.min(i64::MAX as u64) as i64])
-                                .map_err(|error| error.to_string())?;
-                        }
-                        Ok("access counts persisted".to_string())
-                    })
-                    .await;
-                if let Err(error) = access_write {
-                    log_backend(
-                        "warn",
-                        &format!("[SEARCH] Access counter batch failed: {error}"),
-                    );
-                    requeue_work(&queue, work);
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                    continue;
-                }
-                work.access_counts.clear();
-            }
-
             let start = std::time::Instant::now();
             let watermark = read_index_watermark();
-            let mut subjects = work.explicit_subjects.clone();
-            if work.target_tx > watermark {
-                let from_tx = watermark;
-                let to_tx = work.target_tx;
-                let annotation_predicate = INDEX_EXCLUSION_POLICY.get().map(|policy| policy.annotation_predicate.clone());
-                match executor
-                    .read(move |conn| {
-                        let mut statement = conn
-                            .prepare(
-                                "SELECT DISTINCT subject FROM triples WHERE tx > ?1 AND tx <= ?2
-                                 UNION SELECT DISTINCT value.subject FROM triples value
-                                 WHERE value.is_current = 1 AND value.retracted = 0 AND value.predicate IN (
-                                     SELECT subject FROM triples WHERE predicate = ?3 AND tx > ?1 AND tx <= ?2
-                                 )",
-                            )
-                            .map_err(|error| error.to_string())?;
-                        let rows = statement
-                            .query_map(rusqlite::params![from_tx, to_tx, annotation_predicate], |row| row.get(0))
-                            .map_err(|error| error.to_string())?;
-                        rows.collect::<rusqlite::Result<Vec<String>>>()
-                            .map_err(|error| error.to_string())
-                    })
-                    .await
-                {
-                    Ok(changed) => subjects.extend(changed),
-                    Err(error) => {
-                        log_backend(
-                            "warn",
-                            &format!("[SEARCH] Changed-subject scan failed: {error}"),
-                        );
-                        requeue_work(&queue, work);
-                        tokio::time::sleep(Duration::from_millis(500)).await;
-                        continue;
-                    }
-                }
-            }
-
-            let mut ordered_subjects: Vec<String> = subjects.into_iter().collect();
-            ordered_subjects.sort_unstable();
-            let mut failed = false;
-            for chunk in ordered_subjects.chunks(REINDEX_CHUNK_SIZE) {
-                let chunk = chunk.to_vec();
-                match executor
-                    .read(move |conn| reindex_subjects_now(conn, &chunk))
-                    .await
-                {
-                    Ok(()) => {}
-                    Err(error) => {
-                        log_backend("warn", &format!("[SEARCH] Reindex chunk failed: {error}"));
-                        failed = true;
-                        break;
-                    }
-                }
-                tokio::task::yield_now().await;
-            }
-
-            if failed {
+            let Some(fields) = published_search().map(|view| view.fields) else {
+                requeue_work(&queue, work);
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            };
+            let mut timings = IndexCycleTimings::default();
+            let result = publish_index_work(&source, &fields, &work, watermark, &mut timings).await;
+            if let Err(error) = result {
+                log_backend("warn", &format!("[SEARCH] Reindex work failed: {error}"));
                 requeue_work(&queue, work);
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 continue;
             }
-            if work.target_tx > watermark {
-                if let Err(error) = write_index_watermark(work.target_tx) {
-                    log_backend(
-                        "warn",
-                        &format!("[SEARCH] Index watermark write failed: {error}"),
-                    );
-                    requeue_work(&queue, work);
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                    continue;
-                }
-            }
             log_backend(
                 "info",
                 &format!(
-                    "[SEARCH] Coalesced reindex complete: subjects={} tx={} duration_ms={} access_updates={} write_batches={}",
-                    ordered_subjects.len(),
+                    "[SEARCH] Coalesced reindex complete: subjects={} tx={} duration_ms={} changed_subject_scan_ms={} projection_ms={} commit_publish_ms={} write_batches={}",
+                    timings.subjects,
                     work.target_tx,
                     start.elapsed().as_millis(),
-                    access_updates,
+                    timings.scan_ms,
+                    timings.projection_ms,
+                    timings.commit_ms,
                     work.coalesced_notifications,
                 ),
             );
         }
     });
+}
+
+// Access counts affect ranking only. A queued counter update must not delay
+// publication of facts that have already committed.
+fn start_access_count_worker(executor: crate::eavto::DbExecutor, queue: Arc<ReindexQueue>) {
+    tokio::spawn(async move {
+        loop {
+            queue.access_changed.notified().await;
+            tokio::time::sleep(REINDEX_DEBOUNCE).await;
+            let mut counts = match queue.pending.lock() {
+                Ok(mut pending) => std::mem::take(&mut pending.access_counts).into_iter(),
+                Err(_) => {
+                    log_backend("error", "[SEARCH] Access counter mutex poisoned");
+                    continue;
+                }
+            };
+            loop {
+                let chunk: Vec<_> = counts.by_ref().take(REINDEX_CHUNK_SIZE).collect();
+                if chunk.is_empty() {
+                    break;
+                }
+                let write_batch = chunk.clone();
+                let result = executor.write(move |conn| {
+                    crate::eavto::store::with_transaction(conn, |conn| {
+                        let mut statement = conn.prepare_cached(
+                            "INSERT INTO entity_access_count (iri, count) VALUES (?1, ?2)
+                             ON CONFLICT(iri) DO UPDATE SET count = count + excluded.count",
+                        ).map_err(|error| error.to_string())?;
+                        for (iri, count) in write_batch {
+                            statement.execute(rusqlite::params![iri, count.min(i64::MAX as u64) as i64])
+                                .map_err(|error| error.to_string())?;
+                        }
+                        Ok(String::new())
+                    })
+                }).await;
+                if let Err(error) = result {
+                    log_backend("warn", &format!("[SEARCH] Access counter batch failed: {error}"));
+                    if let Ok(mut pending) = queue.pending.lock() {
+                        for (iri, count) in chunk.into_iter().chain(counts) {
+                            let current = pending.access_counts.entry(iri).or_default();
+                            *current = current.saturating_add(count);
+                        }
+                    }
+                    queue.access_changed.notify_one();
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    break;
+                }
+                let subjects: Vec<_> = chunk.into_iter().map(|(iri, _)| iri).collect();
+                enqueue_reindex_subjects(&subjects);
+            }
+        }
+    });
+}
+
+#[derive(Default)]
+struct IndexCycleTimings {
+    subjects: usize,
+    scan_ms: u128,
+    projection_ms: u128,
+    commit_ms: u128,
+}
+
+async fn publish_index_work(
+    source: &Arc<Mutex<Connection>>,
+    fields: &SearchFields,
+    work: &PendingReindex,
+    watermark: i64,
+    timings: &mut IndexCycleTimings,
+) -> Result<(), String> {
+    let mut explicit: Vec<_> = work.explicit_subjects.iter().cloned().collect();
+    explicit.sort_unstable();
+    for chunk in explicit.chunks(REINDEX_CHUNK_SIZE) {
+        publish_index_chunk(source, *fields, chunk.to_vec(), timings).await?;
+    }
+    let mut lower = watermark;
+    let target = work.target_tx;
+    while lower < target {
+        let scan_started = std::time::Instant::now();
+        let upper = read_index_source(source, move |conn| {
+            next_index_watermark(conn, lower, target)
+                .map_err(|error| error.to_string())
+        }).await?;
+        timings.scan_ms += scan_started.elapsed().as_millis();
+
+        // A transaction remains whole even when it exceeds the normal discovery budget.
+        // Its subjects still stream in keyset pages while the upper bound stays fixed.
+        let mut after = None;
+        loop {
+            let scan_started = std::time::Instant::now();
+            let cursor = after.clone();
+            let mut page = read_index_source(source, move |conn| {
+                changed_index_subjects(conn, lower, upper, cursor.as_deref())
+                    .map_err(|error| error.to_string())
+            }).await?;
+            timings.scan_ms += scan_started.elapsed().as_millis();
+            let Some(last) = page.last() else { break };
+            after = Some(last.clone());
+            let has_more = page.len() == REINDEX_DISCOVERY_PAGE_SIZE;
+            page.retain(|subject| !work.explicit_subjects.contains(subject));
+            for chunk in page.chunks(REINDEX_CHUNK_SIZE) {
+                publish_index_chunk(source, *fields, chunk.to_vec(), timings).await?;
+            }
+            if !has_more {
+                break;
+            }
+        }
+
+        tokio::task::spawn_blocking(move || write_index_watermark(upper))
+            .await.map_err(|error| error.to_string())??;
+        lower = upper;
+    }
+    Ok(())
+}
+
+fn next_index_watermark(conn: &Connection, lower: i64, target: i64) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT COALESCE((
+             SELECT tx FROM triples WHERE tx > ?1 AND tx <= ?2 ORDER BY tx LIMIT 1 OFFSET ?3
+         ), ?2)",
+        rusqlite::params![lower, target, (REINDEX_DISCOVERY_FACTS - 1) as i64],
+        |row| row.get(0),
+    )
+}
+
+fn changed_index_subjects(
+    conn: &Connection,
+    from_tx: i64,
+    to_tx: i64,
+    after: Option<&str>,
+) -> rusqlite::Result<Vec<String>> {
+    let annotation = INDEX_EXCLUSION_POLICY.get().map(|policy| policy.annotation_predicate.as_str());
+    let mut statement = conn.prepare_cached(
+        "SELECT subject FROM triples WHERE tx > ?1 AND tx <= ?2
+           AND (?4 IS NULL OR subject > ?4)
+         UNION
+         SELECT value.subject FROM triples value
+         WHERE value.is_current = 1 AND value.retracted = 0 AND (?4 IS NULL OR value.subject > ?4)
+           AND value.predicate IN (
+               SELECT subject FROM triples WHERE predicate = ?3 AND tx > ?1 AND tx <= ?2
+           )
+         ORDER BY subject LIMIT ?5",
+    )?;
+    let rows = statement.query_map(
+        rusqlite::params![from_tx, to_tx, annotation, after, REINDEX_DISCOVERY_PAGE_SIZE as i64],
+        |row| row.get(0),
+    )?;
+    rows.collect()
+}
+
+async fn publish_index_chunk(
+    source: &Arc<Mutex<Connection>>,
+    fields: SearchFields,
+    subjects: Vec<String>,
+    timings: &mut IndexCycleTimings,
+) -> Result<(), String> {
+    let size = subjects.len();
+    let projection_started = std::time::Instant::now();
+    let documents = read_index_source(source, move |conn| {
+        prepare_index_documents(conn, &fields, &subjects)
+    }).await?;
+    timings.projection_ms += projection_started.elapsed().as_millis();
+
+    let commit_started = std::time::Instant::now();
+    tokio::task::spawn_blocking(move || {
+        let mut guard = SEARCH_INDEX.lock().map_err(|error| error.to_string())?;
+        let index = guard.as_mut().ok_or("search index is not initialized")?;
+        let committed = commit_index_documents(index, documents)?;
+        publish_search_view(&PUBLISHED_SEARCH, committed)
+    }).await.map_err(|error| error.to_string())??;
+    timings.commit_ms += commit_started.elapsed().as_millis();
+    timings.subjects += size;
+    tokio::task::yield_now().await;
+    Ok(())
+}
+
+async fn read_index_source<T: Send + 'static>(
+    source: &Arc<Mutex<Connection>>,
+    operation: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let source = source.clone();
+    tokio::task::spawn_blocking(move || {
+        let conn = source.lock().map_err(|error| error.to_string())?;
+        crate::eavto::snapshot::with_read_snapshot(&conn, |conn, _| operation(conn))
+    }).await.map_err(|error| error.to_string())?
 }
 
 fn requeue_work(queue: &ReindexQueue, work: PendingReindex) {
@@ -447,10 +588,6 @@ fn requeue_work(queue: &ReindexQueue, work: PendingReindex) {
             .coalesced_notifications
             .saturating_add(work.coalesced_notifications);
         pending.explicit_subjects.extend(work.explicit_subjects);
-        for (iri, count) in work.access_counts {
-            let current = pending.access_counts.entry(iri).or_default();
-            *current = current.saturating_add(count);
-        }
     }
     queue.changed.notify_one();
 }
@@ -467,6 +604,10 @@ fn write_index_watermark(tx: i64) -> Result<(), String> {
     let path = INDEX_WATERMARK_PATH
         .get()
         .ok_or_else(|| "search index path is not initialized".to_string())?;
+    write_index_watermark_at(path, tx)
+}
+
+fn write_index_watermark_at(path: &Path, tx: i64) -> Result<(), String> {
     let mut marker = std::fs::OpenOptions::new()
         .create(true)
         .truncate(true)
@@ -493,7 +634,7 @@ fn get_class_iris(conn: &Connection, subject: &str) -> Vec<String> {
     let direct: Option<String> = conn
         .query_row(
             "SELECT object FROM triples
-         WHERE subject = ?1 AND retracted = 0 AND predicate = 'rdf:type'
+         WHERE subject = ?1 AND is_current = 1 AND retracted = 0 AND predicate = 'rdf:type'
            AND object NOT LIKE 'owl:%'
            AND object NOT LIKE 'rdf:%'
            AND object NOT LIKE 'rdfs:%'
@@ -511,7 +652,7 @@ fn get_class_iris(conn: &Connection, subject: &str) -> Vec<String> {
              UNION ALL
              SELECT t.object FROM triples t
              JOIN ancestors a ON t.subject = a.iri
-             WHERE t.predicate = 'rdfs:subClassOf' AND t.retracted = 0
+             WHERE t.predicate = 'rdfs:subClassOf' AND t.is_current = 1 AND t.retracted = 0
                AND t.object NOT LIKE 'owl:%'
                AND t.object NOT LIKE 'rdf:%'
                AND t.object NOT LIKE 'rdfs:%'
@@ -531,7 +672,7 @@ pub fn init(index_dir: &Path, conn: &Connection) {
     let safe_index_dir = INDEX_EXCLUSION_POLICY.get().map(|policy| index_dir.join(format!("redacted-{}", policy.version)));
     let index_dir = safe_index_dir.as_deref().unwrap_or(index_dir);
     let _ = INDEX_WATERMARK_PATH.set(index_dir.join("foundation-indexed-tx"));
-    if SEARCH_INDEX.lock().map(|guard| guard.is_some()).unwrap_or(true) {
+    if published_search().is_some() {
         return;
     }
     if INDEX_INITIALIZING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
@@ -542,7 +683,7 @@ pub fn init(index_dir: &Path, conn: &Connection) {
         fn drop(&mut self) { INDEX_INITIALIZING.store(false, Ordering::Release); }
     }
     let _initialization_guard = InitializationGuard;
-    if SEARCH_INDEX.lock().map(|guard| guard.is_some()).unwrap_or(true) {
+    if published_search().is_some() {
         return;
     }
     let t0 = std::time::Instant::now();
@@ -551,9 +692,19 @@ pub fn init(index_dir: &Path, conn: &Connection) {
         &format!("[SEARCH] Initializing index at {:?}", index_dir),
     );
     match do_init(index_dir, conn) {
-        Ok(idx) => {
-            if let Ok(mut guard) = SEARCH_INDEX.lock() {
-                *guard = Some(idx);
+        Ok((idx, rebuild_tx)) => {
+            let view = idx.published_view();
+            let Ok(mut writer) = SEARCH_INDEX.lock() else { return };
+            *writer = Some(idx);
+            drop(writer);
+            if let Err(error) = publish_search_view(&PUBLISHED_SEARCH, view) {
+                log_backend("error", &error);
+                return;
+            }
+            if let Some(tx) = rebuild_tx {
+                if let Err(error) = write_index_watermark(tx) {
+                    log_backend("warn", &format!("[SEARCH] Could not persist rebuild watermark: {error}"));
+                }
             }
             log_backend(
                 "info",
@@ -573,14 +724,14 @@ pub fn init(index_dir: &Path, conn: &Connection) {
     }
 }
 
-fn do_init(index_dir: &Path, conn: &Connection) -> Result<SearchIndex, Box<dyn std::error::Error>> {
+fn do_init(index_dir: &Path, conn: &Connection) -> Result<(SearchIndex, Option<i64>), Box<dyn std::error::Error>> {
     try_open_index(index_dir, conn)
 }
 
 fn try_open_index(
     index_dir: &Path,
     conn: &Connection,
-) -> Result<SearchIndex, Box<dyn std::error::Error>> {
+) -> Result<(SearchIndex, Option<i64>), Box<dyn std::error::Error>> {
     let (
         schema,
         f_iri,
@@ -674,18 +825,20 @@ fn try_open_index(
         index,
         writer,
         reader,
-        f_iri,
-        f_label,
-        f_comment,
-        f_props,
-        f_content,
-        f_concept,
-        f_is_class,
-        f_boost,
-        f_completed,
+        fields: SearchFields {
+            f_iri,
+            f_label,
+            f_comment,
+            f_props,
+            f_content,
+            f_concept,
+            f_is_class,
+            f_boost,
+            f_completed,
+        },
     };
 
-    if needs_rebuild {
+    let rebuild_tx = if needs_rebuild {
         // Capture the source snapshot boundary before rebuilding. If normal
         // writes arrive while this background init runs, their tx remains above
         // this watermark and the worker will replay them after startup.
@@ -694,25 +847,22 @@ fn try_open_index(
                 row.get(0)
             })?;
         do_full_rebuild(&mut idx, conn)?;
-        if let Err(error) = write_index_watermark(rebuild_start_tx) {
-            log_backend(
-                "warn",
-                &format!("[SEARCH] Could not persist rebuild watermark: {error}"),
-            );
-        }
-    }
+        Some(rebuild_start_tx)
+    } else {
+        None
+    };
 
-    Ok(idx)
+    Ok((idx, rebuild_tx))
 }
 
 fn fetch_class_iris(conn: &Connection) -> std::collections::HashSet<String> {
     conn.prepare(
         "SELECT DISTINCT t1.subject FROM triples t1
-         WHERE t1.predicate = 'rdf:type' AND t1.retracted = 0
+         WHERE t1.predicate = 'rdf:type' AND t1.is_current = 1 AND t1.retracted = 0
            AND t1.object IN ('owl:Class', 'owl:ObjectProperty', 'owl:DatatypeProperty', 'owl:AnnotationProperty')
            AND NOT EXISTS (
                SELECT 1 FROM triples t2
-               WHERE t2.subject = t1.subject AND t2.predicate = 'rdf:type' AND t2.retracted = 0
+               WHERE t2.subject = t1.subject AND t2.predicate = 'rdf:type' AND t2.is_current = 1 AND t2.retracted = 0
                  AND t2.object NOT LIKE 'owl:%'
                  AND t2.object NOT LIKE 'rdf:%'
                  AND t2.object NOT LIKE 'rdfs:%'
@@ -735,7 +885,7 @@ fn do_full_rebuild(
     log_backend("info", "[SEARCH] Full rebuild starting...");
 
     let mut stmt = conn.prepare(
-        "SELECT DISTINCT subject FROM triples WHERE retracted = 0 AND predicate = 'rdfs:label'",
+        "SELECT DISTINCT subject FROM triples WHERE is_current = 1 AND retracted = 0 AND predicate = 'rdfs:label'",
     )?;
     let labeled: Vec<String> = stmt
         .query_map([], |row| row.get(0))?
@@ -750,7 +900,7 @@ fn do_full_rebuild(
     );
 
     let mut msg_stmt = conn.prepare(
-        "SELECT DISTINCT subject FROM triples WHERE retracted = 0
+        "SELECT DISTINCT subject FROM triples WHERE is_current = 1 AND retracted = 0
          AND predicate = 'rdf:type' AND object = 'foundation:AIConversationMessage'",
     )?;
     let messages: Vec<String> = msg_stmt
@@ -795,7 +945,7 @@ fn do_full_rebuild(
 
     for (i, subject) in subjects.iter().enumerate() {
         let is_class = class_iris.contains(subject.as_str());
-        if let Some(doc) = build_document(idx, conn, subject, is_class, &excluded) {
+        if let Some(doc) = build_document(&idx.fields, conn, subject, is_class, &excluded)? {
             idx.writer.add_document(doc)?;
         }
         if i > 0 && i % 1000 == 0 {
@@ -843,7 +993,7 @@ fn is_completed_status(conn: &Connection, status_iri: &str) -> bool {
         let parents: Vec<String> = conn
             .prepare(
                 "SELECT object FROM triples
-                 WHERE subject = ?1 AND predicate = 'rdfs:subClassOf' AND retracted = 0",
+                 WHERE subject = ?1 AND predicate = 'rdfs:subClassOf' AND is_current = 1 AND retracted = 0",
             )
             .ok()
             .and_then(|mut stmt| {
@@ -861,7 +1011,7 @@ fn subject_is_class(conn: &Connection, subject: &str) -> bool {
     let has_instance_type: bool = conn
         .query_row(
             "SELECT COUNT(*) FROM triples
-         WHERE subject = ?1 AND retracted = 0 AND predicate = 'rdf:type'
+         WHERE subject = ?1 AND is_current = 1 AND retracted = 0 AND predicate = 'rdf:type'
            AND object NOT LIKE 'owl:%'
            AND object NOT LIKE 'rdf:%'
            AND object NOT LIKE 'rdfs:%'",
@@ -877,7 +1027,7 @@ fn subject_is_class(conn: &Connection, subject: &str) -> bool {
 
     conn.query_row(
         "SELECT COUNT(*) FROM triples
-         WHERE subject = ?1 AND retracted = 0 AND predicate = 'rdf:type'
+         WHERE subject = ?1 AND is_current = 1 AND retracted = 0 AND predicate = 'rdf:type'
            AND object IN ('owl:Class', 'owl:ObjectProperty', 'owl:DatatypeProperty', 'owl:AnnotationProperty')",
         [subject],
         |row| row.get::<_, i64>(0),
@@ -888,7 +1038,7 @@ fn subject_is_completed(conn: &Connection, subject: &str) -> bool {
     let status_iri = conn
         .query_row(
             "SELECT object FROM triples
-         WHERE subject = ?1 AND predicate = 'foundation:hasStatus' AND retracted = 0 LIMIT 1",
+         WHERE subject = ?1 AND predicate = 'foundation:hasStatus' AND is_current = 1 AND retracted = 0 LIMIT 1",
             [subject],
             |row| row.get::<_, String>(0),
         )
@@ -900,17 +1050,19 @@ fn subject_is_completed(conn: &Connection, subject: &str) -> bool {
 }
 
 fn build_document(
-    idx: &SearchIndex,
+    fields: &SearchFields,
     conn: &Connection,
     subject: &str,
     is_class: bool,
     excluded: &std::collections::HashSet<String>,
-) -> Option<TantivyDocument> {
+) -> rusqlite::Result<Option<TantivyDocument>> {
+    use rusqlite::OptionalExtension;
+
     let mut stmt = conn
         .prepare(
             "SELECT predicate, object_value
          FROM triples
-         WHERE subject = ? AND retracted = 0
+         WHERE subject = ? AND is_current = 1 AND retracted = 0 AND object_value IS NOT NULL
            AND object_type = 'literal'
            AND predicate NOT IN (
                'foundation:hasIcon',
@@ -919,13 +1071,12 @@ fn build_document(
                'foundation:receiver',
                'foundation:sentAt'
            )",
-        )
-        .ok()?;
+        )?;
 
     let rows: Vec<(String, String)> = stmt
-        .query_map([subject], |row| Ok((row.get(0)?, row.get(1)?)))
-        .ok()?
-        .filter_map(|r| r.ok())
+        .query_map([subject], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
         .filter(|(predicate, v): &(String, String)| !v.is_empty() && !excluded.contains(predicate))
         .collect();
 
@@ -945,41 +1096,43 @@ fn build_document(
 
     // Index IRI-valued properties: predicate label + object label.
     // e.g. foundation:mother → Person makes "Mãe Andrea Terra Borlino" searchable.
-    if let Ok(mut iri_stmt) = conn.prepare(
+    let mut iri_stmt = conn.prepare(
         "SELECT t.predicate, t.object FROM triples t
-         WHERE t.subject = ?1 AND t.retracted = 0 AND t.object_type = 'iri'
+         WHERE t.subject = ?1 AND t.is_current = 1 AND t.retracted = 0 AND t.object_type = 'iri'
            AND t.predicate NOT IN (
                'rdf:type', 'rdfs:subClassOf', 'owl:inverseOf',
                'rdfs:domain', 'rdfs:range', 'owl:inverseOf',
                'foundation:hasIcon', 'foundation:partOfConversation',
                'foundation:sender', 'foundation:receiver'
            )",
-    ) {
+    )?;
+    {
         let iri_rows: Vec<(String, String)> = iri_stmt
             .query_map([subject], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .map(|rows| rows.filter_map(|r| r.ok()).collect())
-            .unwrap_or_default();
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
 
         for (predicate, obj_iri) in &iri_rows {
             if excluded.contains(predicate) { continue; }
             let pred_label: Option<String> = conn
                 .query_row(
                     "SELECT object_value FROM triples \
-                 WHERE subject = ?1 AND predicate = 'rdfs:label' AND retracted = 0 LIMIT 1",
+                 WHERE subject = ?1 AND predicate = 'rdfs:label' AND is_current = 1 AND retracted = 0
+                   AND object_type = 'literal' AND object_value IS NOT NULL LIMIT 1",
                     [predicate.as_str()],
                     |row| row.get(0),
                 )
-                .ok();
+                .optional()?;
             let obj_label: Option<String> = conn
                 .query_row(
                     "SELECT object_value FROM triples \
-                 WHERE subject = ?1 AND predicate = 'rdfs:label' AND retracted = 0 LIMIT 1",
+                 WHERE subject = ?1 AND predicate = 'rdfs:label' AND is_current = 1 AND retracted = 0
+                   AND object_type = 'literal' AND object_value IS NOT NULL LIMIT 1",
                     [obj_iri.as_str()],
                     |row| row.get(0),
                 )
-                .ok();
+                .optional()?;
             if let Some(l) = pred_label {
                 props.push(l);
             }
@@ -997,7 +1150,7 @@ fn build_document(
 
     if label.is_empty() {
         if content_text.is_empty() {
-            return None;
+            return Ok(None);
         }
         label = content_text.chars().take(80).collect();
     }
@@ -1007,24 +1160,24 @@ fn build_document(
     let completed = u64::from(subject_is_completed(conn, subject));
 
     let mut doc = TantivyDocument::default();
-    doc.add_text(idx.f_iri, subject);
-    doc.add_text(idx.f_label, &label);
+    doc.add_text(fields.f_iri, subject);
+    doc.add_text(fields.f_label, &label);
     if !comment.is_empty() {
-        doc.add_text(idx.f_comment, &comment);
+        doc.add_text(fields.f_comment, &comment);
     }
     if !props.is_empty() {
-        doc.add_text(idx.f_props, &props.join(" "));
+        doc.add_text(fields.f_props, &props.join(" "));
     }
     if !content_text.is_empty() {
-        doc.add_text(idx.f_content, &content_text);
+        doc.add_text(fields.f_content, &content_text);
     }
     for c in &classes {
-        doc.add_text(idx.f_concept, c);
+        doc.add_text(fields.f_concept, c);
     }
-    doc.add_text(idx.f_is_class, if is_class { "1" } else { "0" });
-    doc.add_u64(idx.f_boost, access_count);
-    doc.add_u64(idx.f_completed, completed);
-    Some(doc)
+    doc.add_text(fields.f_is_class, if is_class { "1" } else { "0" });
+    doc.add_u64(fields.f_boost, access_count);
+    doc.add_u64(fields.f_completed, completed);
+    Ok(Some(doc))
 }
 
 fn extract_content_text(raw: &str) -> String {
@@ -1050,41 +1203,52 @@ pub fn remove_from_index(subjects: &[String]) {
     enqueue_reindex_subjects(subjects);
 }
 
-fn reindex_subjects_now(conn: &Connection, subjects: &[String]) -> Result<(), String> {
-    if subjects.is_empty() {
-        return Ok(());
-    }
+type IndexDocuments = Vec<(String, Option<TantivyDocument>)>;
 
+fn prepare_index_documents(
+    conn: &Connection,
+    fields: &SearchFields,
+    subjects: &[String],
+) -> Result<IndexDocuments, String> {
     let excluded = excluded_predicates(conn).map_err(|error| error.to_string())?;
-    let mut guard = match SEARCH_INDEX.lock() {
-        Ok(g) => g,
-        Err(_) => return Err("search index mutex poisoned".to_string()),
-    };
-    let idx = match guard.as_mut() {
-        Some(idx) => idx,
-        None => return Err("search index is not initialized".to_string()),
-    };
-
-    let unique: std::collections::HashSet<&String> = subjects.iter().collect();
-
-    for subject in unique {
-        let term = Term::from_field_text(idx.f_iri, subject);
-        idx.writer.delete_term(term);
-
+    subjects.iter().map(|subject| {
         let is_class = subject_is_class(conn, subject);
-        if let Some(doc) = build_document(idx, conn, subject, is_class, &excluded) {
-            idx.writer
-                .add_document(doc)
-                .map_err(|error| format!("failed to add {subject}: {error}"))?;
+        let document = build_document(fields, conn, subject, is_class, &excluded)
+            .map_err(|error| error.to_string())?;
+        Ok((subject.clone(), document))
+    }).collect()
+}
+
+fn commit_index_documents(idx: &mut SearchIndex, documents: IndexDocuments) -> Result<PublishedSearch, String> {
+    for (subject, document) in documents {
+        let term = Term::from_field_text(idx.fields.f_iri, &subject);
+        idx.writer.delete_term(term);
+        if let Some(doc) = document {
+            if let Err(error) = idx.writer.add_document(doc) {
+                let rollback = idx.writer.rollback();
+                return Err(format!("failed to index {subject}: {error}; rollback: {rollback:?}"));
+            }
         }
     }
 
-    idx.writer
-        .commit()
-        .map_err(|error| format!("search index commit failed: {error}"))?;
+    if let Err(error) = idx.writer.commit() {
+        let rollback = idx.writer.rollback();
+        return Err(format!("search index commit failed: {error}; rollback: {rollback:?}"));
+    }
     idx.reader
         .reload()
         .map_err(|error| format!("search index reader reload failed: {error}"))?;
+    Ok(idx.published_view())
+}
+
+fn publish_search_view(
+    published: &RwLock<Option<PublishedSearch>>,
+    committed: PublishedSearch,
+) -> Result<(), String> {
+    let mut view = published.write().map_err(|error| error.to_string())?;
+    let previous = view.replace(committed);
+    drop(view);
+    drop(previous);
     Ok(())
 }
 
@@ -1095,7 +1259,23 @@ pub fn search(query: &str, class_iri: Option<&str>, limit: usize) -> Vec<String>
         .collect()
 }
 
+/// Capture and query one published generation. `None` means no generation is available yet.
+pub fn search_published(query: &str, limit: usize) -> Option<Vec<String>> {
+    let view = published_search()?;
+    Some(search_published_view(&view, query, None, limit).into_iter().map(|(iri, _)| iri).collect())
+}
+
 pub fn search_with_scores(
+    query: &str,
+    class_iri: Option<&str>,
+    limit: usize,
+) -> Vec<(String, f32)> {
+    let Some(view) = published_search() else { return vec![] };
+    search_published_view(&view, query, class_iri, limit)
+}
+
+fn search_published_view(
+    idx: &PublishedSearch,
     query: &str,
     class_iri: Option<&str>,
     limit: usize,
@@ -1103,25 +1283,15 @@ pub fn search_with_scores(
     if query.trim().is_empty() {
         return vec![];
     }
-
-    let guard = match SEARCH_INDEX.lock() {
-        Ok(g) => g,
-        Err(_) => return vec![],
-    };
-    let idx = match guard.as_ref() {
-        Some(idx) => idx,
-        None => return vec![],
-    };
-
-    let searcher = idx.reader.searcher();
+    let searcher = &idx.searcher;
 
     let mut parser = QueryParser::for_index(
         &idx.index,
-        vec![idx.f_label, idx.f_comment, idx.f_props, idx.f_content],
+        vec![idx.fields.f_label, idx.fields.f_comment, idx.fields.f_props, idx.fields.f_content],
     );
-    parser.set_field_boost(idx.f_label, 3.0);
-    parser.set_field_boost(idx.f_comment, 1.5);
-    parser.set_field_boost(idx.f_content, 0.8);
+    parser.set_field_boost(idx.fields.f_label, 3.0);
+    parser.set_field_boost(idx.fields.f_comment, 1.5);
+    parser.set_field_boost(idx.fields.f_content, 0.8);
 
     let safe_query = sanitize_query(&expand_camel_case(query));
 
@@ -1135,7 +1305,7 @@ pub fn search_with_scores(
 
     let final_query: Box<dyn Query> = match class_iri {
         Some(concept) => {
-            let term = Term::from_field_text(idx.f_concept, concept);
+            let term = Term::from_field_text(idx.fields.f_concept, concept);
             let concept_filter = TermQuery::new(term, IndexRecordOption::Basic);
             Box::new(BooleanQuery::new(vec![
                 (Occur::Must, text_query),
@@ -1180,11 +1350,11 @@ pub fn search_with_scores(
         .filter_map(|(score, addr)| {
             let doc: TantivyDocument = searcher.doc(addr).ok()?;
             let iri = doc
-                .get_first(idx.f_iri)
+                .get_first(idx.fields.f_iri)
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())?;
             let label = doc
-                .get_first(idx.f_label)
+                .get_first(idx.fields.f_label)
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
             let final_score = if label.trim().to_lowercase() == query_lower {
@@ -1203,25 +1373,17 @@ pub fn search_with_scores(
 
 pub fn is_initialized() -> bool {
     #[cfg(feature = "test-helpers")]
-    test_helpers::note_initialization_lock_attempt();
-    SEARCH_INDEX.lock().ok().map_or(false, |g| g.is_some())
+    test_helpers::note_published_view_check();
+    published_search().is_some()
 }
 
 pub fn search_all(class_iri: Option<&str>, limit: usize) -> Vec<String> {
-    let guard = match SEARCH_INDEX.lock() {
-        Ok(g) => g,
-        Err(_) => return vec![],
-    };
-    let idx = match guard.as_ref() {
-        Some(idx) => idx,
-        None => return vec![],
-    };
-
-    let searcher = idx.reader.searcher();
+    let Some(idx) = published_search() else { return vec![] };
+    let searcher = &idx.searcher;
 
     let final_query: Box<dyn Query> = match class_iri {
         Some(concept) => {
-            let term = Term::from_field_text(idx.f_concept, concept);
+            let term = Term::from_field_text(idx.fields.f_concept, concept);
             let concept_filter = TermQuery::new(term, IndexRecordOption::Basic);
             Box::new(BooleanQuery::new(vec![
                 (Occur::Must, Box::new(AllQuery) as Box<dyn Query>),
@@ -1248,7 +1410,7 @@ pub fn search_all(class_iri: Option<&str>, limit: usize) -> Vec<String> {
             .into_iter()
             .filter_map(|(_, addr)| {
                 let doc: TantivyDocument = searcher.doc(addr).ok()?;
-                doc.get_first(idx.f_iri)
+                doc.get_first(idx.fields.f_iri)
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string())
             })
@@ -1262,20 +1424,12 @@ pub fn search_concepts_with_scores(query: &str, limit: usize) -> Vec<(String, f3
         return vec![];
     }
 
-    let guard = match SEARCH_INDEX.lock() {
-        Ok(g) => g,
-        Err(_) => return vec![],
-    };
-    let idx = match guard.as_ref() {
-        Some(idx) => idx,
-        None => return vec![],
-    };
+    let Some(idx) = published_search() else { return vec![] };
+    let searcher = &idx.searcher;
 
-    let searcher = idx.reader.searcher();
-
-    let mut parser = QueryParser::for_index(&idx.index, vec![idx.f_label, idx.f_comment]);
-    parser.set_field_boost(idx.f_label, 3.0);
-    parser.set_field_boost(idx.f_comment, 1.5);
+    let mut parser = QueryParser::for_index(&idx.index, vec![idx.fields.f_label, idx.fields.f_comment]);
+    parser.set_field_boost(idx.fields.f_label, 3.0);
+    parser.set_field_boost(idx.fields.f_comment, 1.5);
 
     let safe_query = sanitize_query(&expand_camel_case(query));
 
@@ -1287,7 +1441,7 @@ pub fn search_concepts_with_scores(query: &str, limit: usize) -> Vec<(String, f3
         },
     };
 
-    let class_term = Term::from_field_text(idx.f_is_class, "1");
+    let class_term = Term::from_field_text(idx.fields.f_is_class, "1");
     let class_filter = TermQuery::new(class_term, IndexRecordOption::Basic);
     let final_query: Box<dyn Query> = Box::new(BooleanQuery::new(vec![
         (Occur::Must, text_query),
@@ -1306,7 +1460,7 @@ pub fn search_concepts_with_scores(query: &str, limit: usize) -> Vec<(String, f3
         .filter_map(|(score, addr)| {
             let doc: TantivyDocument = searcher.doc(addr).ok()?;
             let iri = doc
-                .get_first(idx.f_iri)
+                .get_first(idx.fields.f_iri)
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())?;
             Some((iri, score))
@@ -1377,17 +1531,20 @@ mod tests {
             Triple::new("test:subject", "test:secret", Object::Literal { value: "hidden marker".into(), datatype: None, language: None }),
             Triple::new("test:subject", "test:always", Object::Literal { value: "always hidden".into(), datatype: None, language: None }),
             Triple::new("test:subject", "test:public", Object::Literal { value: "public marker".into(), datatype: None, language: None }),
+            Triple::new("test:subject", "test:reference", Object::Iri("test:malformed-label".into())),
+            Triple::new("test:malformed-label", "rdfs:label", Object::Iri("test:nonliteral-label".into())),
         ], "test").unwrap();
         let excluded = super::excluded_predicates_with_policy(&conn, &policy).unwrap();
         assert!(excluded.contains("test:secret"));
         assert!(excluded.contains("test:always"));
         let dir = tempfile::tempdir().unwrap();
-        let index = super::do_init(dir.path(), &conn).unwrap();
-        let doc = super::build_document(&index, &conn, "test:subject", false, &excluded).unwrap();
+        let (index, _) = super::do_init(dir.path(), &conn).unwrap();
+        let doc = super::build_document(&index.fields, &conn, "test:subject", false, &excluded).unwrap().unwrap();
         let json = doc.to_json(&index.index.schema());
         assert!(json.contains("public marker"));
         assert!(!json.contains("hidden marker"));
         assert!(!json.contains("always hidden"));
+        assert!(!json.contains("nonliteral-label"));
         let empty = rusqlite::Connection::open_in_memory().unwrap();
         assert!(super::excluded_predicates_with_policy(&empty, &policy).is_err());
         crate::eavto::store::assert_triples(&mut conn, &[
@@ -1443,11 +1600,194 @@ mod tests {
     fn fresh_isolated_index_can_be_built() {
         let dir = tempfile::tempdir().unwrap();
         let conn = rusqlite::Connection::open_in_memory().unwrap();
-        conn.execute_batch("CREATE TABLE triples (subject TEXT, predicate TEXT, object TEXT, retracted INTEGER, tx INTEGER);").unwrap();
+        conn.execute_batch("CREATE TABLE triples (subject TEXT, predicate TEXT, object TEXT, retracted INTEGER, tx INTEGER, is_current INTEGER);").unwrap();
         let index = super::do_init(dir.path(), &conn).expect("fresh index should build");
         assert!(dir.path().join("meta.json").is_file());
         drop(index);
         assert!(tantivy::Index::open_in_dir(dir.path()).is_ok());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ontology_and_published_search_remain_available_during_held_writes() {
+        use crate::eavto::{self, query, store, DbExecutor, Object, Triple};
+        use std::sync::{Arc, Mutex, RwLock};
+        use tokio::sync::oneshot;
+        use tokio::time::timeout;
+
+        const SUBJECT: &str = "test:search-gate";
+        const SECOND: &str = "test:priority-write";
+        const WAIT: Duration = Duration::from_secs(5);
+        let label = |iri, value: &str| Triple::new(iri, "rdfs:label", Object::Literal {
+            value: value.to_owned(), datatype: Some("xsd:string".into()), language: None,
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gate.sqlite");
+        let mut conn = eavto::initialize_db(&path).unwrap();
+        let old = label(SUBJECT, "saffron");
+        let replacement = label(SUBJECT, "cobalt");
+        let first_tx = store::assert_triples(&mut conn, &[old.clone()], "test").unwrap();
+        let (idx, rebuild_tx) = super::do_init(&dir.path().join("index"), &conn).unwrap();
+        assert_eq!(rebuild_tx, Some(first_tx));
+        let fields = idx.fields;
+        let published = Arc::new(RwLock::new(Some(idx.published_view())));
+        let index = Arc::new(Mutex::new(idx));
+        let watermark = dir.path().join("watermark");
+        super::write_index_watermark_at(&watermark, first_tx).unwrap();
+        let executor = DbExecutor::new(conn, path);
+        let maintenance = Arc::new(Mutex::new(executor.open_maintenance_reader().unwrap()));
+        let find = |query, expected_iri| {
+            let view = published.read().unwrap().clone().unwrap();
+            super::search_published_view(&view, query, None, 10)
+                .iter().any(|(iri, _)| iri == expected_iri)
+        };
+        let read = |subject| executor.read(move |conn| {
+            query::get_by_entity_predicate(conn, subject, "rdfs:label")
+                .map(|result| result.triples.first().and_then(|triple| triple.object.as_literal()))
+                .map_err(|error| error.to_string())
+        });
+
+        let (write_entered, written) = oneshot::channel();
+        let (release_write, commit_write) = mpsc::channel();
+        let writer = executor.clone();
+        let replacement_for_writer = replacement.clone();
+        let open_write = tokio::spawn(async move {
+            writer.write(move |conn| {
+                store::with_transaction(conn, |conn| {
+                    store::retract_triples(conn, &[old], "test").map_err(|error| error.to_string())?;
+                    store::assert_triples(conn, &[replacement_for_writer], "test").map_err(|error| error.to_string())?;
+                    write_entered.send(()).map_err(|_| "write gate dropped".to_string())?;
+                    commit_write.recv_timeout(WAIT).map_err(|error| error.to_string())?;
+                    Ok(String::new())
+                })
+            }).await
+        });
+        timeout(WAIT, written).await.unwrap().unwrap();
+        assert_eq!(timeout(WAIT, read(SUBJECT)).await.unwrap().unwrap().as_deref(), Some("saffron"));
+        assert!(find("saffron", SUBJECT));
+        assert!(!find("cobalt", SUBJECT));
+        release_write.send(()).unwrap();
+        open_write.await.unwrap().unwrap();
+        assert_eq!(read(SUBJECT).await.unwrap().as_deref(), Some("cobalt"));
+
+        let changed = vec![SUBJECT.to_string()];
+        let (source_tx, batch) = super::read_index_source(&maintenance, move |conn| {
+            let source_tx = query::current_snapshot_tx(conn).map_err(|error| error.to_string())?;
+            Ok((source_tx, super::prepare_index_documents(conn, &fields, &changed)?))
+        }).await.unwrap();
+        let (index_entered, indexed) = oneshot::channel();
+        let (release_publish, can_publish) = mpsc::channel();
+        let writer = index.clone();
+        let gate = tokio::task::spawn_blocking(move || {
+            let mut writer = writer.lock().unwrap();
+            let prepared = super::commit_index_documents(&mut writer, batch).unwrap();
+            index_entered.send(()).unwrap();
+            can_publish.recv_timeout(WAIT).unwrap();
+            // Simulate an interrupted cycle after commit and reload, before publication.
+            drop(prepared);
+        });
+        timeout(WAIT, indexed).await.unwrap().unwrap();
+        assert!(maintenance.try_lock().unwrap().is_autocommit());
+        assert!(find("saffron", SUBJECT));
+        assert!(!find("cobalt", SUBJECT));
+        let priority_label = label(SECOND, "emerald");
+        timeout(WAIT, executor.write_with_priority(0, move |conn| {
+            store::assert_triples(conn, &[priority_label], "test")
+                .map(|_| String::new()).map_err(|error| error.to_string())
+        })).await.unwrap().unwrap();
+        assert_eq!(timeout(WAIT, read(SECOND)).await.unwrap().unwrap().as_deref(), Some("emerald"));
+        assert!(!find("emerald", SECOND));
+        assert_eq!(std::fs::read_to_string(&watermark).unwrap(), first_tx.to_string());
+        release_publish.send(()).unwrap();
+        gate.await.unwrap();
+        assert!(find("saffron", SUBJECT));
+
+        let document_subjects = vec![SUBJECT.to_string(), SECOND.to_string()];
+        let (next_tx, batch) = super::read_index_source(&maintenance, move |conn| {
+            let tx = query::current_snapshot_tx(conn).map_err(|error| error.to_string())?;
+            Ok((tx, super::prepare_index_documents(conn, &fields, &document_subjects)?))
+        }).await.unwrap();
+        assert!(next_tx > source_tx);
+        let next = super::commit_index_documents(&mut index.lock().unwrap(), batch).unwrap();
+        super::publish_search_view(&published, next).unwrap();
+        super::write_index_watermark_at(&watermark, next_tx).unwrap();
+        assert!(!find("saffron", SUBJECT));
+        assert!(find("cobalt", SUBJECT));
+        assert!(find("emerald", SECOND));
+        assert_eq!(std::fs::read_to_string(&watermark).unwrap(), next_tx.to_string());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn committed_facts_are_indexed_while_access_counts_wait_for_the_writer() {
+        use crate::eavto::{self, store, DbExecutor, Object, Triple};
+        use tokio::sync::oneshot;
+        use tokio::time::{sleep, timeout};
+
+        const CHILD: &str = "FOUNDATION_INDEX_ACCESS_GATE_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "search::tests::committed_facts_are_indexed_while_access_counts_wait_for_the_writer"])
+                .env(CHILD, "1").output().unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            return;
+        }
+
+        const SUBJECT: &str = "test:new-indexed-fact";
+        const WAIT: Duration = Duration::from_secs(10);
+        let dir = tempfile::tempdir().unwrap();
+        crate::paths::set_foundation_dir(dir.path().join("logs"));
+        let path = dir.path().join("access-gate.sqlite");
+        let conn = eavto::initialize_db(&path).unwrap();
+        super::init(&dir.path().join("index"), &conn);
+        assert!(super::is_initialized());
+        let executor = DbExecutor::new(conn, path);
+        let tx = executor.write(|conn| {
+            store::assert_triples(conn, &[Triple::new(SUBJECT, "rdfs:label", Object::Literal {
+                value: "chronalquartz".into(), datatype: Some("xsd:string".into()), language: None,
+            })], "search-test").map(|tx| tx.to_string()).map_err(|error| error.to_string())
+        }).await.unwrap().parse().unwrap();
+
+        let (entered, writer_is_held) = oneshot::channel();
+        let (release_write, can_commit) = mpsc::channel();
+        let writer = executor.clone();
+        let gated = tokio::spawn(async move {
+            writer.write(move |conn| {
+                store::with_transaction(conn, |_| {
+                    entered.send(()).map_err(|_| "dropped transaction gate".to_string())?;
+                    can_commit.recv_timeout(WAIT).map_err(|error| error.to_string())?;
+                    Ok(String::new())
+                })
+            }).await
+        });
+        timeout(WAIT, writer_is_held).await.unwrap().unwrap();
+
+        super::track_access(SUBJECT);
+        super::note_committed_tx(tx);
+        super::start_reindex_worker(executor.clone());
+        timeout(WAIT, async {
+            while executor.queued_writes_for_test() == 0 {
+                sleep(Duration::from_millis(5)).await;
+            }
+            while !super::search("chronalquartz", None, 10).iter().any(|iri| iri == SUBJECT) {
+                sleep(Duration::from_millis(5)).await;
+            }
+        }).await.expect("committed facts must be searchable while access counts are queued");
+        assert_eq!(executor.read(|conn| Ok(super::get_access_count(conn, SUBJECT))).await.unwrap(), 0);
+        release_write.send(()).unwrap();
+        gated.await.unwrap().unwrap();
+        timeout(WAIT, async {
+            loop {
+                let view = super::published_search().unwrap();
+                let query = tantivy::query::TermQuery::new(tantivy::Term::from_field_text(view.fields.f_iri, SUBJECT), tantivy::schema::IndexRecordOption::Basic);
+                let matches = view.searcher.search(&query, &tantivy::collector::TopDocs::with_limit(1)).unwrap();
+                let recorded = matches.first().and_then(|(_, address)| {
+                    use tantivy::schema::Value;
+                    let doc = view.searcher.doc::<tantivy::TantivyDocument>(*address).ok()?;
+                    doc.get_first(view.fields.f_boost).and_then(|field| field.as_u64())
+                });
+                if recorded == Some(1) { break }
+                sleep(Duration::from_millis(5)).await;
+            }
+        }).await.expect("the index must eventually publish the persisted access count");
     }
 
     #[test]
@@ -1487,5 +1827,26 @@ mod tests {
         assert_eq!(pending.coalesced_notifications, 2);
         assert!(pending.explicit_subjects.contains(&first));
         assert!(pending.explicit_subjects.contains(&second));
+    }
+
+    #[test]
+    fn discovery_pages_distinct_subjects_up_to_fixed_transaction() {
+        use crate::eavto::{store, Object, Triple};
+
+        let mut conn = crate::eavto::test_helpers::setup_test_db();
+        let count = super::REINDEX_DISCOVERY_PAGE_SIZE + 3;
+        let subjects: Vec<_> = (0..count).map(|i| format!("test:changed-{i:03}")).collect();
+        let facts: Vec<_> = subjects.iter().flat_map(|subject| {
+            ["test:property-a", "test:property-b"].map(|predicate| {
+                Triple::new(subject, predicate, Object::Iri("test:value".into()))
+            })
+        }).collect();
+        let upper = store::assert_triples(&mut conn, &facts, "search-test").unwrap();
+        let first = super::changed_index_subjects(&conn, 0, upper, None).unwrap();
+        assert_eq!(first, subjects[..count - 3]);
+        let later = Triple::new("test:later", "test:property-a", Object::Iri("test:value".into()));
+        store::assert_triples(&mut conn, &[later], "search-test").unwrap();
+        let second = super::changed_index_subjects(&conn, 0, upper, first.last().map(String::as_str)).unwrap();
+        assert_eq!(second, subjects[count - 3..]);
     }
 }

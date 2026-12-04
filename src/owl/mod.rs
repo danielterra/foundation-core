@@ -158,6 +158,13 @@ pub fn single_reference_candidates_page_as_of(conn:&Connection,predicate:&str,ta
     crate::eavto::query::single_reference_candidates_page_as_of(conn,predicate,target,after_subject,limit,snapshot).map_err(Into::into)
 }
 
+pub fn current_iri_reference_subjects_page(
+    conn: &Connection, predicate: &str, target: &str, after_subject: Option<&str>, limit: usize,
+) -> Result<(Vec<String>, bool)> {
+    crate::eavto::query::current_iri_reference_subjects_page(conn, predicate, target, after_subject, limit)
+        .map_err(Into::into)
+}
+
 pub fn any_class_or_predicate_fact_as_of(conn:&Connection, type_predicate:&str, class_iri:&str, predicates:&[String], snapshot_tx:i64) -> Result<bool> {
     crate::eavto::query::any_class_or_predicate_fact_as_of(conn,type_predicate,class_iri,predicates,snapshot_tx).map_err(Into::into)
 }

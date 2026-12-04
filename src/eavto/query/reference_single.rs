@@ -6,6 +6,40 @@ pub struct SingleReferenceCandidate {pub subject:String,pub has_multiple_values:
 #[derive(Debug,Clone,PartialEq,Eq)]
 pub struct SingleReferenceCandidates {pub candidates:Vec<SingleReferenceCandidate>,pub has_more:bool,pub has_malformed_possible_match:bool}
 
+const CURRENT_IRI_REFERENCE_SUBJECTS: &str = "
+    SELECT DISTINCT subject
+    FROM triples INDEXED BY idx_ops
+    WHERE object=?1 AND predicate=?2 AND object_type='iri'
+      AND subject>?3 AND is_current=1 AND retracted=0
+    ORDER BY subject LIMIT ?4";
+
+/// Lists current IRI reference holders in subject order, using the caller's
+/// read snapshot. Additional shape validation belongs to the returned page.
+pub fn current_iri_reference_subjects_page(
+    conn: &Connection,
+    predicate: &str,
+    target: &str,
+    after_subject: Option<&str>,
+    limit: usize,
+) -> Result<(Vec<String>, bool)> {
+    if conn.is_autocommit()
+        || predicate.trim().is_empty()
+        || target.trim().is_empty()
+        || after_subject.is_some_and(|cursor| cursor.trim().is_empty())
+        || !(1..=1024).contains(&limit)
+    {
+        return Err("invalid current IRI reference page".into());
+    }
+    let mut statement = conn.prepare_cached(CURRENT_IRI_REFERENCE_SUBJECTS)?;
+    let mut subjects = statement.query_map(
+        params![target, predicate, after_subject.unwrap_or(""), (limit + 1) as i64],
+        |row| row.get(0),
+    )?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let has_more = subjects.len() > limit;
+    subjects.truncate(limit);
+    Ok((subjects, has_more))
+}
+
 /// Candidate flags cover the returned page only; callers must handle has_more.
 /// The malformed lexical match flag covers all identifiable matches.
 pub fn single_reference_candidates_as_of(conn:&Connection,predicate:&str,target:&str,limit:usize,snapshot:i64)->Result<SingleReferenceCandidates>{
@@ -76,6 +110,30 @@ mod tests {
     use super::*;use crate::eavto::{store,Triple,Object};
     fn iri(s:&str,o:&str)->Triple{Triple::new(s,"urn:link",Object::Iri(o.into()))}
     fn lit(s:&str,o:&str)->Triple{Triple::new(s,"urn:link",Object::Literal{value:o.into(),datatype:Some("xsd:string".into()),language:None})}
+    #[test]
+    fn current_iri_reference_subjects_use_indexed_keyset() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut conn = crate::eavto::initialize_db(&directory.path().join("references.sqlite")).unwrap();
+        store::assert_triples(&mut conn, &[
+            iri("urn:a", "urn:target"), iri("urn:b", "urn:target"),
+            iri("urn:c", "urn:target"), lit("urn:d", "urn:target"),
+            iri("urn:e", "urn:other"), iri("urn:f", "urn:target"),
+        ], "test").unwrap();
+        store::retract_triples(&mut conn, &[iri("urn:b", "urn:target")], "test").unwrap();
+        assert!(current_iri_reference_subjects_page(&conn, "urn:link", "urn:target", None, 2).is_err());
+        conn.execute_batch("BEGIN").unwrap();
+        let (first, more) = current_iri_reference_subjects_page(&conn, "urn:link", "urn:target", None, 2).unwrap();
+        assert_eq!(first, ["urn:a", "urn:c"]);
+        assert!(more);
+        let next = current_iri_reference_subjects_page(&conn, "urn:link", "urn:target", first.last().map(String::as_str), 2).unwrap();
+        assert_eq!(next, (vec!["urn:f".to_string()], false));
+        let plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {CURRENT_IRI_REFERENCE_SUBJECTS}")).unwrap()
+            .query_map(params!["urn:target", "urn:link", "urn:c", 3], |row| row.get::<_, String>(3)).unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>().unwrap();
+        assert!(plan.iter().any(|line| line.contains("SEARCH") && line.contains("idx_ops")));
+        assert!(!plan.iter().any(|line| line.contains("TEMP B-TREE")));
+        conn.execute_batch("ROLLBACK").unwrap();
+    }
     #[test]
     fn mixed_multiplicity_retractions_and_snapshot(){
         let dir=tempfile::tempdir().unwrap();let path=dir.path().join("single.sqlite");let mut c=crate::eavto::initialize_db(&path).unwrap();

@@ -59,6 +59,7 @@ subject foundation:CPF
 subject foundation:CSVFile
 subject foundation:CTPS
 subject foundation:CalculatedField
+subject foundation:CalculatedPropertyCheckpoint
 subject foundation:CameraRefBlock
 subject foundation:Canada
 subject foundation:CascadeTestParent
@@ -616,6 +617,8 @@ subject foundation:capturedAt
 subject foundation:cascadeDelete
 subject foundation:cascadeDeleteDomain
 subject foundation:cascadeDeleteRange
+subject foundation:checkpointForInstance
+subject foundation:checkpointForProperty
 subject foundation:cascadeTestField
 subject foundation:cascadeTestOwns
 subject foundation:category
@@ -1285,6 +1288,7 @@ subject foundation:priority
 subject foundation:proceed
 subject foundation:processDetails
 subject foundation:processIri
+subject foundation:processedThroughTx
 subject foundation:process_EndEvent
 subject foundation:process_FlowElement
 subject foundation:process_Gateway

@@ -1,3 +1,4 @@
+use crate::eavto::Object;
 use rusqlite::{params_from_iter, types::Value, Connection};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -29,6 +30,196 @@ pub struct PredicateReplayPage {
     pub has_more: bool,
     /// The store has no authoritative retention watermark; a gap cannot be ruled out.
     pub coverage: PredicateReplayCoverage,
+}
+
+/// Exact semantic membership changes for one subject/predicate state change.
+/// Historical rows marked `is_current = 0` are never emitted by themselves;
+/// they are used only to reconstruct the complete state immediately before a
+/// transaction. A retraction/tombstone therefore produces removals here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PredicateValueDelta {
+    pub subject: String,
+    pub predicate: String,
+    pub added: Vec<Object>,
+    pub removed: Vec<Object>,
+}
+
+/// One complete EAVTO transaction. Transactions are never split across pages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PredicateReplayTransaction {
+    pub tx: i64,
+    pub changes: Vec<PredicateValueDelta>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PredicateValueDeltaPage {
+    pub transactions: Vec<PredicateReplayTransaction>,
+    pub snapshot_tx: i64,
+    /// Highest transaction scanned, including gaps with unrelated predicates.
+    pub processed_through_tx: i64,
+    pub has_more: bool,
+    pub coverage: PredicateReplayCoverage,
+}
+
+fn read_group_state(
+    conn: &Connection,
+    subject: &str,
+    predicate: &str,
+    tx: i64,
+) -> Result<Vec<Object>> {
+    let mut stmt = conn.prepare(
+        "SELECT object_type, object, object_value, object_datatype, object_language,
+                object_integer, object_number, object_boolean
+         FROM triples
+         WHERE subject=?1 AND predicate=?2 AND tx=(
+           SELECT MAX(tx) FROM triples WHERE subject=?1 AND predicate=?2 AND tx<=?3
+         ) AND retracted=0",
+    )?;
+    let objects = stmt
+        .query_map([subject, predicate, &tx.to_string()], |row| {
+            let kind: String = row.get(0)?;
+            let object: Option<String> = row.get(1)?;
+            let value: Option<String> = row.get(2)?;
+            let datatype: Option<String> = row.get(3)?;
+            let language: Option<String> = row.get(4)?;
+            let integer: Option<i64> = row.get(5)?;
+            let number: Option<f64> = row.get(6)?;
+            let boolean: Option<i64> = row.get(7)?;
+            Ok(match kind.as_str() {
+                "iri" => Object::Iri(object.unwrap_or_default()),
+                "blank" => Object::Blank(object.unwrap_or_default()),
+                _ if datatype.as_deref() == Some("xsd:integer") && integer.is_some() => {
+                    Object::Integer(integer.unwrap())
+                }
+                _ if datatype
+                    .as_deref()
+                    .is_some_and(|v| matches!(v, "xsd:decimal" | "xsd:double" | "xsd:float"))
+                    && number.is_some() =>
+                {
+                    Object::Number(number.unwrap())
+                }
+                _ if datatype.as_deref() == Some("xsd:boolean") && boolean.is_some() => {
+                    Object::Boolean(boolean.unwrap() != 0)
+                }
+                _ => Object::Literal {
+                    value: value.unwrap_or_default(),
+                    datatype,
+                    language,
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(objects)
+}
+
+/// Replay exact relationship/value deltas from `since_tx` through a fixed
+/// snapshot. `max_transactions` bounds work but never splits one transaction;
+/// callers persist `processed_through_tx` together with their materialized
+/// value and use it as the exclusive cursor on the next window.
+pub fn replay_predicate_value_deltas(
+    conn: &Connection,
+    predicates: &[String],
+    since_tx: i64,
+    snapshot_tx: Option<i64>,
+    max_transactions: usize,
+    max_groups_per_transaction: usize,
+) -> Result<PredicateValueDeltaPage> {
+    if predicates.is_empty()
+        || predicates.len() > 50
+        || predicates.iter().any(|p| p.trim().is_empty())
+        || since_tx < 0
+        || max_transactions == 0
+        || max_transactions > 500
+        || max_groups_per_transaction == 0
+        || max_groups_per_transaction > 50_000
+    {
+        return Err("invalid predicate delta replay arguments".into());
+    }
+    let current = super::current_snapshot_tx(conn)?;
+    let snapshot = snapshot_tx.unwrap_or(current);
+    if snapshot < since_tx || snapshot > current {
+        return Err("invalid replay snapshot".into());
+    }
+
+    let placeholders = std::iter::repeat("?")
+        .take(predicates.len())
+        .collect::<Vec<_>>()
+        .join(",");
+    let tx_sql = format!("SELECT DISTINCT tx FROM triples WHERE tx>?1 AND tx<=?2 AND predicate IN ({placeholders}) ORDER BY tx LIMIT ?{}", predicates.len() + 3);
+    let mut tx_params = vec![Value::Integer(since_tx), Value::Integer(snapshot)];
+    tx_params.extend(predicates.iter().cloned().map(Value::Text));
+    tx_params.push(Value::Integer((max_transactions + 1) as i64));
+    let mut tx_stmt = conn.prepare(&tx_sql)?;
+    let mut txs = tx_stmt
+        .query_map(params_from_iter(tx_params), |row| row.get::<_, i64>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let has_more = txs.len() > max_transactions;
+    if has_more {
+        txs.pop();
+    }
+
+    let mut transactions = Vec::with_capacity(txs.len());
+    let mut processed_through_tx = since_tx;
+    for tx in txs {
+        // Enforce the transaction group cap in SQLite. Collecting every group
+        // first and checking the length afterwards still allowed one unusually
+        // large transaction to exhaust memory before the guard ran.
+        let group_limit = max_groups_per_transaction + 1;
+        let group_sql = format!("SELECT DISTINCT subject,predicate FROM triples WHERE tx=?1 AND predicate IN ({placeholders}) ORDER BY subject,predicate LIMIT ?{}", predicates.len() + 2);
+        let mut group_params = vec![Value::Integer(tx)];
+        group_params.extend(predicates.iter().cloned().map(Value::Text));
+        group_params.push(Value::Integer(group_limit as i64));
+        let mut group_stmt = conn.prepare(&group_sql)?;
+        let groups = group_stmt
+            .query_map(params_from_iter(group_params), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if groups.len() > max_groups_per_transaction {
+            return Err(format!(
+                "transaction {tx} exceeds replay group limit ({})",
+                max_groups_per_transaction
+            )
+            .into());
+        }
+        let mut changes = Vec::new();
+        for (subject, predicate) in groups {
+            let before = read_group_state(conn, &subject, &predicate, tx - 1)?;
+            let after = read_group_state(conn, &subject, &predicate, tx)?;
+            let mut added = Vec::new();
+            for value in &after {
+                if !before.contains(value) && !added.contains(value) {
+                    added.push(value.clone());
+                }
+            }
+            let mut removed = Vec::new();
+            for value in &before {
+                if !after.contains(value) && !removed.contains(value) {
+                    removed.push(value.clone());
+                }
+            }
+            if !added.is_empty() || !removed.is_empty() {
+                changes.push(PredicateValueDelta {
+                    subject,
+                    predicate,
+                    added,
+                    removed,
+                });
+            }
+        }
+        transactions.push(PredicateReplayTransaction { tx, changes });
+        processed_through_tx = tx;
+    }
+    if !has_more {
+        processed_through_tx = snapshot;
+    }
+    Ok(PredicateValueDeltaPage {
+        transactions,
+        snapshot_tx: snapshot,
+        processed_through_tx,
+        has_more,
+        coverage: PredicateReplayCoverage::Unverified,
+    })
 }
 
 fn replay_sql(predicate_count: usize) -> String {
@@ -280,5 +471,64 @@ mod tests {
         let page = replay_predicate_changes(&conn, &["t:p".into()], 0, None, None, 10).unwrap();
         assert_eq!(page.changes.len(), 2);
         assert!(page.changes[1].has_additions && page.changes[1].has_removals);
+    }
+
+    #[test]
+    fn value_delta_replay_ignores_superseded_rows_and_reports_retractions() {
+        let mut conn = fixture();
+        let a = fact("t:parent", "t:members", "t:a");
+        let b = fact("t:parent", "t:members", "t:b");
+        let c = fact("t:parent", "t:members", "t:c");
+        store::assert_triples(&mut conn, &[a.clone(), b.clone()], "test").unwrap();
+        store::assert_triples(&mut conn, &[b.clone(), c.clone()], "test").unwrap();
+        store::retract_triples(&mut conn, &[b.clone()], "test").unwrap();
+        store::retract_triples(&mut conn, &[c.clone()], "test").unwrap();
+
+        let first =
+            replay_predicate_value_deltas(&conn, &["t:members".into()], 0, None, 2, 100).unwrap();
+        assert_eq!(first.transactions.len(), 2);
+        assert!(first.has_more);
+        assert_eq!(first.transactions[0].changes[0].added.len(), 2);
+        assert!(first.transactions[0].changes[0].removed.is_empty());
+        let replace = &first.transactions[1].changes[0];
+        assert_eq!(replace.added, vec![Object::Iri("t:c".into())]);
+        assert_eq!(replace.removed, vec![Object::Iri("t:a".into())]);
+
+        let last = replay_predicate_value_deltas(
+            &conn,
+            &["t:members".into()],
+            first.processed_through_tx,
+            Some(first.snapshot_tx),
+            2,
+            100,
+        )
+        .unwrap();
+        assert!(!last.has_more);
+        assert_eq!(last.transactions.len(), 2);
+        assert_eq!(
+            last.transactions[0].changes[0].removed,
+            vec![Object::Iri("t:b".into())]
+        );
+        assert_eq!(
+            last.transactions[1].changes[0].removed,
+            vec![Object::Iri("t:c".into())]
+        );
+        assert_eq!(last.processed_through_tx, first.snapshot_tx);
+    }
+
+    #[test]
+    fn value_delta_replay_does_not_split_large_transaction() {
+        let mut conn = fixture();
+        let triples = (0..3)
+            .map(|i| fact(&format!("t:{i}"), "t:members", "t:item"))
+            .collect::<Vec<_>>();
+        store::assert_triples(&mut conn, &triples, "test").unwrap();
+        assert!(
+            replay_predicate_value_deltas(&conn, &["t:members".into()], 0, None, 1, 2).is_err()
+        );
+        let page =
+            replay_predicate_value_deltas(&conn, &["t:members".into()], 0, None, 1, 3).unwrap();
+        assert_eq!(page.transactions.len(), 1);
+        assert_eq!(page.transactions[0].changes.len(), 3);
     }
 }

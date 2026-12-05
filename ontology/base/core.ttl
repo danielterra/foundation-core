@@ -473,6 +473,11 @@ foundation:CalculatedField rdf:type owl:Class .
 foundation:CalculatedField rdfs:comment "A read-only field defined on a concept whose value is automatically computed by the system from a formula. The formula can reference properties of the same instance or related entities using {{property}} or {{relatedEntity.property}} syntax. Values are recalculated on change events and can never be set directly by the AI or user."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:CalculatedField rdfs:label "Campo Calculado"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:CalculatedField rdfs:subClassOf foundation:AbstractContinuant .
+foundation:CalculatedPropertyCheckpoint foundation:hasIcon foundation:icon-material-symbols-name-sync_alt .
+foundation:CalculatedPropertyCheckpoint rdf:type owl:Class .
+foundation:CalculatedPropertyCheckpoint rdfs:comment "Generic processing watermark for an incrementally materialized calculated property on one instance. The checkpoint and computed value are committed together; runtime individuals are deterministic per instance/property pair."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:CalculatedPropertyCheckpoint rdfs:label "Calculated Property Checkpoint"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:CalculatedPropertyCheckpoint rdfs:subClassOf foundation:AbstractContinuant .
 foundation:CameraRefBlock foundation:hasIcon foundation:icon-material-symbols-name-photo_camera .
 foundation:CameraRefBlock rdf:type owl:Class .
 foundation:CameraRefBlock rdfs:comment "Referência a frame de câmera capturado"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -7291,6 +7296,16 @@ foundation:cascadeTestOwns rdfs:comment "Temporary test property for cascade-del
 foundation:cascadeTestOwns rdfs:domain foundation:CascadeTestParent .
 foundation:cascadeTestOwns rdfs:label "Teste de Cascata"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:cascadeTestOwns rdfs:range owl:Thing .
+foundation:checkpointForInstance rdf:type owl:ObjectProperty .
+foundation:checkpointForInstance rdfs:comment "Identifies the individual whose calculated property is tracked by this checkpoint."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:checkpointForInstance rdfs:domain foundation:CalculatedPropertyCheckpoint .
+foundation:checkpointForInstance rdfs:label "Checkpoint For Instance"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:checkpointForInstance rdfs:range owl:Thing .
+foundation:checkpointForProperty rdf:type owl:ObjectProperty .
+foundation:checkpointForProperty rdfs:comment "Identifies the calculated property tracked by this checkpoint."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:checkpointForProperty rdfs:domain foundation:CalculatedPropertyCheckpoint .
+foundation:checkpointForProperty rdfs:label "Checkpoint For Property"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:checkpointForProperty rdfs:range rdf:Property .
 foundation:category foundation:lastUpdatedAt "2026-04-10T04:56:48.699284+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:category rdf:type owl:DatatypeProperty .
 foundation:category rdfs:comment "General category of the file type (document, image, video, audio, etc.)"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -11532,6 +11547,12 @@ foundation:processIri rdfs:comment "The IRI of a MetaProcess instance."^^<http:/
 foundation:processIri rdfs:domain foundation:MetaProcessGraphRequest .
 foundation:processIri rdfs:label "IRI do Processo"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:processIri rdfs:range xsd:string .
+foundation:processedThroughTx rdf:type owl:DatatypeProperty .
+foundation:processedThroughTx rdfs:comment "Highest EAVTO transaction fully incorporated into this calculated-property materialization. Its value and the materialized result are persisted atomically."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:processedThroughTx rdfs:domain foundation:CalculatedPropertyCheckpoint .
+foundation:processedThroughTx rdfs:label "Processed Through Transaction"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:processedThroughTx rdfs:range xsd:integer .
+foundation:processedThroughTx qudt:hasUnit unit:Count .
 foundation:process_EndEvent foundation:allowedStatus foundation:Completed .
 foundation:process_EndEvent foundation:allowedStatus foundation:InProgress .
 foundation:process_EndEvent foundation:allowedStatus foundation:Pending .

@@ -29,6 +29,7 @@ pub fn purge_superseded_before(
     conn: &mut Connection,
     cutoff_ms: i64,
     limit: usize,
+    replay_floors: &[(String, i64)],
 ) -> Result<usize, String> {
     if limit == 0 || limit > MAX_SUPERSEDED_PURGE_BATCH {
         return Err(format!(
@@ -37,12 +38,26 @@ pub fn purge_superseded_before(
     }
 
     crate::eavto::with_transaction(conn, |conn| {
+        replace_replay_floors(conn, replay_floors)?;
         conn.execute(
             "DELETE FROM triples
              WHERE rowid IN (
-                 SELECT rowid FROM triples
-                 WHERE is_current = 0 AND created_at < ?1
-                 ORDER BY created_at ASC
+                 SELECT candidate.rowid FROM triples candidate
+                 WHERE candidate.is_current = 0 AND candidate.created_at < ?1
+                   AND NOT EXISTS (
+                     SELECT 1 FROM temp.replay_history_floors floor
+                     WHERE floor.predicate=candidate.predicate
+                       AND (
+                         candidate.tx>floor.watermark
+                         OR candidate.tx=(
+                           SELECT MAX(anchor.tx) FROM triples anchor
+                           WHERE anchor.subject=candidate.subject
+                             AND anchor.predicate=candidate.predicate
+                             AND anchor.tx<=floor.watermark
+                         )
+                       )
+                   )
+                 ORDER BY candidate.created_at ASC
                  LIMIT ?2
              )",
             params![cutoff_ms, limit as i64],
@@ -52,17 +67,58 @@ pub fn purge_superseded_before(
 }
 
 /// Checks whether any superseded facts remain before the cutoff.
-pub fn has_superseded_before(conn: &Connection, cutoff_ms: i64) -> Result<bool, DbError> {
+pub fn has_superseded_before(
+    conn: &Connection,
+    cutoff_ms: i64,
+    replay_floors: &[(String, i64)],
+) -> Result<bool, DbError> {
+    replace_replay_floors(conn, replay_floors).map_err(DbError::SchemaError)?;
     conn.query_row(
         "SELECT EXISTS(
-            SELECT 1 FROM triples
-            WHERE is_current = 0 AND created_at < ?1
+            SELECT 1 FROM triples candidate
+            WHERE candidate.is_current = 0 AND candidate.created_at < ?1
+              AND NOT EXISTS (
+                SELECT 1 FROM temp.replay_history_floors floor
+                WHERE floor.predicate=candidate.predicate
+                  AND (
+                    candidate.tx>floor.watermark
+                    OR candidate.tx=(
+                      SELECT MAX(anchor.tx) FROM triples anchor
+                      WHERE anchor.subject=candidate.subject
+                        AND anchor.predicate=candidate.predicate
+                        AND anchor.tx<=floor.watermark
+                    )
+                  )
+              )
             LIMIT 1
          )",
         [cutoff_ms],
         |row| row.get(0),
     )
     .map_err(DbError::ConnectionError)
+}
+
+fn replace_replay_floors(conn: &Connection, replay_floors: &[(String, i64)]) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS replay_history_floors (
+            predicate TEXT PRIMARY KEY,
+            watermark INTEGER NOT NULL
+         );
+         DELETE FROM temp.replay_history_floors;",
+    )
+    .map_err(|error| error.to_string())?;
+    let mut insert = conn
+        .prepare("INSERT INTO temp.replay_history_floors(predicate, watermark) VALUES (?1, ?2)")
+        .map_err(|error| error.to_string())?;
+    for (predicate, watermark) in replay_floors {
+        if predicate.trim().is_empty() || *watermark < 0 {
+            return Err("invalid calculated-property replay floor".into());
+        }
+        insert
+            .execute(params![predicate, watermark])
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -93,6 +149,35 @@ mod tests {
              (subject, predicate, object_value, object_type, tx, origin_id, created_at, retracted, is_current)
              VALUES (?1, 'test:value', ?2, 'literal', ?3, 1, ?4, 0, ?5)",
             params![subject, value, tx, created_at, is_current],
+        )
+        .unwrap();
+    }
+
+    fn insert_relation(
+        conn: &Connection,
+        subject: &str,
+        predicate: &str,
+        object: &str,
+        tx: i64,
+        created_at: i64,
+        retracted: i64,
+        is_current: i64,
+    ) {
+        conn.execute(
+            "INSERT OR IGNORE INTO origins(id, name) VALUES (1, 'test')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT OR IGNORE INTO transactions(tx, origin, created_at) VALUES (?1, 'test', 1)",
+            [tx],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO triples
+             (subject, predicate, object, object_type, tx, origin_id, created_at, retracted, is_current)
+             VALUES (?1, ?2, ?3, 'iri', ?4, 1, ?5, ?6, ?7)",
+            params![subject, predicate, object, tx, created_at, retracted, is_current],
         )
         .unwrap();
     }
@@ -135,10 +220,16 @@ mod tests {
         insert_fact(&conn, "test:current", "current", 10_000, 1, 1);
         insert_fact(&conn, "test:new", "new", 10_001, 10_000, 0);
 
-        assert!(has_superseded_before(&conn, 100).unwrap());
-        assert_eq!(purge_superseded_before(&mut conn, 100, 500).unwrap(), 500);
-        assert_eq!(purge_superseded_before(&mut conn, 100, 500).unwrap(), 3);
-        assert!(!has_superseded_before(&conn, 100).unwrap());
+        assert!(has_superseded_before(&conn, 100, &[]).unwrap());
+        assert_eq!(
+            purge_superseded_before(&mut conn, 100, 500, &[]).unwrap(),
+            500
+        );
+        assert_eq!(
+            purge_superseded_before(&mut conn, 100, 500, &[]).unwrap(),
+            3
+        );
+        assert!(!has_superseded_before(&conn, 100, &[]).unwrap());
         assert_eq!(
             conn.query_row(
                 "SELECT COUNT(*) FROM triples WHERE subject='test:current'",
@@ -148,13 +239,144 @@ mod tests {
             .unwrap(),
             1
         );
-        assert_eq!(purge_superseded_before(&mut conn, 100, 500).unwrap(), 0);
+        assert_eq!(
+            purge_superseded_before(&mut conn, 100, 500, &[]).unwrap(),
+            0
+        );
     }
 
     #[test]
     fn purge_rejects_unbounded_or_empty_batch() {
         let mut conn = setup_test_db();
-        assert!(purge_superseded_before(&mut conn, 100, 0).is_err());
-        assert!(purge_superseded_before(&mut conn, 100, 501).is_err());
+        assert!(purge_superseded_before(&mut conn, 100, 0, &[]).is_err());
+        assert!(purge_superseded_before(&mut conn, 100, 501, &[]).is_err());
+    }
+
+    #[test]
+    fn purge_retains_superseded_history_after_checkpoint_floor() {
+        let mut conn = setup_test_db();
+        ensure_superseded_created_at_index(&conn).unwrap();
+        insert_fact(&conn, "t:old", "old", 4, 1, 0);
+        insert_fact(&conn, "t:old", "replacement", 5, 1, 0);
+        insert_fact(&conn, "t:current", "current", 6, 1, 1);
+
+        let floors = vec![("test:value".into(), 4)];
+        assert!(!has_superseded_before(&conn, 100, &floors).unwrap());
+        assert_eq!(
+            purge_superseded_before(&mut conn, 100, 500, &floors).unwrap(),
+            0,
+            "keep the as-of checkpoint anchor and every pending post-watermark event"
+        );
+        let retained: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM triples WHERE tx=5 AND is_current=0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(retained, 1, "post-watermark history must remain replayable");
+        let advanced = vec![("test:value".into(), 5)];
+        assert_eq!(
+            purge_superseded_before(&mut conn, 100, 500, &advanced).unwrap(),
+            1,
+            "after checkpoint advances, the old anchor can be purged"
+        );
+        assert!(!has_superseded_before(&conn, 100, &advanced).unwrap());
+    }
+
+    #[test]
+    fn purge_keeps_only_active_predicate_anchor_and_pending_deltas_replayable() {
+        let mut conn = setup_test_db();
+        ensure_superseded_created_at_index(&conn).unwrap();
+
+        // At watermark 1, these relations are present. The following TXs
+        // retract one relation and replace the other.
+        insert_relation(&conn, "t:removed", "test:related", "t:target", 1, 1, 0, 0);
+        insert_relation(&conn, "t:replaced", "test:related", "t:old", 1, 1, 0, 0);
+        insert_relation(&conn, "t:unrelated", "test:unrelated", "t:old", 1, 1, 0, 0);
+        insert_relation(&conn, "t:removed", "test:related", "t:target", 2, 2, 1, 0);
+        insert_relation(&conn, "t:replaced", "test:related", "t:old", 2, 2, 1, 0);
+        insert_relation(&conn, "t:replaced", "test:related", "t:new", 2, 2, 0, 1);
+
+        let floors = vec![("test:related".into(), 1)];
+        assert_eq!(
+            purge_superseded_before(&mut conn, 100, 500, &floors).unwrap(),
+            1,
+            "unrelated old facts remain purgeable despite the quiet COUNT checkpoint"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM triples WHERE subject='t:removed' AND tx=1",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            1,
+            "retain the complete as-of-W relationship group as an anchor"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM triples WHERE subject='t:unrelated'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0
+        );
+
+        let page = crate::eavto::query::replay_predicate_value_deltas(
+            &conn,
+            &["test:related".into()],
+            1,
+            None,
+            500,
+            50_000,
+        )
+        .unwrap();
+        assert_eq!(page.transactions.len(), 1);
+        let changes = &page.transactions[0].changes;
+        let removed = changes
+            .iter()
+            .find(|change| change.subject == "t:removed")
+            .unwrap();
+        assert_eq!(
+            removed.removed,
+            vec![crate::eavto::Object::Iri("t:target".into())]
+        );
+        let replaced = changes
+            .iter()
+            .find(|change| change.subject == "t:replaced")
+            .unwrap();
+        assert_eq!(
+            replaced.removed,
+            vec![crate::eavto::Object::Iri("t:old".into())]
+        );
+        assert_eq!(
+            replaced.added,
+            vec![crate::eavto::Object::Iri("t:new".into())]
+        );
+
+        // Replaying from the same committed watermark is deterministic. Once
+        // the watermark advances to the snapshot, replay cannot apply TX 2 again.
+        let repeated = crate::eavto::query::replay_predicate_value_deltas(
+            &conn,
+            &["test:related".into()],
+            1,
+            Some(page.snapshot_tx),
+            500,
+            50_000,
+        )
+        .unwrap();
+        assert_eq!(repeated.transactions, page.transactions);
+        let caught_up = crate::eavto::query::replay_predicate_value_deltas(
+            &conn,
+            &["test:related".into()],
+            page.processed_through_tx,
+            None,
+            500,
+            50_000,
+        )
+        .unwrap();
+        assert!(caught_up.transactions.is_empty());
     }
 }

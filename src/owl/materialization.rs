@@ -65,6 +65,61 @@ pub async fn write_computed_property(
     result.parse::<i64>().map_err(|error| error.to_string())
 }
 
+/// Atomically append a calculated numeric value and its generic replay
+/// watermark. Both facts share one EAVTO transaction, so a restart cannot leave
+/// the checkpoint ahead of the value (or vice versa).
+pub async fn write_computed_property_and_watermark(
+    executor: &DbExecutor,
+    subject: String,
+    predicate: String,
+    value: i64,
+    checkpoint_subject: String,
+    checkpoint_value_predicate: String,
+    processed_through_tx: i64,
+    checkpoint_identity: Vec<Triple>,
+    kind: ComputedPropertyKind,
+    formula_metadata_predicate: String,
+    aggregation_metadata_predicate: String,
+) -> Result<i64, String> {
+    if processed_through_tx < 0 {
+        return Err("calculated-property watermark cannot be negative".into());
+    }
+    let calculated_metadata_predicate = match kind {
+        ComputedPropertyKind::Formula => formula_metadata_predicate,
+        ComputedPropertyKind::Aggregation => aggregation_metadata_predicate,
+    };
+    executor
+        .write(move |conn| {
+            let metadata = crate::eavto::query::get_by_entity_predicate(
+                conn,
+                &predicate,
+                &calculated_metadata_predicate,
+            )
+            .map_err(|error| error.to_string())?;
+            if metadata.triples.is_empty() {
+                return Err(format!(
+                    "Property '{}' is not marked as a calculated property",
+                    predicate
+                ));
+            }
+            let value_fact = Triple::new(&subject, &predicate, Object::Integer(value));
+            let watermark_fact = Triple::new(
+                &checkpoint_subject,
+                &checkpoint_value_predicate,
+                Object::Integer(processed_through_tx),
+            );
+            let mut facts = checkpoint_identity;
+            facts.push(value_fact);
+            facts.push(watermark_fact);
+            crate::owl::assert_raw_triples(conn, &facts, "calculated_count")
+                .map(|tx| tx.to_string())
+                .map_err(|e| e.to_string())
+        })
+        .await?
+        .parse::<i64>()
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,6 +185,47 @@ mod tests {
         assert_eq!(written.len(), 1);
         assert_eq!(written[0].tx, tx);
         assert_eq!(written[0].object_value.as_deref(), Some("42"));
+
+        let watermark_tx = write_computed_property_and_watermark(
+            &executor,
+            "test:instance".into(),
+            "test:computed".into(),
+            43,
+            "test:checkpoint".into(),
+            "test:processedThroughTx".into(),
+            100,
+            vec![Triple::new(
+                "test:checkpoint",
+                "test:forInstance",
+                Object::Iri("test:instance".into()),
+            )],
+            ComputedPropertyKind::Formula,
+            "test:formula".into(),
+            "test:aggregation".into(),
+        )
+        .await
+        .unwrap();
+        let pair = executor
+            .read(move |conn| {
+                let value = query::get_by_entity_predicate(conn, "test:instance", "test:computed")
+                    .map_err(|error| error.to_string())?
+                    .triples;
+                let watermark = query::get_by_entity_predicate(
+                    conn,
+                    "test:checkpoint",
+                    "test:processedThroughTx",
+                )
+                .map_err(|error| error.to_string())?
+                .triples;
+                Ok((value, watermark))
+            })
+            .await
+            .unwrap();
+        assert_eq!(pair.0[0].tx, watermark_tx);
+        assert_eq!(pair.1[0].tx, watermark_tx);
+        assert_eq!(pair.0[0].object.as_literal().as_deref(), Some("43"));
+        assert_eq!(pair.1[0].object.as_literal().as_deref(), Some("100"));
+        let _ = notify_rx.try_recv().unwrap();
     }
 
     #[test]

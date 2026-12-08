@@ -265,19 +265,10 @@ pub(crate) fn begin_write(conn: &Connection) -> rusqlite::Result<Option<WriteEpo
 }
 
 pub(crate) fn finish_write(conn: &Connection, epoch: Option<WriteEpoch>) -> rusqlite::Result<()> {
-    let Some(epoch) = epoch else { return Ok(()) };
-    let mut stmt = conn.prepare_cached(
-        "SELECT DISTINCT subject FROM current_links_dirty WHERE generation=?1 AND epoch>=?2",
-    )?;
-    let rows = stmt.query_map(params![epoch.generation, epoch.epoch], |row| {
-        row.get::<_, String>(0)
-    })?;
-    let subjects = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    for subject in subjects {
-        refresh_subject(conn, epoch.generation, &subject)?;
-    }
-    conn.prepare_cached("DELETE FROM current_links_dirty WHERE generation=?1 AND epoch>=?2")?
-        .execute(params![epoch.generation, epoch.epoch])?;
+    // Source facts are authoritative. Projection refresh belongs exclusively
+    // to the background maintenance worker; never hold the caller's write
+    // transaction open to update derived rows.
+    let _ = (conn, epoch);
     Ok(())
 }
 
@@ -354,18 +345,19 @@ fn repair_dirty_page(conn: &Connection, generation: i64) -> rusqlite::Result<boo
         "SELECT epoch,subject FROM current_links_dirty WHERE generation=?1 ORDER BY epoch,subject LIMIT ?2"
     )?;
     let rows = stmt
-        .query_map(params![generation, BACKFILL_SUBJECTS as i64], |row| {
+        .query_map(params![generation, 1i64], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let started = Instant::now();
-    let mut subjects = std::collections::BTreeSet::new();
-    for (index, (epoch, subject)) in rows.iter().enumerate() {
-        if index > 0 && started.elapsed() >= MAINTENANCE_BUDGET {
-            break;
-        }
-        if subjects.insert(subject) {
-            refresh_subject(conn, generation, subject)?;
+    for (epoch, subject) in &rows {
+        let unit_started = Instant::now();
+        refresh_subject(conn, generation, subject)?;
+        let elapsed = unit_started.elapsed();
+        if elapsed > MAINTENANCE_BUDGET {
+            crate::diagnostics::log_backend("warn", &format!(
+                "[EAVTO] current relationship refresh unit exceeded budget duration_ms={:.1}",
+                elapsed.as_secs_f64() * 1000.0,
+            ));
         }
         conn.prepare_cached(
             "DELETE FROM current_links_dirty WHERE generation=?1 AND epoch=?2 AND subject=?3",
@@ -411,16 +403,22 @@ fn step(conn: &Connection, rules: &[OrderedRelationshipRule]) -> rusqlite::Resul
         return reclaim_inactive(conn, manifest.generation);
     }
 
-    let started = Instant::now();
     let subjects = next_subjects(conn, manifest.after.as_deref())?;
     let mut completed = 0;
     for subject in &subjects {
-        // One source is the smallest exact unit. Yield between complete units.
-        if completed > 0 && started.elapsed() >= MAINTENANCE_BUDGET {
-            break;
-        }
+        let unit_started = Instant::now();
         refresh_subject(conn, manifest.generation, subject)?;
         completed += 1;
+        let elapsed = unit_started.elapsed();
+        if elapsed > MAINTENANCE_BUDGET {
+            crate::diagnostics::log_backend("warn", &format!(
+                "[EAVTO] current relationship backfill unit exceeded budget duration_ms={:.1}",
+                elapsed.as_secs_f64() * 1000.0,
+            ));
+        }
+        // A single complete source subject is the maintenance unit. Commit it
+        // before the writer considers another P2 unit or any queued P0 write.
+        break;
     }
     if completed == subjects.len() && subjects.len() < BACKFILL_SUBJECTS {
         conn.execute(
@@ -744,6 +742,33 @@ mod tests {
             }
         }
         panic!("relationship maintenance made no bounded completion progress");
+    }
+
+    #[test]
+    fn source_write_leaves_projection_refresh_to_background_worker() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = initialize_db(&dir.path().join("eventual.sqlite")).unwrap();
+        // Arm the projection and process one background unit; do not backfill
+        // the full application ontology just to test the write/worker boundary.
+        assert!(maintenance_step(&mut conn));
+        let generation = load_manifest(&conn).unwrap().unwrap().generation;
+        store::assert_triples(&mut conn, &record("A:second", "test:target", "2026-12-02"), "test").unwrap();
+        assert!(dirty_exists(&conn, generation).unwrap());
+        let projected_before = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM current_links_grouped WHERE generation=?1 AND subject='A:second')",
+            [generation],
+            |row| row.get::<_, bool>(0),
+        ).unwrap();
+        assert!(!projected_before);
+
+        assert!(maintenance_step(&mut conn));
+        assert!(!dirty_exists(&conn, generation).unwrap());
+        let projected_after = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM current_links_grouped WHERE generation=?1 AND subject='A:second')",
+            [generation],
+            |row| row.get::<_, bool>(0),
+        ).unwrap();
+        assert!(projected_after);
     }
 
     fn assert_parity(conn: &mut Connection, target: &str) {

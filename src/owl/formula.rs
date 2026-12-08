@@ -114,8 +114,27 @@ pub fn evaluate_formula_for_instance_raw(
     let formula = query_formula(conn, property_iri)
         .ok_or_else(|| format!("Failed to load formula for {}", property_iri))?;
 
+    // A formula is only materialized when every referenced input resolves.
+    // Checking before evaluation keeps text helpers and conditionals from
+    // silently turning an absent input into an empty string or false branch.
+    for reference in extract_references(&formula) {
+        if matches!(
+            resolve_ref_typed(conn, instance_iri, &reference),
+            None | Some(crate::owl::expr::TypedValue::Missing(_))
+        ) {
+            return Err(format!(
+                "Missing value for {{{{{}}}}} on instance {}",
+                reference, instance_iri
+            ));
+        }
+    }
+
     let resolver = |ref_iri: &str| resolve_ref_typed(conn, instance_iri, ref_iri);
     match crate::owl::expr::evaluate_typed(&formula, &resolver) {
+        Ok(crate::owl::expr::TypedValue::Missing(name)) => Err(format!(
+            "Missing value for {{{{{}}}}} on instance {}",
+            name, instance_iri
+        )),
         Ok(value) => value
             .as_number()
             .map(crate::owl::formula::format_calculated_number)
@@ -190,10 +209,10 @@ fn resolve_ref_typed(
             });
     }
 
-    // A numeric property with nothing stored counts as zero, so one unfilled
-    // field doesn't take the whole sum down with it.
+    // Missing numeric inputs remain explicitly missing. The calculation worker
+    // records this as an awaiting-input materialization instead of inventing 0.
     if numeric {
-        return Some(Value::Number(0.0));
+        return Some(Value::Missing(ref_iri.to_string()));
     }
 
     // Anything else missing is Empty: it renders blank instead of failing, which
@@ -939,6 +958,23 @@ mod tests {
             "error should mention instance IRI: {}",
             err
         );
+    }
+
+    #[test]
+    fn missing_numeric_or_direct_text_reference_is_not_coerced_to_zero_or_empty_text() {
+        let conn = setup_test_db();
+        let tx = insert_tx(&conn);
+        conn.execute(
+            "INSERT INTO triples (subject, predicate, object, object_type, origin_id, tx, created_at, retracted) VALUES ('p:missing_number', 'rdfs:range', 'xsd:decimal', 'iri', 1, ?, 0, 0)",
+            [tx],
+        ).unwrap();
+        insert_formula(&conn, tx, "p:numeric_result", "{{p:missing_number}} + 5");
+        let numeric_error = evaluate_formula_for_instance_raw(&conn, "inst:one", "p:numeric_result").unwrap_err();
+        assert!(numeric_error.contains("Missing value for {{p:missing_number}}"));
+
+        insert_formula(&conn, tx, "p:text_result", "{{p:missing_text}}");
+        let text_error = evaluate_formula_for_instance_raw(&conn, "inst:one", "p:text_result").unwrap_err();
+        assert!(text_error.contains("Missing value for {{p:missing_text}}"));
     }
 
     #[test]

@@ -478,6 +478,11 @@ foundation:CalculatedPropertyCheckpoint rdf:type owl:Class .
 foundation:CalculatedPropertyCheckpoint rdfs:comment "Generic processing watermark for an incrementally materialized calculated property on one instance. The checkpoint and computed value are committed together; runtime individuals are deterministic per instance/property pair."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:CalculatedPropertyCheckpoint rdfs:label "Calculated Property Checkpoint"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:CalculatedPropertyCheckpoint rdfs:subClassOf foundation:AbstractContinuant .
+foundation:CalculatedValueMaterialization foundation:hasIcon foundation:icon-material-symbols-name-sync_alt .
+foundation:CalculatedValueMaterialization rdf:type owl:Class .
+foundation:CalculatedValueMaterialization rdfs:comment "Records the source snapshot and state of one calculated property for one individual. Its output value and provenance are persisted atomically."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:CalculatedValueMaterialization rdfs:label "Calculated Value Materialization"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:CalculatedValueMaterialization rdfs:subClassOf foundation:AbstractContinuant .
 foundation:CameraRefBlock foundation:hasIcon foundation:icon-material-symbols-name-photo_camera .
 foundation:CameraRefBlock rdf:type owl:Class .
 foundation:CameraRefBlock rdfs:comment "Referência a frame de câmera capturado"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -7301,6 +7306,16 @@ foundation:checkpointForInstance rdfs:comment "Identifies the individual whose c
 foundation:checkpointForInstance rdfs:domain foundation:CalculatedPropertyCheckpoint .
 foundation:checkpointForInstance rdfs:label "Checkpoint For Instance"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:checkpointForInstance rdfs:range owl:Thing .
+foundation:materializationProperty rdf:type owl:ObjectProperty .
+foundation:materializationProperty rdfs:comment "Identifies the calculated property represented by this materialization record."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:materializationProperty rdfs:domain foundation:CalculatedValueMaterialization .
+foundation:materializationProperty rdfs:label "Materialization Property"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:materializationProperty rdfs:range rdf:Property .
+foundation:materializationSubject rdf:type owl:ObjectProperty .
+foundation:materializationSubject rdfs:comment "Identifies the individual whose calculated value is represented by this materialization record."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:materializationSubject rdfs:domain foundation:CalculatedValueMaterialization .
+foundation:materializationSubject rdfs:label "Materialization Subject"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:materializationSubject rdfs:range owl:Thing .
 foundation:checkpointForProperty rdf:type owl:ObjectProperty .
 foundation:checkpointForProperty rdfs:comment "Identifies the calculated property tracked by this checkpoint."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:checkpointForProperty rdfs:domain foundation:CalculatedPropertyCheckpoint .
@@ -11553,6 +11568,17 @@ foundation:processedThroughTx rdfs:domain foundation:CalculatedPropertyCheckpoin
 foundation:processedThroughTx rdfs:label "Processed Through Transaction"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:processedThroughTx rdfs:range xsd:integer .
 foundation:processedThroughTx qudt:hasUnit unit:Count .
+foundation:sourceSnapshotTx rdf:type owl:DatatypeProperty .
+foundation:sourceSnapshotTx rdfs:comment "EAVTO snapshot transaction actually read to compute the value recorded by this materialization."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:sourceSnapshotTx rdfs:domain foundation:CalculatedValueMaterialization .
+foundation:sourceSnapshotTx rdfs:label "Source Snapshot Transaction"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:sourceSnapshotTx rdfs:range xsd:integer .
+foundation:sourceSnapshotTx qudt:hasUnit unit:Dimensionless .
+foundation:materializationState rdf:type owl:DatatypeProperty .
+foundation:materializationState rdfs:comment "Whether a calculated materialization currently has a value or is waiting for required inputs."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:materializationState rdfs:domain foundation:CalculatedValueMaterialization .
+foundation:materializationState rdfs:label "Materialization State"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:materializationState rdfs:range xsd:string .
 foundation:process_EndEvent foundation:allowedStatus foundation:Completed .
 foundation:process_EndEvent foundation:allowedStatus foundation:InProgress .
 foundation:process_EndEvent foundation:allowedStatus foundation:Pending .

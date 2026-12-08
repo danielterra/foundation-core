@@ -18,6 +18,7 @@ mod integrity_batch;
 mod observation_aggregate;
 mod predicate_replay;
 mod related_projection;
+mod relation_integer_page;
 
 pub use entity_revision::*;
 pub use historical_identity::*;
@@ -39,6 +40,7 @@ pub use integrity_batch::*;
 pub use observation_aggregate::*;
 pub use predicate_replay::*;
 pub use related_projection::*;
+pub use relation_integer_page::*;
 
 pub fn current_snapshot_tx(conn: &Connection) -> Result<i64> {
     Ok(
@@ -1816,32 +1818,38 @@ pub fn get_incoming_relation_page(
 
     let sort_operator = if direction == "asc" { ">" } else { "<" };
     let sort_order = if direction == "asc" { "ASC" } else { "DESC" };
+    // Start from the requested target's incoming links. Grouping every subject in
+    // the EAVTO history before applying the target predicate makes a small page
+    // scale with the entire graph. idx_pos narrows candidates to this target;
+    // idx_spr resolves each candidate's latest value at the immutable snapshot.
     let matching_ctes = format!(
-        "WITH current_link_tx AS (
-            SELECT subject, MAX(tx) AS tx FROM triples
-            WHERE predicate = ?1 AND tx <= ?5 GROUP BY subject
-        ), links AS (
-            SELECT t.subject FROM current_link_tx l
-            JOIN triples t ON t.subject = l.subject AND t.predicate = ?1 AND t.tx = l.tx
-            WHERE t.object = ?2 AND t.object_type = 'iri' AND t.retracted = 0
+        "WITH links AS (
+            SELECT l.subject FROM triples l INDEXED BY idx_pos
+            WHERE l.predicate = ?1 AND l.object = ?2 AND l.object_type = 'iri'
+              AND l.tx <= ?5
+              AND l.tx = (
+                  SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr
+                  WHERE x.subject = l.subject AND x.predicate = ?1 AND x.tx <= ?5
+              )
+              AND l.retracted = 0
         ), current_type_tx AS (
-            SELECT subject, MAX(tx) AS tx FROM triples
-            WHERE predicate = 'rdf:type' AND tx <= ?5 GROUP BY subject
+            SELECT t.subject, MAX(t.tx) AS tx FROM links l
+            JOIN triples t INDEXED BY idx_spr ON t.subject = l.subject
+            WHERE t.predicate = 'rdf:type' AND t.tx <= ?5 GROUP BY t.subject
         ), typed AS (
             SELECT t.subject FROM current_type_tx ty
             JOIN triples t ON t.subject = ty.subject AND t.predicate = 'rdf:type' AND t.tx = ty.tx
             WHERE t.object = ?3 AND t.object_type = 'iri' AND t.retracted = 0
         ), current_sort_tx AS (
-            SELECT subject, MAX(tx) AS tx FROM triples
-            WHERE predicate = ?4 AND tx <= ?5 GROUP BY subject
+            SELECT t.subject, MAX(t.tx) AS tx FROM typed ty
+            JOIN triples t INDEXED BY idx_spr ON t.subject = ty.subject
+            WHERE t.predicate = ?4 AND t.tx <= ?5 GROUP BY t.subject
         ), keyed AS (
             SELECT s.subject,
                    COALESCE(s.object_value, CAST(s.object_integer AS TEXT),
                             CAST(s.object_number AS TEXT), s.object) AS sort_value
             FROM current_sort_tx st
             JOIN triples s ON s.subject = st.subject AND s.predicate = ?4 AND s.tx = st.tx
-            JOIN links l ON l.subject = s.subject
-            JOIN typed ty ON ty.subject = s.subject
             WHERE s.retracted = 0
               AND COALESCE(s.object_value, CAST(s.object_integer AS TEXT),
                            CAST(s.object_number AS TEXT), s.object) IS NOT NULL
@@ -1933,9 +1941,18 @@ mod incoming_relation_page_tests {
     use super::*;
     use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
 
+    fn setup_relation_db() -> Connection {
+        let conn = setup_test_db();
+        conn.execute_batch(
+            "CREATE INDEX idx_pos ON triples(predicate, object, object_value, subject, tx, origin_id)",
+        )
+        .unwrap();
+        conn
+    }
+
     #[test]
     fn keyset_pages_are_chronological_stable_and_snapshot_scoped() {
-        let mut conn = setup_test_db();
+        let mut conn = setup_relation_db();
         let triples = [
             Triple::new("test:m1", "rdf:type", Object::Iri("test:Message".into())),
             Triple::new("test:m2", "rdf:type", Object::Iri("test:Message".into())),
@@ -2044,7 +2061,7 @@ mod incoming_relation_page_tests {
     fn large_incoming_relation_has_accurate_count_and_no_page_gaps_or_duplicates() {
         const MESSAGE_COUNT: usize = 4_672;
         const PAGE_SIZE: usize = 25;
-        let mut conn = setup_test_db();
+        let mut conn = setup_relation_db();
         let mut triples = Vec::with_capacity(MESSAGE_COUNT * 3);
         for index in 0..MESSAGE_COUNT {
             let subject = format!("test:message-{index:04}");

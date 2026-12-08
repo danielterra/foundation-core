@@ -26,8 +26,47 @@ fn ensure_class_exists(conn: &Connection, class_iri: &str) -> Result<()> {
     }
 }
 
-fn ensure_property_is_not_derived(conn: &Connection, property: &str) -> Result<()> {
+/// Collect the non-universal class hierarchy once for a single add_properties
+/// call. Class::has_property used to traverse this same hierarchy separately
+/// for each property in the batch.
+fn property_domain_scope(conn: &Connection, class_iris: &[&str]) -> Result<std::collections::HashSet<String>> {
+    let mut scope = std::collections::HashSet::new();
+    let mut pending: Vec<String> = class_iris.iter().map(|iri| iri.to_string()).collect();
+    while let Some(class_iri) = pending.pop() {
+        if !scope.insert(class_iri.clone()) {
+            continue;
+        }
+        for triple in query::get_by_entity_predicate(conn, &class_iri, "rdfs:subClassOf")?.triples {
+            let parent = match &triple.object {
+                Object::Iri(parent) | Object::Blank(parent) => Some(parent.as_str()),
+                _ => None,
+            };
+            if let Some(parent) = parent {
+                if parent != "owl:Thing" && parent != "rdfs:Resource" {
+                    pending.push(parent.to_string());
+                }
+            }
+        }
+    }
+    Ok(scope)
+}
+
+fn ensure_property_is_not_derived(
+    conn: &Connection,
+    property: &str,
+    schema: Option<&crate::owl::validation_cache::ValidationSchemaSnapshot>,
+) -> Result<()> {
     if property.starts_with("rdfs:") || property == "foundation:hasIcon" {
+        return Ok(());
+    }
+
+    if let Some(metadata) = schema.and_then(|snapshot| snapshot.properties.get(property)) {
+        if let Some(description) = metadata.derived_reason {
+            return Err(OwlError::ValidationError(format!(
+                "Property '{}' is {} and cannot be set directly",
+                property, description
+            )));
+        }
         return Ok(());
     }
 
@@ -48,6 +87,221 @@ fn ensure_property_is_not_derived(conn: &Connection, property: &str) -> Result<(
 }
 
 impl Individual {
+    /// Validate and add several properties to the same individual in one OWL write.
+    ///
+    /// The caller owns the surrounding transaction. Every property is still
+    /// checked independently for system locks, derivation, domain, value/range,
+    /// one-of, datatype and cardinality constraints. Facts are asserted together
+    /// and `lastUpdatedAt` is touched once after the complete set is stored.
+    pub fn add_properties(
+        &self,
+        conn: &mut Connection,
+        properties: Vec<(String, Vec<Object>)>,
+        origin: &str,
+    ) -> Result<()> {
+        if properties.is_empty() {
+            return Err(OwlError::InvalidOperation(
+                "No properties provided".to_string(),
+            ));
+        }
+
+        let lock_started = std::time::Instant::now();
+        if properties
+            .iter()
+            .any(|(property, _)| property != "foundation:isSystemLocked")
+        {
+            // The lock value cannot change while this uncommitted batch is
+            // validated, so one entity-level check covers all ordinary props.
+            crate::owl::check_system_locked(conn, &self.iri, None)?;
+        }
+        let lock_ms = lock_started.elapsed().as_millis();
+        let validation_started = std::time::Instant::now();
+        let mut cardinality_ms = 0u128;
+
+        let types_result = query::get_by_entity_predicate(conn, &self.iri, rdf::TYPE)?;
+        if types_result.triples.is_empty() {
+            return Err(OwlError::NotFound(format!(
+                "Individual {} has no rdf:type",
+                self.iri
+            )));
+        }
+        let class_iris = types_result
+            .triples
+            .iter()
+            .filter_map(|triple| triple.object.as_iri())
+            .collect::<Vec<_>>();
+        let subject_is_property_def = class_iris
+            .iter()
+            .any(|iri| *iri == "owl:DatatypeProperty" || *iri == "owl:ObjectProperty");
+        let property_scope = if subject_is_property_def {
+            Some(std::collections::HashSet::new())
+        } else {
+            property_domain_scope(conn, &class_iris).ok()
+        };
+        let property_names: Vec<String> = properties
+            .iter()
+            .map(|(property, _)| property.clone())
+            .collect();
+        let schema_context = if conn.is_autocommit() {
+            None
+        } else {
+            crate::owl::validation_cache::snapshot(conn, &class_iris.iter().map(|v| v.to_string()).collect::<Vec<_>>(), &property_names).ok()
+        };
+        // If preparing the optimization context fails, defer to the existing
+        // per-property validator at its original point in the loop.
+        let cardinality_prepare_started = std::time::Instant::now();
+        let cardinality_context = schema_context.as_ref().map(|snapshot| &snapshot.cardinality);
+        let fallback_cardinality = if cardinality_context.is_none() {
+            crate::owl::cardinality::prepare_property_cardinality_context(
+                conn,
+                &self.iri,
+                &property_names,
+            )
+            .ok()
+        } else {
+            None
+        };
+        cardinality_ms += cardinality_prepare_started.elapsed().as_millis();
+
+        let mut seen = std::collections::HashSet::with_capacity(properties.len());
+        let mut triples = Vec::new();
+        let mut should_touch = false;
+
+        for (property, values) in properties {
+            if !seen.insert(property.clone()) {
+                return Err(OwlError::InvalidOperation(format!(
+                    "Property '{}' appears more than once in a batch",
+                    property
+                )));
+            }
+            if values.is_empty() {
+                return Err(OwlError::InvalidOperation(format!(
+                    "No values provided for property {}",
+                    property
+                )));
+            }
+
+            let is_meta_property =
+                property.starts_with("rdfs:") || property == "foundation:hasIcon";
+            let schema = schema_context.as_deref();
+            ensure_property_is_not_derived(conn, &property, schema)?;
+
+            if !is_meta_property && !subject_is_property_def {
+                let property_is_valid = if let Some(metadata) = schema.and_then(|snapshot| snapshot.properties.get(&property)) {
+                    metadata.domains.iter().any(|domain| {
+                        domain == "owl:Thing" || domain == "rdfs:Resource"
+                            || schema.is_some_and(|snapshot| snapshot.class_scope.contains(domain))
+                    })
+                } else { match (&property_scope, query::get_by_entity_predicate(conn, &property, "rdfs:domain")) {
+                    (Some(scope), Ok(domain_result)) => domain_result.triples.iter().any(|triple| {
+                        triple.object.as_iri().is_some_and(|domain| {
+                            domain == "owl:Thing"
+                                || domain == "rdfs:Resource"
+                                || scope.contains(domain)
+                        })
+                    }),
+                    _ => class_iris
+                        .iter()
+                        .any(|class_iri| Class::has_property(conn, class_iri, &property)),
+                }};
+
+                if !property_is_valid {
+                    let individual_class = class_iris.first().copied().unwrap_or("unknown");
+                    let property_exists = schema
+                        .and_then(|snapshot| snapshot.properties.get(&property))
+                        .map(|metadata| metadata.exists)
+                        .unwrap_or(Property::get(conn, &property)?.is_some());
+                    if !property_exists {
+                        let local_name = property.split(':').last().unwrap_or(&property);
+                        let hint = if local_name == "comment" {
+                            " To annotate with a comment, use rdfs:comment (annotation property, domain rdfs:Resource)."
+                        } else {
+                            ""
+                        };
+                        return Err(OwlError::NotFound(format!(
+                            "Property not found: {}.{}",
+                            property, hint
+                        )));
+                    }
+
+                    let domains: Vec<String> = schema
+                        .and_then(|snapshot| snapshot.properties.get(&property))
+                        .map(|metadata| metadata.domains.clone())
+                        .unwrap_or(query::get_by_entity_predicate(conn, &property, "rdfs:domain")?
+                            .triples.iter().filter_map(|triple| triple.object.as_iri().map(String::from)).collect());
+                    let domain_hint = if domains.is_empty() {
+                        " (no domain defined)".to_string()
+                    } else {
+                        format!(" (domain: {})", domains.join(", "))
+                    };
+                    return Err(OwlError::InvalidOperation(format!(
+                        "Property {}{} is not defined for {}. Use define_property to add {} to the domain, then retry.",
+                        property, domain_hint, individual_class, individual_class
+                    )));
+                }
+            }
+
+            if !is_meta_property {
+                Self::validate_value_type(conn, &property, &values, schema)?;
+                for value in &values {
+                    Self::validate_iri_exists(conn, &property, value)?;
+                    Self::validate_range_type(conn, &property, value, schema)?;
+                    Self::validate_one_of_constraint(conn, &property, value, schema)?;
+                    Self::validate_literal_datatype(&property, value)?;
+                }
+            }
+            if property == rdf::TYPE {
+                for value in &values {
+                    if let Some(class_iri) = value.as_iri() {
+                        Self::validate_disjointness(conn, &self.iri, class_iri)?;
+                    }
+                }
+            }
+
+            let cardinality_started = std::time::Instant::now();
+            if let Some(context) = cardinality_context.or(fallback_cardinality.as_ref()) {
+                context.validate(conn, &property, values.len())?;
+            } else {
+                crate::owl::cardinality::validate_property_cardinality(
+                    conn,
+                    &self.iri,
+                    &property,
+                    values.len(),
+                )?;
+            }
+            cardinality_ms += cardinality_started.elapsed().as_millis();
+
+            should_touch |= property != super::timestamps::LAST_UPDATED_AT;
+            triples.extend(
+                values
+                    .into_iter()
+                    .map(|value| Triple::new(&self.iri, &property, value)),
+            );
+        }
+        let validation_ms = validation_started.elapsed().as_millis();
+
+        let assert_started = std::time::Instant::now();
+        store::assert_triples(conn, &triples, origin)?;
+        let assert_ms = assert_started.elapsed().as_millis();
+        let touch_started = std::time::Instant::now();
+        if should_touch {
+            touch(conn, &self.iri);
+        }
+        let touch_ms = touch_started.elapsed().as_millis();
+        let total_ms = lock_ms + validation_ms + assert_ms + touch_ms;
+        if total_ms > 20 {
+            crate::diagnostics::log_backend(
+                "debug",
+                &format!(
+                    "[OWL] add_properties(count={}) total={}ms [lock={}ms validation={}ms cardinality={}ms assert={}ms touch={}ms]",
+                    seen.len(), total_ms, lock_ms, validation_ms, cardinality_ms, assert_ms, touch_ms
+                ),
+            );
+        }
+
+        Ok(())
+    }
+
     /// Assert individual with required metadata (label and icon)
     /// This is the recommended way to create individuals
     pub fn assert(
@@ -135,7 +389,7 @@ impl Individual {
         }
 
         let is_meta_property = property.starts_with("rdfs:") || property == "foundation:hasIcon";
-        ensure_property_is_not_derived(conn, property)?;
+        ensure_property_is_not_derived(conn, property, None)?;
         let t_formula = t0.elapsed().as_millis();
 
         let types_result = query::get_by_entity_predicate(conn, &self.iri, rdf::TYPE)?;
@@ -209,11 +463,11 @@ impl Individual {
         let t_has_prop = t0.elapsed().as_millis();
 
         if !is_meta_property {
-            Self::validate_value_type(conn, property, &values)?;
+            Self::validate_value_type(conn, property, &values, None)?;
             for value in &values {
                 Self::validate_iri_exists(conn, property, value)?;
-                Self::validate_range_type(conn, property, value)?;
-                Self::validate_one_of_constraint(conn, property, value)?;
+                Self::validate_range_type(conn, property, value, None)?;
+                Self::validate_one_of_constraint(conn, property, value, None)?;
                 Self::validate_literal_datatype(property, value)?;
             }
         }
@@ -281,7 +535,7 @@ impl Individual {
 
         if values.is_empty() {
             crate::owl::check_system_locked(conn, &self.iri, Some(property))?;
-            ensure_property_is_not_derived(conn, property)?;
+            ensure_property_is_not_derived(conn, property, None)?;
             crate::owl::cardinality::validate_property_cardinality(conn, &self.iri, property, 0)?;
             return Self::clear_property(conn, &self.iri, property, origin);
         }
@@ -384,11 +638,11 @@ impl Individual {
         }
 
         if !is_meta_property {
-            Self::validate_value_type(conn, property, &values)?;
+            Self::validate_value_type(conn, property, &values, None)?;
             for value in &values {
                 Self::validate_iri_exists(conn, property, value)?;
-                Self::validate_range_type(conn, property, value)?;
-                Self::validate_one_of_constraint(conn, property, value)?;
+                Self::validate_range_type(conn, property, value, None)?;
+                Self::validate_one_of_constraint(conn, property, value, None)?;
                 Self::validate_literal_datatype(property, value)?;
             }
         }

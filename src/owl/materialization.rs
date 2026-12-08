@@ -4,6 +4,7 @@
 //! Formula/aggregation workers use this narrow API after computing a result.
 
 use crate::eavto::{DbExecutor, Object, Triple};
+use rusqlite::params;
 
 /// The calculated-property metadata the caller resolved for this predicate.
 /// This explicit classification keeps the materialization path unavailable to
@@ -120,6 +121,209 @@ pub async fn write_computed_property_and_watermark(
         .map_err(|error| error.to_string())
 }
 
+/// Append a computed formula value and caller-owned provenance facts only when
+/// none of the dependencies read at `source_snapshot_tx` changed in between.
+/// Dependency identifiers are generic subject/predicate pairs. An empty
+/// subject checks the whole predicate, for dependencies whose affected owner
+/// cannot be narrowed from the formula definition. Domain meaning and
+/// provenance vocabulary remain owned by the caller.
+pub async fn write_computed_property_if_snapshot_current(
+    executor: &DbExecutor,
+    subject: String,
+    predicate: String,
+    value: String,
+    datatype: String,
+    source_snapshot_tx: i64,
+    dependencies: Vec<(String, String)>,
+    companion_facts: Vec<Triple>,
+    kind: ComputedPropertyKind,
+    formula_metadata_predicate: String,
+    aggregation_metadata_predicate: String,
+) -> Result<i64, String> {
+    if source_snapshot_tx < 0 {
+        return Err("calculated-property source snapshot cannot be negative".into());
+    }
+    let calculated_metadata_predicate = match kind {
+        ComputedPropertyKind::Formula => formula_metadata_predicate,
+        ComputedPropertyKind::Aggregation => aggregation_metadata_predicate,
+    };
+    executor
+        .write(move |conn| {
+            if crate::eavto::query::current_snapshot_tx(conn)
+                .map_err(|error| error.to_string())?
+                < source_snapshot_tx
+            {
+                return Err("calculated-property source snapshot is in the future".into());
+            }
+            for (dependency_subject, dependency_predicate) in &dependencies {
+                let changed: bool = if dependency_subject.is_empty() {
+                    conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                        params![dependency_predicate, source_snapshot_tx],
+                        |row| row.get(0),
+                    )
+                } else {
+                    conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM triples WHERE subject=?1 AND predicate=?2 AND tx>?3 LIMIT 1)",
+                        params![dependency_subject, dependency_predicate, source_snapshot_tx],
+                        |row| row.get(0),
+                    )
+                }
+                .map_err(|error| error.to_string())?;
+                if changed {
+                    return Err(format!("calculated-property snapshot conflict for {dependency_subject} / {dependency_predicate}"));
+                }
+            }
+            let metadata = crate::eavto::query::get_by_entity_predicate(
+                conn,
+                &predicate,
+                &calculated_metadata_predicate,
+            )
+            .map_err(|error| error.to_string())?;
+            if metadata.triples.is_empty() {
+                return Err(format!(
+                    "Property '{}' is not marked as the requested calculated property type",
+                    predicate
+                ));
+            }
+            let mut facts = companion_facts;
+            facts.push(Triple::new(
+                &subject,
+                &predicate,
+                Object::Literal {
+                    value,
+                    datatype: Some(datatype),
+                    language: None,
+                },
+            ));
+            crate::owl::assert_raw_triples(conn, &facts, "formula_worker")
+                .map(|tx| tx.to_string())
+        })
+        .await?
+        .parse::<i64>()
+        .map_err(|error| error.to_string())
+}
+
+/// Persist a calculated-property state for the exact source snapshot that was
+/// evaluated. `value` is absent when an input is not available. In that case,
+/// any prior materialized value is retracted in the same transaction as the
+/// state marker, so readers never mistake a stale value for a current result.
+/// The state predicate and companion facts are caller-owned vocabulary.
+pub async fn write_computed_property_state_if_snapshot_current(
+    executor: &DbExecutor,
+    subject: String,
+    predicate: String,
+    value: Option<(String, String)>,
+    state_subject: String,
+    state_predicate: String,
+    state: String,
+    source_snapshot_tx: i64,
+    dependencies: Vec<(String, String)>,
+    mut companion_facts: Vec<Triple>,
+    kind: ComputedPropertyKind,
+    formula_metadata_predicate: String,
+    aggregation_metadata_predicate: String,
+) -> Result<i64, String> {
+    if source_snapshot_tx < 0 {
+        return Err("calculated-property source snapshot cannot be negative".into());
+    }
+    let calculated_metadata_predicate = match kind {
+        ComputedPropertyKind::Formula => formula_metadata_predicate,
+        ComputedPropertyKind::Aggregation => aggregation_metadata_predicate,
+    };
+    executor.write(move |conn| {
+        crate::eavto::store::with_transaction(conn, |conn| {
+            if crate::eavto::query::current_snapshot_tx(conn)
+                .map_err(|error| error.to_string())? < source_snapshot_tx
+            {
+                return Err("calculated-property source snapshot is in the future".into());
+            }
+            for (dependency_subject, dependency_predicate) in &dependencies {
+                let changed: bool = if dependency_subject.is_empty() {
+                    conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                        params![dependency_predicate, source_snapshot_tx],
+                        |row| row.get(0),
+                    )
+                } else {
+                    conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM triples WHERE subject=?1 AND predicate=?2 AND tx>?3 LIMIT 1)",
+                        params![dependency_subject, dependency_predicate, source_snapshot_tx],
+                        |row| row.get(0),
+                    )
+                }.map_err(|error| error.to_string())?;
+                if changed {
+                    return Err(format!("calculated-property snapshot conflict for {dependency_subject} / {dependency_predicate}"));
+                }
+            }
+            let metadata = crate::eavto::query::get_by_entity_predicate(
+                conn,
+                &predicate,
+                &calculated_metadata_predicate,
+            ).map_err(|error| error.to_string())?;
+            if metadata.triples.is_empty() {
+                return Err(format!("Property '{}' is not marked as the requested calculated property type", predicate));
+            }
+
+            if let Some((value, datatype)) = value {
+                companion_facts.push(Triple::new(
+                    &subject,
+                    &predicate,
+                    Object::Literal { value, datatype: Some(datatype), language: None },
+                ));
+            } else {
+                let prior = crate::eavto::query::get_by_entity_predicate(conn, &subject, &predicate)
+                    .map_err(|error| error.to_string())?;
+                if !prior.triples.is_empty() {
+                    crate::eavto::store::retract_triples(conn, &prior.triples, "formula_worker")
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+            companion_facts.push(Triple::new(
+                &state_subject,
+                &state_predicate,
+                Object::Literal { value: state, datatype: Some("xsd:string".into()), language: None },
+            ));
+            crate::owl::assert_raw_triples(conn, &companion_facts, "formula_worker")
+                .map(|tx| tx.to_string())
+                .map_err(|error| error.to_string())
+        })
+    }).await?.parse::<i64>().map_err(|error| error.to_string())
+}
+
+/// Reports whether any immutable fact for the supplied dependency keys was
+/// appended after a materialization snapshot. Retractions are rows too, so
+/// this check catches removals as well as additions and replacements.
+pub fn dependencies_changed_since(
+    conn: &rusqlite::Connection,
+    source_snapshot_tx: i64,
+    dependencies: &[(Option<String>, String)],
+) -> Result<bool, String> {
+    if source_snapshot_tx < 0 {
+        return Err("calculated-property source snapshot cannot be negative".into());
+    }
+    for (subject, predicate) in dependencies {
+        let changed: bool = if let Some(subject) = subject {
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM triples WHERE subject=?1 AND predicate=?2 AND tx>?3 LIMIT 1)",
+                params![subject, predicate, source_snapshot_tx],
+                |row| row.get(0),
+            )
+        } else {
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                params![predicate, source_snapshot_tx],
+                |row| row.get(0),
+            )
+        }
+        .map_err(|error| error.to_string())?;
+        if changed {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +430,130 @@ mod tests {
         assert_eq!(pair.0[0].object.as_literal().as_deref(), Some("43"));
         assert_eq!(pair.1[0].object.as_literal().as_deref(), Some("100"));
         let _ = notify_rx.try_recv().unwrap();
+    }
+
+    #[tokio::test]
+    async fn awaiting_input_retracts_old_value_and_persists_state_with_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("awaiting_materialization.db");
+        let conn = initialize_db(&path).unwrap();
+        let executor = DbExecutor::new_with_notify(conn, PathBuf::from(&path), None);
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[Triple::new(
+                "test:computed", "test:formula", Object::Literal {
+                    value: "{{test:input}} + 1".into(), datatype: Some("xsd:string".into()), language: None,
+                },
+            )], "test").map(|_| String::new())
+        }).await.unwrap();
+
+        let marker_facts = |snapshot| vec![
+            Triple::new("test:materialization", "rdf:type", Object::Iri("test:Materialization".into())),
+            Triple::new("test:materialization", "test:sourceSnapshotTx", Object::Integer(snapshot)),
+        ];
+        write_computed_property_state_if_snapshot_current(
+            &executor, "test:instance".into(), "test:computed".into(),
+            Some(("7".into(), "xsd:integer".into())),
+            "test:materialization".into(), "test:state".into(), "current".into(), 0,
+            vec![], marker_facts(0), ComputedPropertyKind::Formula,
+            "test:formula".into(), "test:aggregation".into(),
+        ).await.unwrap();
+
+        let snapshot = executor.current_snapshot_tx().await.unwrap();
+        write_computed_property_state_if_snapshot_current(
+            &executor, "test:instance".into(), "test:computed".into(), None,
+            "test:materialization".into(), "test:state".into(), "awaiting_input".into(), snapshot,
+            vec![], marker_facts(snapshot), ComputedPropertyKind::Formula,
+            "test:formula".into(), "test:aggregation".into(),
+        ).await.unwrap();
+
+        let (value, state) = executor.read(|conn| {
+            let value = query::get_by_entity_predicate(conn, "test:instance", "test:computed")
+                .map_err(|error| error.to_string())?.triples;
+            let state = query::get_by_entity_predicate(conn, "test:materialization", "test:state")
+                .map_err(|error| error.to_string())?.triples;
+            Ok((value, state))
+        }).await.unwrap();
+        assert!(value.is_empty());
+        assert_eq!(state.last().unwrap().object.as_literal().as_deref(), Some("awaiting_input"));
+    }
+
+    #[tokio::test]
+    async fn formula_snapshot_conflicts_retry_and_commit_result_with_provenance() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("formula-snapshot.db");
+        let conn = initialize_db(&path).unwrap();
+        let executor = DbExecutor::new_with_notify(conn, PathBuf::from(&path), None);
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[Triple::new(
+                "test:computed", "test:formula", Object::Literal {
+                    value: "{{test:input}} * 2".into(), datatype: Some("xsd:string".into()), language: None,
+                }
+            )], "test").map(|_| String::new())
+        }).await.unwrap();
+        let stale_snapshot = executor.current_snapshot_tx().await.unwrap();
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[Triple::new(
+                "test:instance", "test:input", Object::Integer(7)
+            )], "test").map(|_| String::new())
+        }).await.unwrap();
+
+        let stale = write_computed_property_if_snapshot_current(
+            &executor,
+            "test:instance".into(),
+            "test:computed".into(),
+            "12".into(),
+            "xsd:integer".into(),
+            stale_snapshot,
+            vec![("test:instance".into(), "test:input".into())],
+            vec![Triple::new("test:materialization", "test:sourceSnapshotTx", Object::Integer(stale_snapshot))],
+            ComputedPropertyKind::Formula,
+            "test:formula".into(),
+            "test:aggregation".into(),
+        ).await.unwrap_err();
+        assert!(stale.starts_with("calculated-property snapshot conflict"));
+
+        let fresh_snapshot = executor.current_snapshot_tx().await.unwrap();
+        let write_tx = write_computed_property_if_snapshot_current(
+            &executor,
+            "test:instance".into(),
+            "test:computed".into(),
+            "14".into(),
+            "xsd:integer".into(),
+            fresh_snapshot,
+            vec![("test:instance".into(), "test:input".into())],
+            vec![Triple::new("test:materialization", "test:sourceSnapshotTx", Object::Integer(fresh_snapshot))],
+            ComputedPropertyKind::Formula,
+            "test:formula".into(),
+            "test:aggregation".into(),
+        ).await.unwrap();
+        let pair = executor.read(|conn| {
+            let result = query::get_by_entity_predicate(conn, "test:instance", "test:computed")
+                .map_err(|error| error.to_string())?.triples;
+            let stamp = query::get_by_entity_predicate(conn, "test:materialization", "test:sourceSnapshotTx")
+                .map_err(|error| error.to_string())?.triples;
+            Ok((result, stamp))
+        }).await.unwrap();
+        assert_eq!(pair.0[0].tx, write_tx);
+        assert_eq!(pair.1[0].tx, write_tx);
+        assert_eq!(pair.0[0].object.as_literal().as_deref(), Some("14"));
+        assert_eq!(pair.1[0].object.as_literal().and_then(|value| value.parse::<i64>().ok()), Some(fresh_snapshot));
+
+        executor.write(|conn| {
+            conn.execute(
+                "INSERT INTO transactions (origin, created_at) VALUES ('test-retraction', 0)",
+                [],
+            ).map_err(|error| error.to_string())?;
+            let tx = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO triples (subject,predicate,object_value,object_type,object_datatype,object_integer,origin_id,tx,created_at,retracted,is_current) VALUES ('test:instance','test:input','7','literal','xsd:integer',7,1,?1,0,1,0)",
+                [tx],
+            ).map_err(|error| error.to_string())?;
+            Ok(String::new())
+        }).await.unwrap();
+        let changed = executor.read(move |conn| {
+            dependencies_changed_since(conn, fresh_snapshot, &[(Some("test:instance".into()), "test:input".into())])
+        }).await.unwrap();
+        assert!(changed, "a retraction must invalidate the prior source snapshot");
     }
 
     #[test]

@@ -670,11 +670,11 @@ fn demote_superseded(
     predicate: &str,
     tx_id: i64,
 ) -> rusqlite::Result<usize> {
-    tx.execute(
+    tx.prepare_cached(
         "UPDATE triples SET is_current = 0
          WHERE subject = ?1 AND predicate = ?2 AND is_current = 1 AND tx < ?3",
-        rusqlite::params![subject, predicate, tx_id],
-    )
+    )?
+    .execute(rusqlite::params![subject, predicate, tx_id])
 }
 
 /// Represents an existing active triple row fetched from the DB for comparison.
@@ -695,7 +695,7 @@ fn fetch_existing_rows(
     subject: &str,
     predicate: &str,
 ) -> rusqlite::Result<Vec<ExistingRow>> {
-    let mut stmt = tx.prepare(
+    let mut stmt = tx.prepare_cached(
         "SELECT object, object_value, object_datatype, object_language,
                 object_integer, object_number, object_boolean
          FROM triples
@@ -976,13 +976,13 @@ fn insert_triple(
 
     let object_type = triple.object.object_type();
 
-    let result = tx.execute(
+    let result = tx.prepare_cached(
         "INSERT INTO triples (
             subject, predicate, object, object_value, object_datatype, object_language,
             object_type, object_number, object_integer, object_boolean,
             tx, origin_id, retracted, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
-        rusqlite::params![
+    )?.execute(rusqlite::params![
             &triple.subject,
             &triple.predicate,
             object,
@@ -996,8 +996,7 @@ fn insert_triple(
             tx_id,
             origin_id,
             created_at,
-        ],
-    );
+        ]);
 
     if let Err(e) = result {
         log_backend(

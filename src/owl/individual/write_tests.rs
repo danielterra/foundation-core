@@ -2083,6 +2083,300 @@ fn test_append_property_respects_max_cardinality() {
     );
 }
 
+#[test]
+fn test_add_properties_matches_sequential_cardinality_and_validation_order() {
+    use crate::owl::cardinality::{set_class_cardinality_restrictions, PropertyRestriction};
+
+    let mut conn = setup_test_db();
+    let base = Class::new("foundation:BatchBase");
+    base.assert(
+        &mut conn,
+        ClassType::OwlClass,
+        "Batch base",
+        "https://example.com/base.svg",
+        None,
+        "test",
+    )
+    .unwrap();
+    let child = Class::new("foundation:BatchChild");
+    child
+        .assert(
+            &mut conn,
+            ClassType::OwlClass,
+            "Batch child",
+            "https://example.com/child.svg",
+            Some("foundation:BatchBase"),
+            "test",
+        )
+        .unwrap();
+
+    for (iri, label) in [
+        ("foundation:batchA", "A"),
+        ("foundation:batchB", "B"),
+    ] {
+        Property::new(iri)
+            .assert(
+                &mut conn,
+                PropertyType::DatatypeProperty,
+                label,
+                None,
+                &["foundation:BatchBase"],
+                Some("xsd:string"),
+                None,
+                "test",
+            )
+            .unwrap();
+    }
+    set_class_cardinality_restrictions(
+        &mut conn,
+        "foundation:BatchBase",
+        &[PropertyRestriction {
+            property_iri: "foundation:batchA",
+            min: None,
+            max: Some(1),
+        }],
+        "test",
+    )
+    .unwrap();
+    set_class_cardinality_restrictions(
+        &mut conn,
+        "foundation:BatchChild",
+        &[PropertyRestriction {
+            property_iri: "foundation:batchB",
+            min: None,
+            max: Some(1),
+        }],
+        "test",
+    )
+    .unwrap();
+
+    for iri in ["foundation:batchSubject", "foundation:sequentialSubject"] {
+        Individual::new(iri)
+            .assert(
+                &mut conn,
+                "foundation:BatchChild",
+                iri,
+                "https://example.com/child.svg",
+                "test",
+            )
+            .unwrap();
+    }
+
+    let first_value = || Object::Literal {
+        value: "one".to_string(),
+        datatype: Some("xsd:string".to_string()),
+        language: None,
+    };
+    // The first property violates its inherited maximum. The later property
+    // also has the wrong value type; batching must report the same first error
+    // as sequential add_property calls.
+    let batch_error = Individual::new("foundation:batchSubject")
+        .add_properties(
+            &mut conn,
+            vec![
+                ("foundation:batchA".to_string(), vec![first_value(), first_value()]),
+                (
+                    "foundation:batchB".to_string(),
+                    vec![Object::Iri("foundation:unexpected".to_string())],
+                ),
+            ],
+            "test",
+        )
+        .unwrap_err();
+    let sequential_error = Individual::new("foundation:sequentialSubject")
+        .add_property(
+            &mut conn,
+            "foundation:batchA",
+            vec![first_value(), first_value()],
+            "test",
+        )
+        .unwrap_err();
+    assert_eq!(format!("{batch_error:?}"), format!("{sequential_error:?}"));
+
+    // Both an inherited restriction and a direct restriction on another
+    // property are honored together in a valid multi-property batch.
+    Individual::new("foundation:validBatchSubject")
+        .assert(
+            &mut conn,
+            "foundation:BatchChild",
+            "valid batch",
+            "https://example.com/child.svg",
+            "test",
+        )
+        .unwrap();
+    Individual::new("foundation:validBatchSubject")
+        .add_properties(
+            &mut conn,
+            vec![
+                ("foundation:batchA".to_string(), vec![first_value()]),
+                ("foundation:batchB".to_string(), vec![first_value()]),
+            ],
+            "test",
+        )
+        .unwrap();
+}
+
+#[test]
+fn test_add_properties_matches_sequential_range_and_lock_errors() {
+    let mut conn = setup_test_db();
+    for (iri, label) in [
+        ("foundation:RangeOwner", "Range owner"),
+        ("foundation:AllowedTarget", "Allowed target"),
+        ("foundation:WrongTarget", "Wrong target"),
+    ] {
+        Class::new(iri)
+            .assert(
+                &mut conn,
+                ClassType::OwlClass,
+                label,
+                "https://example.com/class.svg",
+                None,
+                "test",
+            )
+            .unwrap();
+    }
+    Property::new("foundation:rangeLink")
+        .assert(
+            &mut conn,
+            PropertyType::ObjectProperty,
+            "range link",
+            None,
+            &["foundation:RangeOwner"],
+            Some("foundation:AllowedTarget"),
+            None,
+            "test",
+        )
+        .unwrap();
+
+    for (iri, class_iri) in [
+        ("foundation:rangeBatch", "foundation:RangeOwner"),
+        ("foundation:rangeSequential", "foundation:RangeOwner"),
+        ("foundation:wrongTarget", "foundation:WrongTarget"),
+        ("foundation:lockedBatch", "foundation:RangeOwner"),
+        ("foundation:lockedSequential", "foundation:RangeOwner"),
+    ] {
+        Individual::new(iri)
+            .assert(
+                &mut conn,
+                class_iri,
+                iri,
+                "https://example.com/class.svg",
+                "test",
+            )
+            .unwrap();
+    }
+
+    let range_batch_error = Individual::new("foundation:rangeBatch")
+        .add_properties(
+            &mut conn,
+            vec![(
+                "foundation:rangeLink".to_string(),
+                vec![Object::Iri("foundation:wrongTarget".to_string())],
+            )],
+            "test",
+        )
+        .unwrap_err();
+    let range_sequential_error = Individual::new("foundation:rangeSequential")
+        .add_property(
+            &mut conn,
+            "foundation:rangeLink",
+            vec![Object::Iri("foundation:wrongTarget".to_string())],
+            "test",
+        )
+        .unwrap_err();
+    assert_eq!(
+        format!("{range_batch_error:?}"),
+        format!("{range_sequential_error:?}")
+    );
+
+    crate::owl::individual::set_system_locked(&mut conn, "foundation:lockedBatch", true).unwrap();
+    crate::owl::individual::set_system_locked(&mut conn, "foundation:lockedSequential", true)
+        .unwrap();
+    let lock_batch_error = Individual::new("foundation:lockedBatch")
+        .add_properties(
+            &mut conn,
+            vec![(
+                "foundation:rangeLink".to_string(),
+                vec![Object::Iri("foundation:wrongTarget".to_string())],
+            )],
+            "test",
+        )
+        .unwrap_err();
+    let lock_sequential_error = Individual::new("foundation:lockedSequential")
+        .add_property(
+            &mut conn,
+            "foundation:rangeLink",
+            vec![Object::Iri("foundation:wrongTarget".to_string())],
+            "test",
+        )
+        .unwrap_err();
+    for error in [lock_batch_error, lock_sequential_error] {
+        assert!(matches!(error, OwlError::InvalidOperation(ref message) if message.contains("is system-locked and cannot be modified")));
+    }
+}
+
+#[test]
+fn test_add_properties_accepts_blank_node_domain_inherited_by_class() {
+    let mut conn = setup_test_db();
+    Class::new("foundation:BlankDomainOwner")
+        .assert(
+            &mut conn,
+            ClassType::OwlClass,
+            "Blank domain owner",
+            "https://example.com/class.svg",
+            None,
+            "test",
+        )
+        .unwrap();
+    store::assert_triples(
+        &mut conn,
+        &[Triple::new(
+            "foundation:BlankDomainOwner",
+            "rdfs:subClassOf",
+            Object::Blank("_:domainExpression".to_string()),
+        )],
+        "test",
+    )
+    .unwrap();
+    Property::new("foundation:blankDomainValue")
+        .assert(
+            &mut conn,
+            PropertyType::DatatypeProperty,
+            "blank domain value",
+            None,
+            &["_:domainExpression"],
+            Some("xsd:string"),
+            None,
+            "test",
+        )
+        .unwrap();
+    let entity = Individual::new("foundation:blankDomainOwnerInstance");
+    entity
+        .assert(
+            &mut conn,
+            "foundation:BlankDomainOwner",
+            "blank domain instance",
+            "https://example.com/class.svg",
+            "test",
+        )
+        .unwrap();
+
+    entity
+        .add_properties(
+            &mut conn,
+            vec![(
+                "foundation:blankDomainValue".to_string(),
+                vec![Object::Literal {
+                    value: "accepted".to_string(),
+                    datatype: Some("xsd:string".to_string()),
+                    language: None,
+                }],
+            )],
+            "test",
+        )
+        .unwrap();
+}
+
 // ── add_iri_value ─────────────────────────────────────────────────────────────
 
 #[test]

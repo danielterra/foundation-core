@@ -363,6 +363,194 @@ fn get_class_cardinality_restrictions_inner(
     Ok(restrictions)
 }
 
+/// Per-call cardinality metadata for a property batch. It contains only the
+/// restrictions relevant to the supplied predicates and never survives a write.
+pub(crate) struct PropertyCardinalityContext {
+    restrictions_by_property: std::collections::HashMap<String, Vec<CardinalityRestriction>>,
+}
+
+/// Prepare restrictions for several properties while walking each assigned
+/// class hierarchy once. Callers still validate each property's count at its
+/// original point in the write-validation sequence.
+pub(crate) fn prepare_property_cardinality_context(
+    conn: &Connection,
+    individual_iri: &str,
+    properties: &[String],
+) -> Result<PropertyCardinalityContext> {
+    if properties.is_empty() {
+        return Ok(PropertyCardinalityContext {
+            restrictions_by_property: std::collections::HashMap::new(),
+        });
+    }
+
+    let types_result = query::get_by_entity_predicate(conn, individual_iri, "rdf:type")?;
+    if types_result.triples.is_empty() {
+        return Ok(PropertyCardinalityContext {
+            restrictions_by_property: std::collections::HashMap::new(),
+        });
+    }
+
+    let wanted: std::collections::HashSet<&str> = properties.iter().map(String::as_str).collect();
+    let mut restrictions_by_property: std::collections::HashMap<String, Vec<CardinalityRestriction>> =
+        std::collections::HashMap::new();
+
+    for type_triple in &types_result.triples {
+        let Some(class_iri) = type_triple.object.as_iri() else { continue };
+        if !class_iri.starts_with("foundation:") {
+            continue;
+        }
+        let mut visited = std::collections::HashSet::new();
+        let restrictions = get_class_cardinality_restrictions_for_properties(
+            conn,
+            class_iri,
+            &mut visited,
+            &wanted,
+        )?;
+        for restriction in restrictions {
+            restrictions_by_property
+                .entry(restriction.property_iri.clone())
+                .or_default()
+                .push(restriction);
+        }
+    }
+
+    Ok(PropertyCardinalityContext {
+        restrictions_by_property,
+    })
+}
+
+/// Prepare cardinality metadata from an already loaded class set for a
+/// validation snapshot. This avoids another rdf:type read in batch writes.
+pub(crate) fn prepare_property_cardinality_context_for_classes(
+    conn: &Connection,
+    class_iris: &[String],
+    properties: &[String],
+) -> Result<PropertyCardinalityContext> {
+    if properties.is_empty() {
+        return Ok(PropertyCardinalityContext {
+            restrictions_by_property: std::collections::HashMap::new(),
+        });
+    }
+
+    let wanted: std::collections::HashSet<&str> = properties.iter().map(String::as_str).collect();
+    let mut restrictions_by_property = std::collections::HashMap::new();
+    for class_iri in class_iris {
+        if !class_iri.starts_with("foundation:") {
+            continue;
+        }
+        let mut visited = std::collections::HashSet::new();
+        for restriction in get_class_cardinality_restrictions_for_properties(
+            conn,
+            class_iri,
+            &mut visited,
+            &wanted,
+        )? {
+            restrictions_by_property
+                .entry(restriction.property_iri.clone())
+                .or_insert_with(Vec::new)
+                .push(restriction);
+        }
+    }
+
+    Ok(PropertyCardinalityContext {
+        restrictions_by_property,
+    })
+}
+
+impl PropertyCardinalityContext {
+    pub(crate) fn validate(
+        &self,
+        conn: &Connection,
+        property_iri: &str,
+        new_value_count: usize,
+    ) -> Result<()> {
+        if let Some(restrictions) = self.restrictions_by_property.get(property_iri) {
+            for restriction in restrictions {
+                if restriction.is_violated(new_value_count) {
+                    let label_result = query::get_by_entity_predicate(conn, property_iri, "rdfs:label")?;
+                    let label = label_result
+                        .triples
+                        .first()
+                        .and_then(|triple| triple.object.as_literal());
+                    return Err(OwlError::CardinalityViolation(
+                        restriction.violation_message(new_value_count, label.as_deref()),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn get_class_cardinality_restrictions_for_properties(
+    conn: &Connection,
+    class_iri: &str,
+    visited: &mut std::collections::HashSet<String>,
+    property_filter: &std::collections::HashSet<&str>,
+) -> Result<Vec<CardinalityRestriction>> {
+    if !visited.insert(class_iri.to_string()) {
+        return Ok(Vec::new());
+    }
+
+    let mut restrictions = Vec::new();
+    let mut seen_properties = std::collections::HashSet::new();
+    let subclass_result = query::get_by_entity_predicate(conn, class_iri, "rdfs:subClassOf")?;
+    let mut parent_iris = Vec::new();
+
+    for triple in &subclass_result.triples {
+        let Some(node) = triple.object.as_iri() else { continue };
+        if node.starts_with("_:") {
+            let type_result = query::get_by_entity_predicate(conn, node, "rdf:type")?;
+            if !type_result.triples.iter().any(|t| t.object.as_iri() == Some(owl::RESTRICTION)) {
+                continue;
+            }
+            let prop_result = query::get_by_entity_predicate(conn, node, owl::ON_PROPERTY)?;
+            let Some(property_iri) = prop_result.triples.first().and_then(|t| t.object.as_iri()) else {
+                continue;
+            };
+            if !property_filter.contains(property_iri) {
+                continue;
+            }
+
+            let parse_bound = |predicate: &str| -> Result<Option<u32>> {
+                let result = query::get_by_entity_predicate(conn, node, predicate)?;
+                Ok(result.triples.first().and_then(|t| match &t.object {
+                    crate::eavto::Object::Integer(value) => Some(*value as u32),
+                    _ => None,
+                }))
+            };
+            seen_properties.insert(property_iri.to_string());
+            restrictions.push(CardinalityRestriction {
+                property_iri: property_iri.to_string(),
+                exact: parse_bound(owl::CARDINALITY)?,
+                min: parse_bound(owl::MIN_CARDINALITY)?,
+                max: parse_bound(owl::MAX_CARDINALITY)?,
+            });
+        } else {
+            parent_iris.push(node.to_string());
+        }
+    }
+
+    if parent_iris.is_empty() && class_iri != "owl:Thing" {
+        parent_iris.push("owl:Thing".to_string());
+    }
+    for parent_iri in parent_iris {
+        let inherited = get_class_cardinality_restrictions_for_properties(
+            conn,
+            &parent_iri,
+            visited,
+            property_filter,
+        )?;
+        for restriction in inherited {
+            if !seen_properties.contains(&restriction.property_iri) {
+                seen_properties.insert(restriction.property_iri.clone());
+                restrictions.push(restriction);
+            }
+        }
+    }
+    Ok(restrictions)
+}
+
 /// Validate cardinality constraints for an individual
 ///
 /// Returns Ok(()) if all constraints are satisfied, or an error describing the violation

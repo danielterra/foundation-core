@@ -14,6 +14,7 @@ pub mod query_property;
 pub mod search;
 mod thing;
 pub mod vocabulary;
+pub(crate) mod validation_cache;
 
 pub use graph_config::{get_graph_node_type_config, load_graph_node_groups, GraphNodeTypeConfig};
 
@@ -46,6 +47,7 @@ pub use crate::eavto::query::{
     PredicateReplayTransaction,
 };
 pub use crate::eavto::query::{RecentRelatedSubject, RecordListCursor, RecordListKeysetPage};
+pub use crate::eavto::query::{IntegerRelationPage, IntegerRelationPageItem};
 pub use crate::eavto::query::{SingleReferenceCandidate, SingleReferenceCandidates};
 pub use crate::eavto::Connection;
 pub use crate::eavto::DbExecutor;
@@ -565,6 +567,26 @@ pub fn page_relation_by_datetime_as_of(
         failed_status,
     )
     .map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
+}
+
+/// Keyset page over current relation members ordered by a generic integer property.
+/// Results are newest-first, with subject IRI as a stable tie-breaker.
+#[allow(clippy::too_many_arguments)]
+pub fn page_relation_by_integer_as_of(
+    conn: &Connection,
+    membership_predicate: &str,
+    membership_object: &str,
+    filter_predicate: &str,
+    filter_object: &str,
+    integer_predicate: &str,
+    snapshot_tx: i64,
+    after: Option<(i64, &str)>,
+    limit: usize,
+) -> std::result::Result<IntegerRelationPage, String> {
+    crate::eavto::query::page_relation_by_integer_as_of(
+        conn, membership_predicate, membership_object, filter_predicate, filter_object,
+        integer_predicate, snapshot_tx, after, limit,
+    ).map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
 }
 
 /// Stable keyset page over objects referenced by an owner through a relation.

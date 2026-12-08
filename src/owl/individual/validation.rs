@@ -85,20 +85,29 @@ impl Individual {
         conn: &Connection,
         property: &str,
         values: &[Object],
+        schema: Option<&crate::owl::validation_cache::ValidationSchemaSnapshot>,
     ) -> Result<()> {
         use crate::owl::{Property, PropertyType};
 
-        let prop = match Property::get(conn, property)? {
-            Some(p) => p,
-            None => return Ok(()),
+        let cached = schema.and_then(|snapshot| snapshot.properties.get(property));
+        let (property_type, ranges) = match cached {
+            Some(meta) if !meta.exists => return Ok(()),
+            Some(meta) => (meta.property_type, meta.ranges.clone()),
+            None => {
+                let prop = match Property::get(conn, property)? {
+                    Some(property) => property,
+                    None => return Ok(()),
+                };
+                (Some(prop.property_type), prop.ranges)
+            }
         };
 
-        match prop.property_type {
-            PropertyType::ObjectProperty => {
+        match property_type {
+            Some(PropertyType::ObjectProperty) => {
                 for value in values {
                     if value.as_iri().is_none() {
-                        let range_hint = if !prop.ranges.is_empty() {
-                            format!(" (expected an IRI of type {})", prop.ranges.join(" or "))
+                        let range_hint = if !ranges.is_empty() {
+                            format!(" (expected an IRI of type {})", ranges.join(" or "))
                         } else {
                             " (expected an IRI)".to_string()
                         };
@@ -111,11 +120,11 @@ impl Individual {
                     }
                 }
             }
-            PropertyType::DatatypeProperty => {
+            Some(PropertyType::DatatypeProperty) => {
                 for value in values {
                     if value.as_iri().is_some() {
-                        let range_hint = if !prop.ranges.is_empty() {
-                            format!(" (expected a {} literal)", prop.ranges.join(" or "))
+                        let range_hint = if !ranges.is_empty() {
+                            format!(" (expected a {} literal)", ranges.join(" or "))
                         } else {
                             " (expected a literal value)".to_string()
                         };
@@ -193,19 +202,27 @@ impl Individual {
         conn: &Connection,
         property: &str,
         value: &Object,
+        schema: Option<&crate::owl::validation_cache::ValidationSchemaSnapshot>,
     ) -> Result<()> {
         let value_iri = match value.as_iri() {
             Some(iri) => iri,
             None => return Ok(()),
         };
 
-        let range_result = query::get_by_entity_predicate(conn, property, rdfs::RANGE)?;
-        let range_class = match range_result.triples.first() {
-            Some(triple) => match triple.object.as_iri() {
-                Some(iri) if iri != "owl:Thing" => iri.to_string(),
-                _ => return Ok(()),
-            },
-            None => return Ok(()),
+        let cached = schema.and_then(|snapshot| snapshot.properties.get(property));
+        let range_class = match cached {
+            Some(meta) => meta.first_range.clone(),
+            None => {
+                let range_result = query::get_by_entity_predicate(conn, property, rdfs::RANGE)?;
+                range_result
+                    .triples
+                    .first()
+                    .and_then(|triple| triple.object.as_iri().map(str::to_string))
+            }
+        };
+        let range_class = match range_class.as_deref() {
+            Some(iri) if iri != "owl:Thing" => iri,
+            _ => return Ok(()),
         };
 
         let types_result = query::get_by_entity_predicate(conn, value_iri, rdf::TYPE)?;
@@ -216,10 +233,22 @@ impl Individual {
             .map(|s| s.to_string())
             .collect();
 
-        if value_types
-            .iter()
-            .any(|t| is_subclass_of_or_equal(conn, t, &range_class))
-        {
+        let is_in_range = schema
+            .and_then(|_| crate::owl::validation_cache::snapshot(conn, &value_types, &[]).ok())
+            .map(|snapshot| {
+                value_types.iter().any(|class_iri| {
+                    snapshot
+                        .class_ancestors
+                        .get(class_iri)
+                        .is_some_and(|ancestors| ancestors.contains(range_class))
+                })
+            })
+            .unwrap_or_else(|| {
+                value_types
+                    .iter()
+                    .any(|t| is_subclass_of_or_equal(conn, t, range_class))
+            });
+        if is_in_range {
             return Ok(());
         }
 
@@ -241,6 +270,7 @@ impl Individual {
         conn: &Connection,
         property: &str,
         value: &Object,
+        schema: Option<&crate::owl::validation_cache::ValidationSchemaSnapshot>,
     ) -> Result<()> {
         use crate::owl::vocabulary::{owl, rdfs};
 
@@ -249,6 +279,23 @@ impl Individual {
             Some(iri) => iri,
             None => return Ok(()), // Literals are not constrained by owl:oneOf
         };
+
+        if let Some(meta) = schema.and_then(|snapshot| snapshot.properties.get(property)) {
+            if let Some(allowed_values) = &meta.one_of_values {
+                if !allowed_values.contains(&value_iri.to_string()) {
+                    let allowed = allowed_values.join(", ");
+                    let msg = format!(
+                        "Value '{}' is not allowed for property '{}'.",
+                        value_iri, property,
+                    );
+                    return Err(OwlError::ValidationError(format!(
+                        "{} Allowed values: {}",
+                        msg, allowed
+                    )));
+                }
+            }
+            return Ok(());
+        }
 
         let range_result = query::get_by_entity_predicate(conn, property, rdfs::RANGE)?;
 
@@ -296,7 +343,11 @@ mod tests {
         let direct = Triple::new(
             "test:reference",
             rdfs::LABEL,
-            Object::Literal { value: "Legacy resource".into(), datatype: None, language: None },
+            Object::Literal {
+                value: "Legacy resource".into(),
+                datatype: None,
+                language: None,
+            },
         );
         let inbound = Triple::new("test:source", "test:link", target.clone());
         store::assert_triples(&mut conn, &[inbound, direct.clone()], "test").unwrap();
@@ -304,7 +355,9 @@ mod tests {
 
         store::retract_triples(&mut conn, &[direct], "test").unwrap();
         let error = Individual::validate_iri_exists(&conn, "test:link", &target).unwrap_err();
-        assert!(matches!(error, OwlError::ValidationError(message) if message.contains("does not exist")));
+        assert!(
+            matches!(error, OwlError::ValidationError(message) if message.contains("does not exist"))
+        );
     }
 
     #[test]

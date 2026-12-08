@@ -659,6 +659,8 @@ fn run_migrations(conn: &Connection, run_optional_analyze: bool) -> Result<(), D
             WHERE is_current = 1 AND retracted = 0;
         CREATE INDEX IF NOT EXISTS idx_cur_pos ON triples(predicate, object, object_value)
             WHERE is_current = 1 AND retracted = 0;
+        CREATE INDEX IF NOT EXISTS idx_predicate_integer_current ON triples(predicate, object_integer DESC, subject ASC)
+            WHERE object_type = 'literal' AND object_datatype IN ('xsd:integer', 'xsd:int', 'xsd:long') AND is_current = 1 AND retracted = 0;
     ",
     )?;
 

@@ -29,7 +29,10 @@ fn ensure_class_exists(conn: &Connection, class_iri: &str) -> Result<()> {
 /// Collect the non-universal class hierarchy once for a single add_properties
 /// call. Class::has_property used to traverse this same hierarchy separately
 /// for each property in the batch.
-fn property_domain_scope(conn: &Connection, class_iris: &[&str]) -> Result<std::collections::HashSet<String>> {
+fn property_domain_scope(
+    conn: &Connection,
+    class_iris: &[&str],
+) -> Result<std::collections::HashSet<String>> {
     let mut scope = std::collections::HashSet::new();
     let mut pending: Vec<String> = class_iris.iter().map(|iri| iri.to_string()).collect();
     while let Some(class_iri) = pending.pop() {
@@ -145,12 +148,19 @@ impl Individual {
         let schema_context = if conn.is_autocommit() {
             None
         } else {
-            crate::owl::validation_cache::snapshot(conn, &class_iris.iter().map(|v| v.to_string()).collect::<Vec<_>>(), &property_names).ok()
+            crate::owl::validation_cache::snapshot(
+                conn,
+                &class_iris.iter().map(|v| v.to_string()).collect::<Vec<_>>(),
+                &property_names,
+            )
+            .ok()
         };
         // If preparing the optimization context fails, defer to the existing
         // per-property validator at its original point in the loop.
         let cardinality_prepare_started = std::time::Instant::now();
-        let cardinality_context = schema_context.as_ref().map(|snapshot| &snapshot.cardinality);
+        let cardinality_context = schema_context
+            .as_ref()
+            .map(|snapshot| &snapshot.cardinality);
         let fallback_cardinality = if cardinality_context.is_none() {
             crate::owl::cardinality::prepare_property_cardinality_context(
                 conn,
@@ -187,23 +197,33 @@ impl Individual {
             ensure_property_is_not_derived(conn, &property, schema)?;
 
             if !is_meta_property && !subject_is_property_def {
-                let property_is_valid = if let Some(metadata) = schema.and_then(|snapshot| snapshot.properties.get(&property)) {
+                let property_is_valid = if let Some(metadata) =
+                    schema.and_then(|snapshot| snapshot.properties.get(&property))
+                {
                     metadata.domains.iter().any(|domain| {
-                        domain == "owl:Thing" || domain == "rdfs:Resource"
+                        domain == "owl:Thing"
+                            || domain == "rdfs:Resource"
                             || schema.is_some_and(|snapshot| snapshot.class_scope.contains(domain))
                     })
-                } else { match (&property_scope, query::get_by_entity_predicate(conn, &property, "rdfs:domain")) {
-                    (Some(scope), Ok(domain_result)) => domain_result.triples.iter().any(|triple| {
-                        triple.object.as_iri().is_some_and(|domain| {
-                            domain == "owl:Thing"
-                                || domain == "rdfs:Resource"
-                                || scope.contains(domain)
-                        })
-                    }),
-                    _ => class_iris
-                        .iter()
-                        .any(|class_iri| Class::has_property(conn, class_iri, &property)),
-                }};
+                } else {
+                    match (
+                        &property_scope,
+                        query::get_by_entity_predicate(conn, &property, "rdfs:domain"),
+                    ) {
+                        (Some(scope), Ok(domain_result)) => {
+                            domain_result.triples.iter().any(|triple| {
+                                triple.object.as_iri().is_some_and(|domain| {
+                                    domain == "owl:Thing"
+                                        || domain == "rdfs:Resource"
+                                        || scope.contains(domain)
+                                })
+                            })
+                        }
+                        _ => class_iris
+                            .iter()
+                            .any(|class_iri| Class::has_property(conn, class_iri, &property)),
+                    }
+                };
 
                 if !property_is_valid {
                     let individual_class = class_iris.first().copied().unwrap_or("unknown");
@@ -227,8 +247,13 @@ impl Individual {
                     let domains: Vec<String> = schema
                         .and_then(|snapshot| snapshot.properties.get(&property))
                         .map(|metadata| metadata.domains.clone())
-                        .unwrap_or(query::get_by_entity_predicate(conn, &property, "rdfs:domain")?
-                            .triples.iter().filter_map(|triple| triple.object.as_iri().map(String::from)).collect());
+                        .unwrap_or(
+                            query::get_by_entity_predicate(conn, &property, "rdfs:domain")?
+                                .triples
+                                .iter()
+                                .filter_map(|triple| triple.object.as_iri().map(String::from))
+                                .collect(),
+                        );
                     let domain_hint = if domains.is_empty() {
                         " (no domain defined)".to_string()
                     } else {

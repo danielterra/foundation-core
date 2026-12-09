@@ -1,6 +1,6 @@
+use super::current_relationships::{covered_write, covered_write_ref};
 use super::object_type::Object;
 use super::triple_type::Triple;
-use super::current_relationships::{covered_write, covered_write_ref};
 use crate::diagnostics::log_backend;
 use chrono;
 /// EVTO Store Functions
@@ -100,20 +100,32 @@ where
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| covered_write(conn, f)));
     match outcome {
         Ok(Ok(value)) => match conn.execute_batch("COMMIT") {
-            Ok(()) => { tracking.committed = true; Ok(value) }
+            Ok(()) => {
+                tracking.committed = true;
+                Ok(value)
+            }
             Err(error) => {
                 let rollback = conn.execute_batch("ROLLBACK");
-                if rollback.is_err() && !conn.is_autocommit() { tracking.transaction_aborted = true; }
+                if rollback.is_err() && !conn.is_autocommit() {
+                    tracking.transaction_aborted = true;
+                }
                 Err(format!("commit tx: {error}; rollback: {rollback:?}"))
             }
         },
         Ok(Err(error)) => {
             let rollback = conn.execute_batch("ROLLBACK");
-            if rollback.is_err() && !conn.is_autocommit() { tracking.transaction_aborted = true; }
-            match rollback { Ok(()) => Err(error), Err(e) => Err(format!("{error}; rollback tx: {e}")) }
-        },
+            if rollback.is_err() && !conn.is_autocommit() {
+                tracking.transaction_aborted = true;
+            }
+            match rollback {
+                Ok(()) => Err(error),
+                Err(e) => Err(format!("{error}; rollback tx: {e}")),
+            }
+        }
         Err(panic) => {
-            if conn.execute_batch("ROLLBACK").is_err() && !conn.is_autocommit() { tracking.transaction_aborted = true; }
+            if conn.execute_batch("ROLLBACK").is_err() && !conn.is_autocommit() {
+                tracking.transaction_aborted = true;
+            }
             std::panic::resume_unwind(panic)
         }
     }
@@ -147,12 +159,15 @@ impl Drop for SavepointTrackingGuard {
             if self.transaction_aborted {
                 TRACKING_ABORT_GENERATION.with(|v| v.set(v.get().wrapping_add(1)));
             }
-            if self.transaction_aborted || TRACKING_ABORT_GENERATION.with(|v| v.get() != self.generation) {
+            if self.transaction_aborted
+                || TRACKING_ABORT_GENERATION.with(|v| v.get() != self.generation)
+            {
                 WRITTEN_SUBJECT_PREDICATES.with(|v| v.borrow_mut().clear());
                 WRITTEN_IRI_OBJECTS.with(|v| v.borrow_mut().clear());
                 WRITTEN_TRIPLES.with(|v| v.borrow_mut().clear());
             } else {
-                WRITTEN_SUBJECT_PREDICATES.with(|v| *v.borrow_mut() = std::mem::take(&mut self.subjects));
+                WRITTEN_SUBJECT_PREDICATES
+                    .with(|v| *v.borrow_mut() = std::mem::take(&mut self.subjects));
                 WRITTEN_IRI_OBJECTS.with(|v| *v.borrow_mut() = std::mem::take(&mut self.objects));
                 WRITTEN_TRIPLES.with(|v| *v.borrow_mut() = std::mem::take(&mut self.triples));
             }
@@ -166,7 +181,8 @@ where
     F: FnOnce(&mut Connection) -> std::result::Result<T, String>,
 {
     let _batch = enter_batch_transaction();
-    conn.execute_batch("SAVEPOINT foundation_atomic").map_err(|e| format!("begin savepoint: {e}"))?;
+    conn.execute_batch("SAVEPOINT foundation_atomic")
+        .map_err(|e| format!("begin savepoint: {e}"))?;
     let mut tracking = SavepointTrackingGuard::new();
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| covered_write(conn, f))) {
         Ok(Ok(value)) => {
@@ -181,15 +197,24 @@ where
             Ok(value)
         }
         Ok(Err(error)) => {
-            if let Err(rollback_error) = conn.execute_batch("ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic") {
+            if let Err(rollback_error) = conn.execute_batch(
+                "ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic",
+            ) {
                 let _ = conn.execute_batch("ROLLBACK");
                 tracking.transaction_aborted = true;
-                return Err(format!("rollback savepoint: {rollback_error}; original error: {error}"));
+                return Err(format!(
+                    "rollback savepoint: {rollback_error}; original error: {error}"
+                ));
             }
             Err(error)
         }
         Err(panic) => {
-            if conn.execute_batch("ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic").is_err() {
+            if conn
+                .execute_batch(
+                    "ROLLBACK TO SAVEPOINT foundation_atomic; RELEASE SAVEPOINT foundation_atomic",
+                )
+                .is_err()
+            {
                 let _ = conn.execute_batch("ROLLBACK");
                 tracking.transaction_aborted = true;
             }
@@ -976,13 +1001,15 @@ fn insert_triple(
 
     let object_type = triple.object.object_type();
 
-    let result = tx.prepare_cached(
-        "INSERT INTO triples (
+    let result = tx
+        .prepare_cached(
+            "INSERT INTO triples (
             subject, predicate, object, object_value, object_datatype, object_language,
             object_type, object_number, object_integer, object_boolean,
             tx, origin_id, retracted, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
-    )?.execute(rusqlite::params![
+        )?
+        .execute(rusqlite::params![
             &triple.subject,
             &triple.predicate,
             object,

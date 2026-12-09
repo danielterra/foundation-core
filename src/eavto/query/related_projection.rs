@@ -11,19 +11,43 @@ mod profile_privacy_tests {
     #[test]
     fn current_projection_restores_connection_state_on_success_and_error() {
         let directory = tempfile::tempdir().unwrap();
-        let conn = crate::eavto::initialize_db(&directory.path().join("projection.sqlite")).unwrap();
+        let conn =
+            crate::eavto::initialize_db(&directory.path().join("projection.sqlite")).unwrap();
         let snapshot = crate::eavto::query::current_snapshot_tx(&conn).unwrap();
         let parents = vec!["test:parent".to_owned()];
-        let fields = [RelatedCollectionField { key: "field".into(), predicate: "test:field".into(), kind: RelatedCollectionFieldKind::Literal }];
-        let query = || get_related_collection_pages(&conn, &parents, "test:relation", "incoming", "test:Class", "test:order", "desc", &[], &fields, 1, snapshot);
+        let fields = [RelatedCollectionField {
+            key: "field".into(),
+            predicate: "test:field".into(),
+            kind: RelatedCollectionFieldKind::Literal,
+        }];
+        let query = || {
+            get_related_collection_pages(
+                &conn,
+                &parents,
+                "test:relation",
+                "incoming",
+                "test:Class",
+                "test:order",
+                "desc",
+                &[],
+                &fields,
+                1,
+                snapshot,
+            )
+        };
         conn.execute_batch("PRAGMA query_only = ON").unwrap();
         assert!(query().is_ok());
         assert!(conn.is_autocommit());
-        assert!(conn.query_row("PRAGMA query_only", [], |row| row.get::<_, bool>(0)).unwrap());
-        conn.execute_batch("PRAGMA query_only = OFF; DROP INDEX idx_cur_pos").unwrap();
+        assert!(conn
+            .query_row("PRAGMA query_only", [], |row| row.get::<_, bool>(0))
+            .unwrap());
+        conn.execute_batch("PRAGMA query_only = OFF; DROP INDEX idx_cur_pos")
+            .unwrap();
         assert!(query().is_err());
         assert!(conn.is_autocommit());
-        assert!(!conn.query_row("PRAGMA query_only", [], |row| row.get::<_, bool>(0)).unwrap());
+        assert!(!conn
+            .query_row("PRAGMA query_only", [], |row| row.get::<_, bool>(0))
+            .unwrap());
         conn.execute_batch("BEGIN").unwrap();
         assert!(query().is_err());
         assert!(!conn.is_autocommit());
@@ -33,15 +57,78 @@ mod profile_privacy_tests {
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-
 #[cfg(test)]
 #[test]
 fn historical_indexed_restores_query_only_and_propagates_missing_index() {
-    use crate::eavto::{store,Object,Triple};
-    let dir=tempfile::tempdir().unwrap();let mut conn=crate::eavto::initialize_db(&dir.path().join("error.sqlite")).unwrap();let old=crate::eavto::query::current_snapshot_tx(&conn).unwrap();store::assert_triples(&mut conn,&[Triple::new("t:new","t:p",Object::Iri("t:x".into()))],"test").unwrap();
-    let parents=vec!["t:parent".into()];let fields=[RelatedCollectionField{key:"x".into(),predicate:"t:field".into(),kind:RelatedCollectionFieldKind::Literal}];
-    conn.execute_batch("PRAGMA query_only=ON").unwrap();assert!(get_related_collection_pages(&conn,&parents,"t:relation","incoming","t:Class","t:order","desc",&[],&fields,1,old).is_ok());assert!(conn.is_autocommit());assert!(conn.query_row("PRAGMA query_only",[],|r|r.get::<_,bool>(0)).unwrap());
-    conn.execute_batch("PRAGMA query_only=OFF; DROP INDEX idx_pos").unwrap();assert!(get_related_collection_pages(&conn,&parents,"t:relation","incoming","t:Class","t:order","desc",&[],&fields,1,old).is_ok());assert!(conn.is_autocommit());conn.execute_batch("DROP INDEX idx_spr; BEGIN").unwrap();assert!(get_related_collection_pages(&conn,&parents,"t:relation","incoming","t:Class","t:order","desc",&[],&fields,1,old).is_err());assert!(!conn.is_autocommit());conn.execute_batch("ROLLBACK").unwrap();
+    use crate::eavto::{store, Object, Triple};
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = crate::eavto::initialize_db(&dir.path().join("error.sqlite")).unwrap();
+    let old = crate::eavto::query::current_snapshot_tx(&conn).unwrap();
+    store::assert_triples(
+        &mut conn,
+        &[Triple::new("t:new", "t:p", Object::Iri("t:x".into()))],
+        "test",
+    )
+    .unwrap();
+    let parents = vec!["t:parent".into()];
+    let fields = [RelatedCollectionField {
+        key: "x".into(),
+        predicate: "t:field".into(),
+        kind: RelatedCollectionFieldKind::Literal,
+    }];
+    conn.execute_batch("PRAGMA query_only=ON").unwrap();
+    assert!(get_related_collection_pages(
+        &conn,
+        &parents,
+        "t:relation",
+        "incoming",
+        "t:Class",
+        "t:order",
+        "desc",
+        &[],
+        &fields,
+        1,
+        old
+    )
+    .is_ok());
+    assert!(conn.is_autocommit());
+    assert!(conn
+        .query_row("PRAGMA query_only", [], |r| r.get::<_, bool>(0))
+        .unwrap());
+    conn.execute_batch("PRAGMA query_only=OFF; DROP INDEX idx_pos")
+        .unwrap();
+    assert!(get_related_collection_pages(
+        &conn,
+        &parents,
+        "t:relation",
+        "incoming",
+        "t:Class",
+        "t:order",
+        "desc",
+        &[],
+        &fields,
+        1,
+        old
+    )
+    .is_ok());
+    assert!(conn.is_autocommit());
+    conn.execute_batch("DROP INDEX idx_spr; BEGIN").unwrap();
+    assert!(get_related_collection_pages(
+        &conn,
+        &parents,
+        "t:relation",
+        "incoming",
+        "t:Class",
+        "t:order",
+        "desc",
+        &[],
+        &fields,
+        1,
+        old
+    )
+    .is_err());
+    assert!(!conn.is_autocommit());
+    conn.execute_batch("ROLLBACK").unwrap();
 }
 
 pub const MAX_RELATED_PROJECTION_PARENTS: usize = 100;
@@ -118,10 +205,18 @@ pub struct RelatedCollectionPage {
 }
 
 #[derive(Default)]
-struct ParentTimings { count_and_top_us: u128, projection_us: u128, derived_parents: usize }
+struct ParentTimings {
+    count_and_top_us: u128,
+    projection_us: u128,
+    derived_parents: usize,
+}
 
 fn related_candidates_page_sql(base: &str, direction: &str) -> String {
-    let (comparison, order) = if direction == "desc" { ("<", "DESC") } else { (">", "ASC") };
+    let (comparison, order) = if direction == "desc" {
+        ("<", "DESC")
+    } else {
+        (">", "ASC")
+    };
     // Each candidate's sort value may require a correlated lookup. Materialize it once
     // before counting and applying the cursor, including the rows without a sort value.
     format!(
@@ -138,18 +233,37 @@ fn related_candidates_page_sql(base: &str, direction: &str) -> String {
 }
 
 fn get_related_collection_page_current_indexed(
-    conn: &Connection, parent: &str, relation: &str, direction: &str, class: &str,
-    order: &str, sort_dir: &str, cursor: Option<&RelatedCollectionCursor>,
-    fields: &[RelatedCollectionField], limit: usize, timings: &mut ParentTimings,
+    conn: &Connection,
+    parent: &str,
+    relation: &str,
+    direction: &str,
+    class: &str,
+    order: &str,
+    sort_dir: &str,
+    cursor: Option<&RelatedCollectionCursor>,
+    fields: &[RelatedCollectionField],
+    limit: usize,
+    timings: &mut ParentTimings,
 ) -> rusqlite::Result<RelatedCollectionPage> {
     use rusqlite::OptionalExtension;
     let count_started = std::time::Instant::now();
     let indexed = if direction == "incoming" && sort_dir == "desc" {
         crate::eavto::current_relationships::ordered(
-            conn, parent, relation, class, order,
-            cursor.map(|cursor| (cursor.sort_value.as_str(), cursor.related_entity_iri.as_str())),
+            conn,
+            parent,
+            relation,
+            class,
+            order,
+            cursor.map(|cursor| {
+                (
+                    cursor.sort_value.as_str(),
+                    cursor.related_entity_iri.as_str(),
+                )
+            }),
             limit + 1,
-        ).ok().flatten()
+        )
+        .ok()
+        .flatten()
     } else {
         None
     };
@@ -174,7 +288,26 @@ fn get_related_collection_page_current_indexed(
             use rusqlite::StatementStatus::{FullscanStep, VmStep};
             stmt.reset_status(FullscanStep);
             stmt.reset_status(VmStep);
-            let raw = stmt.query_map(rusqlite::params![relation,class,order,parent,cursor.map(|c|c.sort_value.as_str()),cursor.map(|c|c.related_entity_iri.as_str()),(limit+1) as i64], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            let raw = stmt
+                .query_map(
+                    rusqlite::params![
+                        relation,
+                        class,
+                        order,
+                        parent,
+                        cursor.map(|c| c.sort_value.as_str()),
+                        cursor.map(|c| c.related_entity_iri.as_str()),
+                        (limit + 1) as i64
+                    ],
+                    |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, Option<String>>(1)?,
+                            r.get::<_, Option<String>>(2)?,
+                        ))
+                    },
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
             let total_count = raw.first().map(|r| r.0).unwrap_or(0);
             let count_and_top_us = started.elapsed().as_micros();
             if count_and_top_us >= 100_000 {
@@ -183,7 +316,10 @@ fn get_related_collection_page_current_indexed(
                     count_and_top_us.saturating_sub(prepare_us), stmt.get_status(FullscanStep), stmt.get_status(VmStep),
                 ));
             }
-            let rows = raw.into_iter().filter_map(|(_,related,sort)| related.zip(sort)).collect::<Vec<_>>();
+            let rows = raw
+                .into_iter()
+                .filter_map(|(_, related, sort)| related.zip(sort))
+                .collect::<Vec<_>>();
             (total_count, rows)
         }
     };
@@ -200,50 +336,168 @@ fn get_related_collection_page_current_indexed(
             };
             let lex = "COALESCE(p.object_value, CAST(p.object_integer AS TEXT), CAST(p.object_number AS TEXT), CAST(p.object_boolean AS TEXT), p.object)";
             let sql = format!("SELECT CASE WHEN p.object_type='literal' THEN {lex} ELSE p.object END,p.object_type,p.object_datatype FROM triples p INDEXED BY idx_cur_spo WHERE p.subject=?1 AND p.predicate=?2 AND p.is_current=1 AND p.retracted=0 AND {filter} ORDER BY {lex},p.object_type,p.object_datatype LIMIT 1");
-            let result: Option<(String,String,Option<String>)> = conn.prepare_cached(&sql)?.query_row(rusqlite::params![related_entity_iri,field.predicate],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
-            if let Some((value,kind,datatype)) = result {
-                let value = match kind.as_str() { "iri" => RelatedCollectionValue::Iri(value), "blank" => RelatedCollectionValue::Blank(value), _ => RelatedCollectionValue::Literal { value, datatype } };
-                projected.insert(field.key.clone(),value);
+            let result: Option<(String, String, Option<String>)> = conn
+                .prepare_cached(&sql)?
+                .query_row(
+                    rusqlite::params![related_entity_iri, field.predicate],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((value, kind, datatype)) = result {
+                let value = match kind.as_str() {
+                    "iri" => RelatedCollectionValue::Iri(value),
+                    "blank" => RelatedCollectionValue::Blank(value),
+                    _ => RelatedCollectionValue::Literal { value, datatype },
+                };
+                projected.insert(field.key.clone(), value);
             }
         }
-        items.push(RelatedCollectionItem { related_entity_iri, sort_value, fields: projected });
+        items.push(RelatedCollectionItem {
+            related_entity_iri,
+            sort_value,
+            fields: projected,
+        });
     }
     let has_more = items.len() > limit;
-    if has_more { items.pop(); }
-    let next_cursor = if has_more { items.last().map(|v| RelatedCollectionCursor { parent_iri: parent.into(), sort_value: v.sort_value.clone(), related_entity_iri: v.related_entity_iri.clone() }) } else { None };
+    if has_more {
+        items.pop();
+    }
+    let next_cursor = if has_more {
+        items.last().map(|v| RelatedCollectionCursor {
+            parent_iri: parent.into(),
+            sort_value: v.sort_value.clone(),
+            related_entity_iri: v.related_entity_iri.clone(),
+        })
+    } else {
+        None
+    };
     timings.projection_us += started.elapsed().as_micros();
-    Ok(RelatedCollectionPage { parent_iri: parent.into(), items, total_count: total_count as usize, has_more, next_cursor })
+    Ok(RelatedCollectionPage {
+        parent_iri: parent.into(),
+        items,
+        total_count: total_count as usize,
+        has_more,
+        next_cursor,
+    })
 }
 
 fn get_related_collection_page_historical_indexed(
-    conn:&Connection,parent:&str,relation:&str,direction:&str,class:&str,order:&str,
-    sort_dir:&str,cursor:Option<&RelatedCollectionCursor>,fields:&[RelatedCollectionField],
-    limit:usize,snapshot:i64,has_pos_index:bool,timings:&mut ParentTimings,
-)->rusqlite::Result<RelatedCollectionPage>{
+    conn: &Connection,
+    parent: &str,
+    relation: &str,
+    direction: &str,
+    class: &str,
+    order: &str,
+    sort_dir: &str,
+    cursor: Option<&RelatedCollectionCursor>,
+    fields: &[RelatedCollectionField],
+    limit: usize,
+    snapshot: i64,
+    has_pos_index: bool,
+    timings: &mut ParentTimings,
+) -> rusqlite::Result<RelatedCollectionPage> {
     use rusqlite::OptionalExtension;
-    let (related,parent_filter,index)=if direction=="incoming"{("rel.subject","rel.object",if has_pos_index {"INDEXED BY idx_pos"} else {""})}else{("rel.object","rel.subject","INDEXED BY idx_spr")};
+    let (related, parent_filter, index) = if direction == "incoming" {
+        (
+            "rel.subject",
+            "rel.object",
+            if has_pos_index {
+                "INDEXED BY idx_pos"
+            } else {
+                ""
+            },
+        )
+    } else {
+        ("rel.object", "rel.subject", "INDEXED BY idx_spr")
+    };
     let lex="COALESCE(ord.object_value, CAST(ord.object_integer AS TEXT), CAST(ord.object_number AS TEXT), CAST(ord.object_boolean AS TEXT), ord.object)";
     let base=format!("SELECT {related} AS related,(SELECT MIN({lex}) FROM triples ord INDEXED BY idx_spr WHERE ord.subject={related} AND ord.predicate=?3 AND ord.retracted=0 AND ord.tx<=?8 AND ord.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=ord.subject AND x.predicate=ord.predicate AND x.tx<=?8)) AS sort FROM triples rel {index} CROSS JOIN triples typ INDEXED BY idx_spr ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.retracted=0 AND typ.tx<=?8 AND typ.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=typ.subject AND x.predicate=typ.predicate AND x.tx<=?8) WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.retracted=0 AND rel.tx<=?8 AND rel.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=rel.subject AND x.predicate=rel.predicate AND x.tx<=?8)");
     let sql = related_candidates_page_sql(&base, sort_dir);
-    let started=std::time::Instant::now();
-    let mut stmt=conn.prepare_cached(&sql)?;
-    let raw=stmt.query_map(rusqlite::params![relation,class,order,parent,cursor.map(|v|v.sort_value.as_str()),cursor.map(|v|v.related_entity_iri.as_str()),(limit+1) as i64,snapshot],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<String>>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    let total_count=raw.first().map(|v|v.0).unwrap_or(0);timings.count_and_top_us+=started.elapsed().as_micros();
-    let started=std::time::Instant::now();let mut items=Vec::new();
-    for (_,related,sort) in raw {if let Some((related_entity_iri,sort_value))=related.zip(sort){
-        let mut projected=BTreeMap::new();for field in fields {
-            let filter=match field.kind{RelatedCollectionFieldKind::Literal=>"p.object_type='literal'",RelatedCollectionFieldKind::Iri=>"p.object_type='iri'",RelatedCollectionFieldKind::Any=>"p.object_type IN ('literal','iri','blank')"};
-            let lex="COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT),CAST(p.object_boolean AS TEXT),p.object)";
-            let sql=format!("SELECT CASE WHEN p.object_type='literal' THEN {lex} ELSE p.object END,p.object_type,p.object_datatype FROM triples p INDEXED BY idx_spr WHERE p.subject=?1 AND p.predicate=?2 AND {filter} AND p.retracted=0 AND p.tx<=?3 AND p.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=p.subject AND x.predicate=p.predicate AND x.tx<=?3) ORDER BY {lex},p.object_type,p.object_datatype LIMIT 1");
-            let value:Option<(String,String,Option<String>)>=conn.prepare_cached(&sql)?.query_row(rusqlite::params![related_entity_iri,field.predicate,snapshot],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
-            if let Some((value,kind,datatype))=value{projected.insert(field.key.clone(),match kind.as_str(){"iri"=>RelatedCollectionValue::Iri(value),"blank"=>RelatedCollectionValue::Blank(value),_=>RelatedCollectionValue::Literal{value,datatype}});}
-        }items.push(RelatedCollectionItem{related_entity_iri,sort_value,fields:projected});
-    }}
-    let has_more=items.len()>limit;if has_more{items.pop();}
-    let next_cursor=if has_more{items.last().map(|v|RelatedCollectionCursor{parent_iri:parent.into(),sort_value:v.sort_value.clone(),related_entity_iri:v.related_entity_iri.clone()})}else{None};
-    timings.projection_us+=started.elapsed().as_micros();Ok(RelatedCollectionPage{parent_iri:parent.into(),items,total_count:total_count as usize,has_more,next_cursor})
+    let started = std::time::Instant::now();
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let raw = stmt
+        .query_map(
+            rusqlite::params![
+                relation,
+                class,
+                order,
+                parent,
+                cursor.map(|v| v.sort_value.as_str()),
+                cursor.map(|v| v.related_entity_iri.as_str()),
+                (limit + 1) as i64,
+                snapshot
+            ],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let total_count = raw.first().map(|v| v.0).unwrap_or(0);
+    timings.count_and_top_us += started.elapsed().as_micros();
+    let started = std::time::Instant::now();
+    let mut items = Vec::new();
+    for (_, related, sort) in raw {
+        if let Some((related_entity_iri, sort_value)) = related.zip(sort) {
+            let mut projected = BTreeMap::new();
+            for field in fields {
+                let filter = match field.kind {
+                    RelatedCollectionFieldKind::Literal => "p.object_type='literal'",
+                    RelatedCollectionFieldKind::Iri => "p.object_type='iri'",
+                    RelatedCollectionFieldKind::Any => "p.object_type IN ('literal','iri','blank')",
+                };
+                let lex="COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT),CAST(p.object_boolean AS TEXT),p.object)";
+                let sql=format!("SELECT CASE WHEN p.object_type='literal' THEN {lex} ELSE p.object END,p.object_type,p.object_datatype FROM triples p INDEXED BY idx_spr WHERE p.subject=?1 AND p.predicate=?2 AND {filter} AND p.retracted=0 AND p.tx<=?3 AND p.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=p.subject AND x.predicate=p.predicate AND x.tx<=?3) ORDER BY {lex},p.object_type,p.object_datatype LIMIT 1");
+                let value: Option<(String, String, Option<String>)> = conn
+                    .prepare_cached(&sql)?
+                    .query_row(
+                        rusqlite::params![related_entity_iri, field.predicate, snapshot],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                if let Some((value, kind, datatype)) = value {
+                    projected.insert(
+                        field.key.clone(),
+                        match kind.as_str() {
+                            "iri" => RelatedCollectionValue::Iri(value),
+                            "blank" => RelatedCollectionValue::Blank(value),
+                            _ => RelatedCollectionValue::Literal { value, datatype },
+                        },
+                    );
+                }
+            }
+            items.push(RelatedCollectionItem {
+                related_entity_iri,
+                sort_value,
+                fields: projected,
+            });
+        }
+    }
+    let has_more = items.len() > limit;
+    if has_more {
+        items.pop();
+    }
+    let next_cursor = if has_more {
+        items.last().map(|v| RelatedCollectionCursor {
+            parent_iri: parent.into(),
+            sort_value: v.sort_value.clone(),
+            related_entity_iri: v.related_entity_iri.clone(),
+        })
+    } else {
+        None
+    };
+    timings.projection_us += started.elapsed().as_micros();
+    Ok(RelatedCollectionPage {
+        parent_iri: parent.into(),
+        items,
+        total_count: total_count as usize,
+        has_more,
+        next_cursor,
+    })
 }
-
 
 /// Loads a bounded page of related entities for each bounded parent, including exact
 /// per-parent totals and selected fields from one immutable snapshot. Pagination cursors
@@ -331,18 +585,58 @@ pub fn get_related_collection_pages(
     let projection_id = NEXT_PROJECTION_ID.fetch_add(1, Ordering::Relaxed);
     let run_current = |conn: &Connection, current: i64| -> Result<Vec<RelatedCollectionPage>> {
         let historical = current != snapshot_tx;
-        let has_pos_index = if historical && direction=="incoming" { conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pos')",[],|r|r.get::<_,bool>(0))? } else { false };
+        let has_pos_index = if historical && direction == "incoming" {
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pos')",
+                [],
+                |r| r.get::<_, bool>(0),
+            )?
+        } else {
+            false
+        };
         let mut pages = BTreeMap::new();
         let mut timings = ParentTimings::default();
         let mut parent_latencies = Vec::with_capacity(parent_iris.len());
         for parent in parent_iris {
             let started = std::time::Instant::now();
             let cursor = after_cursors.iter().find(|c| c.parent_iri == *parent);
-            let page = if historical { get_related_collection_page_historical_indexed(conn, parent, relation_predicate, direction, related_class_iri, order_by_predicate, order_direction, cursor, fields, limit_per_parent, snapshot_tx, has_pos_index, &mut timings)? } else { get_related_collection_page_current_indexed(conn, parent, relation_predicate, direction, related_class_iri, order_by_predicate, order_direction, cursor, fields, limit_per_parent, &mut timings)? };
+            let page = if historical {
+                get_related_collection_page_historical_indexed(
+                    conn,
+                    parent,
+                    relation_predicate,
+                    direction,
+                    related_class_iri,
+                    order_by_predicate,
+                    order_direction,
+                    cursor,
+                    fields,
+                    limit_per_parent,
+                    snapshot_tx,
+                    has_pos_index,
+                    &mut timings,
+                )?
+            } else {
+                get_related_collection_page_current_indexed(
+                    conn,
+                    parent,
+                    relation_predicate,
+                    direction,
+                    related_class_iri,
+                    order_by_predicate,
+                    order_direction,
+                    cursor,
+                    fields,
+                    limit_per_parent,
+                    &mut timings,
+                )?
+            };
             pages.insert(parent.clone(), page);
             parent_latencies.push(started.elapsed().as_micros());
         }
-        if timings.count_and_top_us + timings.projection_us >= 100_000 || timings.derived_parents >= 6 {
+        if timings.count_and_top_us + timings.projection_us >= 100_000
+            || timings.derived_parents >= 6
+        {
             parent_latencies.sort_unstable();
             let p50 = parent_latencies[(parent_latencies.len() * 50).div_ceil(100) - 1];
             let p95 = parent_latencies[(parent_latencies.len() * 95).div_ceil(100) - 1];
@@ -353,19 +647,27 @@ pub fn get_related_collection_pages(
     };
     let candidate = if conn.is_autocommit() {
         let mut operation_error: Option<Box<dyn std::error::Error>> = None;
-        let result = crate::eavto::snapshot::with_read_snapshot(conn, |conn, current| match run_current(conn, current) {
-            Ok(value) => Ok(value),
-            Err(error) => { operation_error = Some(error); Err("operation_failed".into()) }
+        let result = crate::eavto::snapshot::with_read_snapshot(conn, |conn, current| {
+            match run_current(conn, current) {
+                Ok(value) => Ok(value),
+                Err(error) => {
+                    operation_error = Some(error);
+                    Err("operation_failed".into())
+                }
+            }
         });
         match result {
             Ok(value) => value,
-            Err(error) if error == "operation_failed" => return Err(operation_error.expect("operation failure recorded")),
+            Err(error) if error == "operation_failed" => {
+                return Err(operation_error.expect("operation failure recorded"))
+            }
             Err(error) => return Err(invalid_input(error)),
         }
-    } else { run_current(conn, super::current_snapshot_tx(conn)?)? };
+    } else {
+        run_current(conn, super::current_snapshot_tx(conn)?)?
+    };
     Ok(candidate)
 }
-
 
 /// Returns a bounded set of related entities for a bounded parent page. One SQL query
 /// ranks candidates independently per parent, applies `limit_per_parent`, and projects

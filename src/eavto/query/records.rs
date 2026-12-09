@@ -133,41 +133,80 @@ pub fn list_records_keyset_page(
 ) -> Result<RecordListKeysetPage> {
     validate_query(&query)?;
     if query.after_tx.is_some() {
-        return Err(invalid_input("legacy after_tx is not supported with a composite cursor"));
+        return Err(invalid_input(
+            "legacy after_tx is not supported with a composite cursor",
+        ));
     }
     if cursor.is_some() && query.snapshot_tx.is_none() {
         return Err(invalid_input("continuation requires snapshot_tx"));
     }
-    let max_tx: i64 = conn.query_row("SELECT COALESCE(MAX(tx), 0) FROM triples", [], |row| row.get(0))?;
+    let max_tx: i64 = conn.query_row("SELECT COALESCE(MAX(tx), 0) FROM triples", [], |row| {
+        row.get(0)
+    })?;
     let snapshot_tx = match query.snapshot_tx {
         Some(tx) if tx >= 0 => tx,
         Some(_) => return Err(invalid_input("snapshot_tx must be non-negative")),
         None => max_tx,
     };
-    if snapshot_tx > max_tx { return Err(invalid_input("snapshot_tx is in the future")); }
+    if snapshot_tx > max_tx {
+        return Err(invalid_input("snapshot_tx is in the future"));
+    }
     if let Some(cursor) = cursor {
-        if cursor.creation_tx < 0 || cursor.creation_tx > snapshot_tx || cursor.subject.trim().is_empty() {
-            return Err(invalid_input("cursor requires a valid creation_tx and subject"));
+        if cursor.creation_tx < 0
+            || cursor.creation_tx > snapshot_tx
+            || cursor.subject.trim().is_empty()
+        {
+            return Err(invalid_input(
+                "cursor requires a valid creation_tx and subject",
+            ));
         }
     }
-    let fetch_limit = query.limit.checked_add(1).and_then(|n| i64::try_from(n).ok()).ok_or_else(|| invalid_input("limit is too large"))?;
+    let fetch_limit = query
+        .limit
+        .checked_add(1)
+        .and_then(|n| i64::try_from(n).ok())
+        .ok_or_else(|| invalid_input("limit is too large"))?;
     let sql = format!("{RECORD_CTES}
         SELECT e.subject,e.creation_tx FROM eligible e
         WHERE (:state_iri IS NULL OR EXISTS (SELECT 1 FROM states s WHERE s.subject=e.subject AND s.state_iri=:state_iri))
           AND (:after_tx IS NULL OR e.creation_tx < :after_tx OR (e.creation_tx=:after_tx AND e.subject>:after_subject))
         ORDER BY e.creation_tx DESC,e.subject ASC LIMIT :limit");
     let mut stmt = conn.prepare(&sql)?;
-    let mut items = stmt.query_map(named_params! {
-        ":type_predicate": query.type_predicate, ":class_iri": query.class_iri,
-        ":parent_predicate": query.parent_predicate, ":parent_iri": query.parent_iri,
-        ":state_predicate": query.state_predicate, ":state_iri": query.state_iri,
-        ":snapshot_tx": snapshot_tx, ":after_tx": cursor.map(|c| c.creation_tx),
-        ":after_subject": cursor.map(|c| c.subject.as_str()), ":limit": fetch_limit,
-    }, |row| Ok(RecordListItem { iri: row.get(0)?, creation_tx: row.get(1)? }))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut items = stmt
+        .query_map(
+            named_params! {
+                ":type_predicate": query.type_predicate, ":class_iri": query.class_iri,
+                ":parent_predicate": query.parent_predicate, ":parent_iri": query.parent_iri,
+                ":state_predicate": query.state_predicate, ":state_iri": query.state_iri,
+                ":snapshot_tx": snapshot_tx, ":after_tx": cursor.map(|c| c.creation_tx),
+                ":after_subject": cursor.map(|c| c.subject.as_str()), ":limit": fetch_limit,
+            },
+            |row| {
+                Ok(RecordListItem {
+                    iri: row.get(0)?,
+                    creation_tx: row.get(1)?,
+                })
+            },
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     let has_more = items.len() > query.limit;
-    if has_more { items.pop(); }
-    let next_cursor = if has_more { items.last().map(|item| RecordListCursor { creation_tx: item.creation_tx, subject: item.iri.clone() }) } else { None };
-    Ok(RecordListKeysetPage { items, snapshot_tx, next_cursor, has_more })
+    if has_more {
+        items.pop();
+    }
+    let next_cursor = if has_more {
+        items.last().map(|item| RecordListCursor {
+            creation_tx: item.creation_tx,
+            subject: item.iri.clone(),
+        })
+    } else {
+        None
+    };
+    Ok(RecordListKeysetPage {
+        items,
+        snapshot_tx,
+        next_cursor,
+        has_more,
+    })
 }
 
 pub fn list_records_page(conn: &Connection, query: RecordListQuery<'_>) -> Result<RecordListPage> {
@@ -359,20 +398,51 @@ mod tests {
         let first = list_records_keyset_page(&conn, query(None, None, 1), None).unwrap();
         assert_eq!(first.items[0].iri, "test:A");
         assert!(first.has_more);
-        store::retract_triples(&mut conn, &[Triple::new("test:B", TYPE, Object::Iri(CLASS.into()))], "test").unwrap();
+        store::retract_triples(
+            &mut conn,
+            &[Triple::new("test:B", TYPE, Object::Iri(CLASS.into()))],
+            "test",
+        )
+        .unwrap();
         add_record(&mut conn, "test:Later", "test:Open");
-        let second = list_records_keyset_page(&conn, query(Some(first.snapshot_tx), None, 1), first.next_cursor.as_ref()).unwrap();
+        let second = list_records_keyset_page(
+            &conn,
+            query(Some(first.snapshot_tx), None, 1),
+            first.next_cursor.as_ref(),
+        )
+        .unwrap();
         assert_eq!(second.items[0].iri, "test:B");
-        let third = list_records_keyset_page(&conn, query(Some(first.snapshot_tx), None, 1), second.next_cursor.as_ref()).unwrap();
+        let third = list_records_keyset_page(
+            &conn,
+            query(Some(first.snapshot_tx), None, 1),
+            second.next_cursor.as_ref(),
+        )
+        .unwrap();
         assert_eq!(third.items[0].iri, "test:C");
         assert!(!third.has_more);
         assert!(third.next_cursor.is_none());
         let current = list_records_keyset_page(&conn, query(None, None, 10), None).unwrap();
         assert!(!current.items.iter().any(|item| item.iri == "test:B"));
         assert!(current.items.iter().any(|item| item.iri == "test:Later"));
-        assert!(list_records_keyset_page(&conn, query(None, None, 1), first.next_cursor.as_ref()).is_err());
-        assert!(list_records_keyset_page(&conn, query(Some(first.snapshot_tx), Some(1), 1), first.next_cursor.as_ref()).is_err());
-        assert!(list_records_keyset_page(&conn, query(Some(first.snapshot_tx), None, 1), Some(&RecordListCursor { creation_tx: 1, subject: "".into() })).is_err());
+        assert!(
+            list_records_keyset_page(&conn, query(None, None, 1), first.next_cursor.as_ref())
+                .is_err()
+        );
+        assert!(list_records_keyset_page(
+            &conn,
+            query(Some(first.snapshot_tx), Some(1), 1),
+            first.next_cursor.as_ref()
+        )
+        .is_err());
+        assert!(list_records_keyset_page(
+            &conn,
+            query(Some(first.snapshot_tx), None, 1),
+            Some(&RecordListCursor {
+                creation_tx: 1,
+                subject: "".into()
+            })
+        )
+        .is_err());
         assert!(list_records_keyset_page(&conn, query(Some(999_999), None, 1), None).is_err());
     }
 

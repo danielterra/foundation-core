@@ -438,43 +438,95 @@ mod tests {
         let path = dir.path().join("awaiting_materialization.db");
         let conn = initialize_db(&path).unwrap();
         let executor = DbExecutor::new_with_notify(conn, PathBuf::from(&path), None);
-        executor.write(|conn| {
-            crate::owl::assert_raw_triples(conn, &[Triple::new(
-                "test:computed", "test:formula", Object::Literal {
-                    value: "{{test:input}} + 1".into(), datatype: Some("xsd:string".into()), language: None,
-                },
-            )], "test").map(|_| String::new())
-        }).await.unwrap();
+        executor
+            .write(|conn| {
+                crate::owl::assert_raw_triples(
+                    conn,
+                    &[Triple::new(
+                        "test:computed",
+                        "test:formula",
+                        Object::Literal {
+                            value: "{{test:input}} + 1".into(),
+                            datatype: Some("xsd:string".into()),
+                            language: None,
+                        },
+                    )],
+                    "test",
+                )
+                .map(|_| String::new())
+            })
+            .await
+            .unwrap();
 
-        let marker_facts = |snapshot| vec![
-            Triple::new("test:materialization", "rdf:type", Object::Iri("test:Materialization".into())),
-            Triple::new("test:materialization", "test:sourceSnapshotTx", Object::Integer(snapshot)),
-        ];
+        let marker_facts = |snapshot| {
+            vec![
+                Triple::new(
+                    "test:materialization",
+                    "rdf:type",
+                    Object::Iri("test:Materialization".into()),
+                ),
+                Triple::new(
+                    "test:materialization",
+                    "test:sourceSnapshotTx",
+                    Object::Integer(snapshot),
+                ),
+            ]
+        };
         write_computed_property_state_if_snapshot_current(
-            &executor, "test:instance".into(), "test:computed".into(),
+            &executor,
+            "test:instance".into(),
+            "test:computed".into(),
             Some(("7".into(), "xsd:integer".into())),
-            "test:materialization".into(), "test:state".into(), "current".into(), 0,
-            vec![], marker_facts(0), ComputedPropertyKind::Formula,
-            "test:formula".into(), "test:aggregation".into(),
-        ).await.unwrap();
+            "test:materialization".into(),
+            "test:state".into(),
+            "current".into(),
+            0,
+            vec![],
+            marker_facts(0),
+            ComputedPropertyKind::Formula,
+            "test:formula".into(),
+            "test:aggregation".into(),
+        )
+        .await
+        .unwrap();
 
         let snapshot = executor.current_snapshot_tx().await.unwrap();
         write_computed_property_state_if_snapshot_current(
-            &executor, "test:instance".into(), "test:computed".into(), None,
-            "test:materialization".into(), "test:state".into(), "awaiting_input".into(), snapshot,
-            vec![], marker_facts(snapshot), ComputedPropertyKind::Formula,
-            "test:formula".into(), "test:aggregation".into(),
-        ).await.unwrap();
+            &executor,
+            "test:instance".into(),
+            "test:computed".into(),
+            None,
+            "test:materialization".into(),
+            "test:state".into(),
+            "awaiting_input".into(),
+            snapshot,
+            vec![],
+            marker_facts(snapshot),
+            ComputedPropertyKind::Formula,
+            "test:formula".into(),
+            "test:aggregation".into(),
+        )
+        .await
+        .unwrap();
 
-        let (value, state) = executor.read(|conn| {
-            let value = query::get_by_entity_predicate(conn, "test:instance", "test:computed")
-                .map_err(|error| error.to_string())?.triples;
-            let state = query::get_by_entity_predicate(conn, "test:materialization", "test:state")
-                .map_err(|error| error.to_string())?.triples;
-            Ok((value, state))
-        }).await.unwrap();
+        let (value, state) = executor
+            .read(|conn| {
+                let value = query::get_by_entity_predicate(conn, "test:instance", "test:computed")
+                    .map_err(|error| error.to_string())?
+                    .triples;
+                let state =
+                    query::get_by_entity_predicate(conn, "test:materialization", "test:state")
+                        .map_err(|error| error.to_string())?
+                        .triples;
+                Ok((value, state))
+            })
+            .await
+            .unwrap();
         assert!(value.is_empty());
-        assert_eq!(state.last().unwrap().object.as_literal().as_deref(), Some("awaiting_input"));
+        assert_eq!(
+            state.last().unwrap().object.as_literal().as_deref(),
+            Some("awaiting_input")
+        );
     }
 
     #[tokio::test]
@@ -483,19 +535,41 @@ mod tests {
         let path = dir.path().join("formula-snapshot.db");
         let conn = initialize_db(&path).unwrap();
         let executor = DbExecutor::new_with_notify(conn, PathBuf::from(&path), None);
-        executor.write(|conn| {
-            crate::owl::assert_raw_triples(conn, &[Triple::new(
-                "test:computed", "test:formula", Object::Literal {
-                    value: "{{test:input}} * 2".into(), datatype: Some("xsd:string".into()), language: None,
-                }
-            )], "test").map(|_| String::new())
-        }).await.unwrap();
+        executor
+            .write(|conn| {
+                crate::owl::assert_raw_triples(
+                    conn,
+                    &[Triple::new(
+                        "test:computed",
+                        "test:formula",
+                        Object::Literal {
+                            value: "{{test:input}} * 2".into(),
+                            datatype: Some("xsd:string".into()),
+                            language: None,
+                        },
+                    )],
+                    "test",
+                )
+                .map(|_| String::new())
+            })
+            .await
+            .unwrap();
         let stale_snapshot = executor.current_snapshot_tx().await.unwrap();
-        executor.write(|conn| {
-            crate::owl::assert_raw_triples(conn, &[Triple::new(
-                "test:instance", "test:input", Object::Integer(7)
-            )], "test").map(|_| String::new())
-        }).await.unwrap();
+        executor
+            .write(|conn| {
+                crate::owl::assert_raw_triples(
+                    conn,
+                    &[Triple::new(
+                        "test:instance",
+                        "test:input",
+                        Object::Integer(7),
+                    )],
+                    "test",
+                )
+                .map(|_| String::new())
+            })
+            .await
+            .unwrap();
 
         let stale = write_computed_property_if_snapshot_current(
             &executor,
@@ -505,11 +579,17 @@ mod tests {
             "xsd:integer".into(),
             stale_snapshot,
             vec![("test:instance".into(), "test:input".into())],
-            vec![Triple::new("test:materialization", "test:sourceSnapshotTx", Object::Integer(stale_snapshot))],
+            vec![Triple::new(
+                "test:materialization",
+                "test:sourceSnapshotTx",
+                Object::Integer(stale_snapshot),
+            )],
             ComputedPropertyKind::Formula,
             "test:formula".into(),
             "test:aggregation".into(),
-        ).await.unwrap_err();
+        )
+        .await
+        .unwrap_err();
         assert!(stale.starts_with("calculated-property snapshot conflict"));
 
         let fresh_snapshot = executor.current_snapshot_tx().await.unwrap();
@@ -521,22 +601,43 @@ mod tests {
             "xsd:integer".into(),
             fresh_snapshot,
             vec![("test:instance".into(), "test:input".into())],
-            vec![Triple::new("test:materialization", "test:sourceSnapshotTx", Object::Integer(fresh_snapshot))],
+            vec![Triple::new(
+                "test:materialization",
+                "test:sourceSnapshotTx",
+                Object::Integer(fresh_snapshot),
+            )],
             ComputedPropertyKind::Formula,
             "test:formula".into(),
             "test:aggregation".into(),
-        ).await.unwrap();
-        let pair = executor.read(|conn| {
-            let result = query::get_by_entity_predicate(conn, "test:instance", "test:computed")
-                .map_err(|error| error.to_string())?.triples;
-            let stamp = query::get_by_entity_predicate(conn, "test:materialization", "test:sourceSnapshotTx")
-                .map_err(|error| error.to_string())?.triples;
-            Ok((result, stamp))
-        }).await.unwrap();
+        )
+        .await
+        .unwrap();
+        let pair = executor
+            .read(|conn| {
+                let result = query::get_by_entity_predicate(conn, "test:instance", "test:computed")
+                    .map_err(|error| error.to_string())?
+                    .triples;
+                let stamp = query::get_by_entity_predicate(
+                    conn,
+                    "test:materialization",
+                    "test:sourceSnapshotTx",
+                )
+                .map_err(|error| error.to_string())?
+                .triples;
+                Ok((result, stamp))
+            })
+            .await
+            .unwrap();
         assert_eq!(pair.0[0].tx, write_tx);
         assert_eq!(pair.1[0].tx, write_tx);
         assert_eq!(pair.0[0].object.as_literal().as_deref(), Some("14"));
-        assert_eq!(pair.1[0].object.as_literal().and_then(|value| value.parse::<i64>().ok()), Some(fresh_snapshot));
+        assert_eq!(
+            pair.1[0]
+                .object
+                .as_literal()
+                .and_then(|value| value.parse::<i64>().ok()),
+            Some(fresh_snapshot)
+        );
 
         executor.write(|conn| {
             conn.execute(
@@ -550,10 +651,20 @@ mod tests {
             ).map_err(|error| error.to_string())?;
             Ok(String::new())
         }).await.unwrap();
-        let changed = executor.read(move |conn| {
-            dependencies_changed_since(conn, fresh_snapshot, &[(Some("test:instance".into()), "test:input".into())])
-        }).await.unwrap();
-        assert!(changed, "a retraction must invalidate the prior source snapshot");
+        let changed = executor
+            .read(move |conn| {
+                dependencies_changed_since(
+                    conn,
+                    fresh_snapshot,
+                    &[(Some("test:instance".into()), "test:input".into())],
+                )
+            })
+            .await
+            .unwrap();
+        assert!(
+            changed,
+            "a retraction must invalidate the prior source snapshot"
+        );
     }
 
     #[test]

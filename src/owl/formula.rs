@@ -969,11 +969,13 @@ mod tests {
             [tx],
         ).unwrap();
         insert_formula(&conn, tx, "p:numeric_result", "{{p:missing_number}} + 5");
-        let numeric_error = evaluate_formula_for_instance_raw(&conn, "inst:one", "p:numeric_result").unwrap_err();
+        let numeric_error =
+            evaluate_formula_for_instance_raw(&conn, "inst:one", "p:numeric_result").unwrap_err();
         assert!(numeric_error.contains("Missing value for {{p:missing_number}}"));
 
         insert_formula(&conn, tx, "p:text_result", "{{p:missing_text}}");
-        let text_error = evaluate_formula_for_instance_raw(&conn, "inst:one", "p:text_result").unwrap_err();
+        let text_error =
+            evaluate_formula_for_instance_raw(&conn, "inst:one", "p:text_result").unwrap_err();
         assert!(text_error.contains("Missing value for {{p:missing_text}}"));
     }
 

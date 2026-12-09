@@ -13,8 +13,8 @@ mod property;
 pub mod query_property;
 pub mod search;
 mod thing;
-pub mod vocabulary;
 pub(crate) mod validation_cache;
+pub mod vocabulary;
 
 pub use graph_config::{get_graph_node_type_config, load_graph_node_groups, GraphNodeTypeConfig};
 
@@ -41,13 +41,14 @@ pub use crate::eavto::query::{
 pub use crate::eavto::query::{BoundedPropertyValue, BoundedPropertyValues};
 pub use crate::eavto::query::{DateTimePage, DateTimePageItem, DateTimePageStats};
 pub use crate::eavto::query::{FactSubjectPage, HistoricalLexicalMatches};
+pub use crate::eavto::query::{FilteredDateTimePage, FilteredDateTimePageItem};
+pub use crate::eavto::query::{IntegerRelationPage, IntegerRelationPageItem};
 pub use crate::eavto::query::{ObservationAggregate, ObservationAggregateQuery};
 pub use crate::eavto::query::{
     PredicateReplayChange, PredicateReplayCoverage, PredicateReplayCursor, PredicateReplayPage,
     PredicateReplayTransaction,
 };
 pub use crate::eavto::query::{RecentRelatedSubject, RecordListCursor, RecordListKeysetPage};
-pub use crate::eavto::query::{IntegerRelationPage, IntegerRelationPageItem};
 pub use crate::eavto::query::{SingleReferenceCandidate, SingleReferenceCandidates};
 pub use crate::eavto::Connection;
 pub use crate::eavto::DbExecutor;
@@ -569,6 +570,35 @@ pub fn page_relation_by_datetime_as_of(
     .map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
 }
 
+/// Stable, lightweight page for a relation keyed by UTC-canonical dateTime
+/// values and filtered by latest literal values as of the snapshot. Unlike the
+/// KPI-oriented date page, it does not aggregate the full matching set.
+#[allow(clippy::too_many_arguments)]
+pub fn page_relation_by_utc_datetime_filtered_as_of(
+    conn: &Connection,
+    membership_predicate: &str,
+    membership_object: &str,
+    snapshot_tx: i64,
+    datetime_predicate: &str,
+    literal_filters: &[(&str, &str)],
+    ascending: bool,
+    after: Option<(&str, &str)>,
+    limit: usize,
+) -> std::result::Result<FilteredDateTimePage, String> {
+    crate::eavto::query::page_relation_by_utc_datetime_filtered_as_of(
+        conn,
+        membership_predicate,
+        membership_object,
+        snapshot_tx,
+        datetime_predicate,
+        literal_filters,
+        ascending,
+        after,
+        limit,
+    )
+    .map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
+}
+
 /// Keyset page over current relation members ordered by a generic integer property.
 /// Results are newest-first, with subject IRI as a stable tie-breaker.
 #[allow(clippy::too_many_arguments)]
@@ -584,9 +614,17 @@ pub fn page_relation_by_integer_as_of(
     limit: usize,
 ) -> std::result::Result<IntegerRelationPage, String> {
     crate::eavto::query::page_relation_by_integer_as_of(
-        conn, membership_predicate, membership_object, filter_predicate, filter_object,
-        integer_predicate, snapshot_tx, after, limit,
-    ).map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
+        conn,
+        membership_predicate,
+        membership_object,
+        filter_predicate,
+        filter_object,
+        integer_predicate,
+        snapshot_tx,
+        after,
+        limit,
+    )
+    .map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
 }
 
 /// Stable keyset page over objects referenced by an owner through a relation.

@@ -290,14 +290,26 @@ impl Class {
             let mut visited = std::collections::HashSet::new();
             let mut pending = vec![class_iri.to_string()];
             for universal in ["owl:Thing", "rdfs:Resource"] {
-                found |= query::subject_has_predicate_object(conn, property_iri, rdfs::DOMAIN, universal)?;
+                found |= query::subject_has_predicate_object(
+                    conn,
+                    property_iri,
+                    rdfs::DOMAIN,
+                    universal,
+                )?;
             }
             while let Some(class) = pending.pop() {
-                if !visited.insert(class.clone()) { continue; }
-                found |= query::subject_has_predicate_object(conn, property_iri, rdfs::DOMAIN, &class)?;
-                for triple in query::get_by_entity_predicate(conn, &class, rdfs::SUB_CLASS_OF)?.triples {
+                if !visited.insert(class.clone()) {
+                    continue;
+                }
+                found |=
+                    query::subject_has_predicate_object(conn, property_iri, rdfs::DOMAIN, &class)?;
+                for triple in
+                    query::get_by_entity_predicate(conn, &class, rdfs::SUB_CLASS_OF)?.triples
+                {
                     if let Object::Iri(parent) | Object::Blank(parent) = triple.object {
-                        if parent != "owl:Thing" && parent != "rdfs:Resource" { pending.push(parent); }
+                        if parent != "owl:Thing" && parent != "rdfs:Resource" {
+                            pending.push(parent);
+                        }
                     }
                 }
             }

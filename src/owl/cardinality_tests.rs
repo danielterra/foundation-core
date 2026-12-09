@@ -2,20 +2,66 @@ use super::*;
 
 #[test]
 fn targeted_cardinality_matches_full_traversal_for_legacy_graphs() {
-    use crate::eavto::{test_helpers::setup_test_db, store, Object, Triple};
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
     let mut conn = setup_test_db();
     let mut facts = vec![
-        Triple::new("foundation:Child", "rdfs:subClassOf", Object::Iri("foundation:ParentA".into())),
-        Triple::new("foundation:Child", "rdfs:subClassOf", Object::Iri("foundation:ParentB".into())),
-        Triple::new("foundation:ParentA", "rdfs:subClassOf", Object::Iri("foundation:Child".into())),
+        Triple::new(
+            "foundation:Child",
+            "rdfs:subClassOf",
+            Object::Iri("foundation:ParentA".into()),
+        ),
+        Triple::new(
+            "foundation:Child",
+            "rdfs:subClassOf",
+            Object::Iri("foundation:ParentB".into()),
+        ),
+        Triple::new(
+            "foundation:ParentA",
+            "rdfs:subClassOf",
+            Object::Iri("foundation:Child".into()),
+        ),
     ];
     for (class, node, property, value) in [
-        ("foundation:Child", "_:direct1", "foundation:target", Object::Integer(2)),
-        ("foundation:Child", "_:direct2", "foundation:target", Object::Literal { value: "malformed".into(), datatype: None, language: None }),
-        ("foundation:Child", "_:other", "foundation:other", Object::Integer(3)),
-        ("foundation:ParentA", "_:parent1", "foundation:target", Object::Integer(7)),
-        ("foundation:ParentB", "_:parent2", "foundation:target", Object::Integer(9)),
-        ("owl:Thing", "_:universal", "foundation:universal", Object::Integer(1)),
+        (
+            "foundation:Child",
+            "_:direct1",
+            "foundation:target",
+            Object::Integer(2),
+        ),
+        (
+            "foundation:Child",
+            "_:direct2",
+            "foundation:target",
+            Object::Literal {
+                value: "malformed".into(),
+                datatype: None,
+                language: None,
+            },
+        ),
+        (
+            "foundation:Child",
+            "_:other",
+            "foundation:other",
+            Object::Integer(3),
+        ),
+        (
+            "foundation:ParentA",
+            "_:parent1",
+            "foundation:target",
+            Object::Integer(7),
+        ),
+        (
+            "foundation:ParentB",
+            "_:parent2",
+            "foundation:target",
+            Object::Integer(9),
+        ),
+        (
+            "owl:Thing",
+            "_:universal",
+            "foundation:universal",
+            Object::Integer(1),
+        ),
     ] {
         facts.extend([
             Triple::new(class, "rdfs:subClassOf", Object::Blank(node.into())),
@@ -25,104 +71,238 @@ fn targeted_cardinality_matches_full_traversal_for_legacy_graphs() {
         ]);
     }
     facts.extend([
-        Triple::new("foundation:multi", "rdf:type", Object::Iri("foundation:Child".into())),
-        Triple::new("foundation:multi", "rdf:type", Object::Iri("foundation:ParentB".into())),
+        Triple::new(
+            "foundation:multi",
+            "rdf:type",
+            Object::Iri("foundation:Child".into()),
+        ),
+        Triple::new(
+            "foundation:multi",
+            "rdf:type",
+            Object::Iri("foundation:ParentB".into()),
+        ),
     ]);
     store::append_triples(&mut conn, &facts, "test").unwrap();
-    for class in ["foundation:Child", "foundation:ParentA", "foundation:ParentB", "foundation:Missing"] {
-        for target in ["foundation:target", "foundation:other", "foundation:universal", "foundation:absent"] {
-            let reference: Vec<_> = get_class_cardinality_restrictions(&conn, class).unwrap().into_iter().filter(|r| r.property_iri == target).map(|r| (r.property_iri, r.min, r.max, r.exact)).collect();
+    for class in [
+        "foundation:Child",
+        "foundation:ParentA",
+        "foundation:ParentB",
+        "foundation:Missing",
+    ] {
+        for target in [
+            "foundation:target",
+            "foundation:other",
+            "foundation:universal",
+            "foundation:absent",
+        ] {
+            let reference: Vec<_> = get_class_cardinality_restrictions(&conn, class)
+                .unwrap()
+                .into_iter()
+                .filter(|r| r.property_iri == target)
+                .map(|r| (r.property_iri, r.min, r.max, r.exact))
+                .collect();
             let mut visited = std::collections::HashSet::new();
-            let selected: Vec<_> = get_class_cardinality_restrictions_inner(&conn, class, &mut visited, Some(target)).unwrap().into_iter().map(|r| (r.property_iri, r.min, r.max, r.exact)).collect();
+            let selected: Vec<_> =
+                get_class_cardinality_restrictions_inner(&conn, class, &mut visited, Some(target))
+                    .unwrap()
+                    .into_iter()
+                    .map(|r| (r.property_iri, r.min, r.max, r.exact))
+                    .collect();
             assert_eq!(selected, reference, "class={class} target={target}");
         }
     }
     for count in [0, 1, 2, 3, 9] {
-        let expected_failure = ["foundation:Child", "foundation:ParentB"].iter().any(|class| {
-            get_class_cardinality_restrictions(&conn, class).unwrap().iter().any(|restriction| {
-                restriction.property_iri == "foundation:target" && restriction.is_violated(count)
-            })
-        });
-        assert_eq!(validate_property_cardinality(&conn, "foundation:multi", "foundation:target", count).is_err(), expected_failure, "multiple types count={count}");
+        let expected_failure = ["foundation:Child", "foundation:ParentB"]
+            .iter()
+            .any(|class| {
+                get_class_cardinality_restrictions(&conn, class)
+                    .unwrap()
+                    .iter()
+                    .any(|restriction| {
+                        restriction.property_iri == "foundation:target"
+                            && restriction.is_violated(count)
+                    })
+            });
+        assert_eq!(
+            validate_property_cardinality(&conn, "foundation:multi", "foundation:target", count)
+                .is_err(),
+            expected_failure,
+            "multiple types count={count}"
+        );
     }
 }
 
 #[test]
 fn additive_max_preserves_other_restrictions_and_is_idempotent() {
-    use crate::eavto::{test_helpers::setup_test_db, query, store, Object, Triple};
+    use crate::eavto::{query, store, test_helpers::setup_test_db, Object, Triple};
     let mut conn = setup_test_db();
     let c = "foundation:AdditiveClass";
     let node = "_:existing_other";
-    store::append_triples(&mut conn, &[
-        Triple::new(c, "rdfs:subClassOf", Object::Blank(node.into())),
-        Triple::new(node, "rdf:type", Object::Iri(owl::RESTRICTION.into())),
-        Triple::new(node, owl::ON_PROPERTY, Object::Iri("foundation:other".into())),
-        Triple::new(node, owl::CARDINALITY, Object::Integer(2)),
-        Triple::new(node, "example:custom", Object::Literal { value: "preserve".into(), datatype: None, language: None }),
-    ], "test").unwrap();
+    store::append_triples(
+        &mut conn,
+        &[
+            Triple::new(c, "rdfs:subClassOf", Object::Blank(node.into())),
+            Triple::new(node, "rdf:type", Object::Iri(owl::RESTRICTION.into())),
+            Triple::new(
+                node,
+                owl::ON_PROPERTY,
+                Object::Iri("foundation:other".into()),
+            ),
+            Triple::new(node, owl::CARDINALITY, Object::Integer(2)),
+            Triple::new(
+                node,
+                "example:custom",
+                Object::Literal {
+                    value: "preserve".into(),
+                    datatype: None,
+                    language: None,
+                },
+            ),
+        ],
+        "test",
+    )
+    .unwrap();
     add_class_max_cardinality(&mut conn, c, "foundation:target", 1, "test").unwrap();
     add_class_max_cardinality(&mut conn, c, "foundation:target", 1, "test").unwrap();
-    assert_eq!(query::get_by_entity_predicate(&conn, node, "example:custom").unwrap().triples.len(), 1);
+    assert_eq!(
+        query::get_by_entity_predicate(&conn, node, "example:custom")
+            .unwrap()
+            .triples
+            .len(),
+        1
+    );
     let restrictions = get_class_cardinality_restrictions(&conn, c).unwrap();
-    assert_eq!(restrictions.iter().filter(|r| r.property_iri == "foundation:target" && r.max == Some(1)).count(), 1);
-    assert!(restrictions.iter().any(|r| r.property_iri == "foundation:other" && r.exact == Some(2)));
+    assert_eq!(
+        restrictions
+            .iter()
+            .filter(|r| r.property_iri == "foundation:target" && r.max == Some(1))
+            .count(),
+        1
+    );
+    assert!(restrictions
+        .iter()
+        .any(|r| r.property_iri == "foundation:other" && r.exact == Some(2)));
 }
 
 #[test]
 fn additive_max_rejects_conflicting_or_inherited_restrictions() {
-    use crate::eavto::{test_helpers::setup_test_db, store, Object, Triple};
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
     let mut conn = setup_test_db();
     let parent = "foundation:AdditiveParent";
     let child = "foundation:AdditiveChild";
     add_class_max_cardinality(&mut conn, parent, "foundation:target", 0, "test").unwrap();
-    store::append_triples(&mut conn, &[Triple::new(child, "rdfs:subClassOf", Object::Iri(parent.into()))], "test").unwrap();
+    store::append_triples(
+        &mut conn,
+        &[Triple::new(
+            child,
+            "rdfs:subClassOf",
+            Object::Iri(parent.into()),
+        )],
+        "test",
+    )
+    .unwrap();
     assert!(add_class_max_cardinality(&mut conn, child, "foundation:target", 1, "test").is_err());
     assert!(add_class_max_cardinality(&mut conn, parent, "foundation:target", 1, "test").is_err());
-    assert_eq!(get_class_cardinality_restrictions(&conn, child).unwrap().iter().find(|r| r.property_iri == "foundation:target").unwrap().max, Some(0));
+    assert_eq!(
+        get_class_cardinality_restrictions(&conn, child)
+            .unwrap()
+            .iter()
+            .find(|r| r.property_iri == "foundation:target")
+            .unwrap()
+            .max,
+        Some(0)
+    );
 }
 
 #[test]
 fn additive_max_handles_cycles_and_preserves_exact() {
-    use crate::eavto::{test_helpers::setup_test_db, store, Object, Triple};
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
     let mut conn = setup_test_db();
     let a = "foundation:CycleA";
     let b = "foundation:CycleB";
-    store::append_triples(&mut conn, &[
-        Triple::new(a, "rdfs:subClassOf", Object::Iri(b.into())),
-        Triple::new(b, "rdfs:subClassOf", Object::Iri(a.into())),
-    ], "test").unwrap();
+    store::append_triples(
+        &mut conn,
+        &[
+            Triple::new(a, "rdfs:subClassOf", Object::Iri(b.into())),
+            Triple::new(b, "rdfs:subClassOf", Object::Iri(a.into())),
+        ],
+        "test",
+    )
+    .unwrap();
     add_class_max_cardinality(&mut conn, a, "foundation:target", 1, "test").unwrap();
     assert!(add_class_max_cardinality(&mut conn, b, "foundation:target", 1, "test").is_err());
     let r = get_class_cardinality_restrictions(&conn, b).unwrap();
-    assert!(r.iter().any(|r| r.property_iri == "foundation:target" && r.max == Some(1)));
+    assert!(r
+        .iter()
+        .any(|r| r.property_iri == "foundation:target" && r.max == Some(1)));
 }
 
 #[test]
 fn additive_max_rejects_unknown_target_restriction_without_mutating_it() {
-    use crate::eavto::{test_helpers::setup_test_db, query, store, Object, Triple};
+    use crate::eavto::{query, store, test_helpers::setup_test_db, Object, Triple};
     let mut conn = setup_test_db();
     let c = "foundation:UnknownTarget";
     let node = "_:unknown_target";
-    store::append_triples(&mut conn, &[
-        Triple::new(c, "rdfs:subClassOf", Object::Blank(node.into())),
-        Triple::new(node, "rdf:type", Object::Iri(owl::RESTRICTION.into())),
-        Triple::new(node, owl::ON_PROPERTY, Object::Iri("foundation:target".into())),
-        Triple::new(node, "example:unknown", Object::Integer(8)),
-    ], "test").unwrap();
+    store::append_triples(
+        &mut conn,
+        &[
+            Triple::new(c, "rdfs:subClassOf", Object::Blank(node.into())),
+            Triple::new(node, "rdf:type", Object::Iri(owl::RESTRICTION.into())),
+            Triple::new(
+                node,
+                owl::ON_PROPERTY,
+                Object::Iri("foundation:target".into()),
+            ),
+            Triple::new(node, "example:unknown", Object::Integer(8)),
+        ],
+        "test",
+    )
+    .unwrap();
     assert!(add_class_max_cardinality(&mut conn, c, "foundation:target", 1, "test").is_err());
-    assert_eq!(query::get_by_entity_predicate(&conn, node, "example:unknown").unwrap().triples.len(), 1);
-    assert_eq!(query::get_by_entity_predicate(&conn, c, "rdfs:subClassOf").unwrap().triples.len(), 1);
+    assert_eq!(
+        query::get_by_entity_predicate(&conn, node, "example:unknown")
+            .unwrap()
+            .triples
+            .len(),
+        1
+    );
+    assert_eq!(
+        query::get_by_entity_predicate(&conn, c, "rdfs:subClassOf")
+            .unwrap()
+            .triples
+            .len(),
+        1
+    );
 }
 
 #[test]
 fn additive_max_rolls_back_when_a_write_fails() {
-    use crate::eavto::{test_helpers::setup_test_db, query};
+    use crate::eavto::{query, test_helpers::setup_test_db};
     let mut conn = setup_test_db();
     conn.execute_batch("CREATE TRIGGER reject_max BEFORE INSERT ON triples WHEN NEW.predicate = 'owl:maxCardinality' BEGIN SELECT RAISE(ABORT, 'injected failure'); END;").unwrap();
-    assert!(add_class_max_cardinality(&mut conn, "foundation:RollbackClass", "foundation:target", 1, "test").is_err());
-    assert!(query::get_by_entity_predicate(&conn, "foundation:RollbackClass", "rdfs:subClassOf").unwrap().triples.is_empty());
+    assert!(add_class_max_cardinality(
+        &mut conn,
+        "foundation:RollbackClass",
+        "foundation:target",
+        1,
+        "test"
+    )
+    .is_err());
+    assert!(
+        query::get_by_entity_predicate(&conn, "foundation:RollbackClass", "rdfs:subClassOf")
+            .unwrap()
+            .triples
+            .is_empty()
+    );
     conn.execute_batch("DROP TRIGGER reject_max").unwrap();
-    add_class_max_cardinality(&mut conn, "foundation:RollbackClass", "foundation:target", 1, "test").unwrap();
+    add_class_max_cardinality(
+        &mut conn,
+        "foundation:RollbackClass",
+        "foundation:target",
+        1,
+        "test",
+    )
+    .unwrap();
 }
 
 #[test]
@@ -131,93 +311,225 @@ fn additive_max_serializes_concurrent_calls() {
     let path = dir.path().join("cardinality.db");
     let _conn = crate::eavto::initialize_db(&path).unwrap();
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
-    let threads: Vec<_> = (0..2).map(|_| {
-        let path = path.clone();
-        let barrier = barrier.clone();
-        std::thread::spawn(move || {
-            let mut conn = crate::eavto::Connection::open(path).unwrap();
-            conn.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
-            barrier.wait();
-            add_class_max_cardinality(&mut conn, "foundation:ConcurrentClass", "foundation:target", 1, "test").unwrap();
+    let threads: Vec<_> = (0..2)
+        .map(|_| {
+            let path = path.clone();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                let mut conn = crate::eavto::Connection::open(path).unwrap();
+                conn.busy_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+                barrier.wait();
+                add_class_max_cardinality(
+                    &mut conn,
+                    "foundation:ConcurrentClass",
+                    "foundation:target",
+                    1,
+                    "test",
+                )
+                .unwrap();
+            })
         })
-    }).collect();
-    for thread in threads { thread.join().unwrap(); }
-    let restrictions = get_class_cardinality_restrictions(&_conn, "foundation:ConcurrentClass").unwrap();
-    assert_eq!(restrictions.iter().filter(|r| r.property_iri == "foundation:target" && r.max == Some(1)).count(), 1);
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    let restrictions =
+        get_class_cardinality_restrictions(&_conn, "foundation:ConcurrentClass").unwrap();
+    assert_eq!(
+        restrictions
+            .iter()
+            .filter(|r| r.property_iri == "foundation:target" && r.max == Some(1))
+            .count(),
+        1
+    );
 }
 
 #[test]
 fn additive_max_joins_outer_transaction_and_respects_rollback() {
-    use crate::eavto::{test_helpers::setup_test_db, query};
+    use crate::eavto::{query, test_helpers::setup_test_db};
     let mut conn = setup_test_db();
     conn.execute_batch("BEGIN IMMEDIATE").unwrap();
-    add_class_max_cardinality(&mut conn, "foundation:OuterClass", "foundation:target", 1, "test").unwrap();
+    add_class_max_cardinality(
+        &mut conn,
+        "foundation:OuterClass",
+        "foundation:target",
+        1,
+        "test",
+    )
+    .unwrap();
     conn.execute_batch("ROLLBACK").unwrap();
-    assert!(query::get_by_entity_predicate(&conn, "foundation:OuterClass", "rdfs:subClassOf").unwrap().triples.is_empty());
+    assert!(
+        query::get_by_entity_predicate(&conn, "foundation:OuterClass", "rdfs:subClassOf")
+            .unwrap()
+            .triples
+            .is_empty()
+    );
     conn.execute_batch("BEGIN IMMEDIATE").unwrap();
-    add_class_max_cardinality(&mut conn, "foundation:OuterClass", "foundation:target", 1, "test").unwrap();
+    add_class_max_cardinality(
+        &mut conn,
+        "foundation:OuterClass",
+        "foundation:target",
+        1,
+        "test",
+    )
+    .unwrap();
     conn.execute_batch("COMMIT").unwrap();
-    assert_eq!(get_class_cardinality_restrictions(&conn, "foundation:OuterClass").unwrap().iter().filter(|r| r.property_iri == "foundation:target").count(), 1);
+    assert_eq!(
+        get_class_cardinality_restrictions(&conn, "foundation:OuterClass")
+            .unwrap()
+            .iter()
+            .filter(|r| r.property_iri == "foundation:target")
+            .count(),
+        1
+    );
 }
 
 #[test]
 fn additive_max_checks_all_direct_nodes_before_idempotent_return() {
-    use crate::eavto::{test_helpers::setup_test_db, store, Object, Triple};
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
     for reverse in [false, true] {
         let mut conn = setup_test_db();
-        let mut nodes = [("_:first", owl::MAX_CARDINALITY, 1), ("_:second", owl::CARDINALITY, 0)];
-        if reverse { nodes.reverse(); }
-        for (node, predicate, value) in nodes {
-            store::append_triples(&mut conn, &[
-                Triple::new("foundation:DuplicateClass", "rdfs:subClassOf", Object::Blank(node.into())),
-                Triple::new(node, "rdf:type", Object::Iri(owl::RESTRICTION.into())),
-                Triple::new(node, owl::ON_PROPERTY, Object::Iri("foundation:target".into())),
-                Triple::new(node, predicate, Object::Integer(value)),
-            ], "test").unwrap();
+        let mut nodes = [
+            ("_:first", owl::MAX_CARDINALITY, 1),
+            ("_:second", owl::CARDINALITY, 0),
+        ];
+        if reverse {
+            nodes.reverse();
         }
-        assert!(add_class_max_cardinality(&mut conn, "foundation:DuplicateClass", "foundation:target", 1, "test").is_err());
+        for (node, predicate, value) in nodes {
+            store::append_triples(
+                &mut conn,
+                &[
+                    Triple::new(
+                        "foundation:DuplicateClass",
+                        "rdfs:subClassOf",
+                        Object::Blank(node.into()),
+                    ),
+                    Triple::new(node, "rdf:type", Object::Iri(owl::RESTRICTION.into())),
+                    Triple::new(
+                        node,
+                        owl::ON_PROPERTY,
+                        Object::Iri("foundation:target".into()),
+                    ),
+                    Triple::new(node, predicate, Object::Integer(value)),
+                ],
+                "test",
+            )
+            .unwrap();
+        }
+        assert!(add_class_max_cardinality(
+            &mut conn,
+            "foundation:DuplicateClass",
+            "foundation:target",
+            1,
+            "test"
+        )
+        .is_err());
     }
 }
 
 #[test]
 fn additive_max_checks_all_ancestors_even_with_a_direct_restriction() {
-    use crate::eavto::{test_helpers::setup_test_db, store, Object, Triple};
+    use crate::eavto::{store, test_helpers::setup_test_db, Object, Triple};
     for reverse in [false, true] {
         for predicate in [owl::MAX_CARDINALITY, owl::CARDINALITY] {
             let mut conn = setup_test_db();
             let child = "foundation:InheritedConflictChild";
-            let parents = if reverse { ["foundation:ParentB", "foundation:ParentA"] } else { ["foundation:ParentA", "foundation:ParentB"] };
+            let parents = if reverse {
+                ["foundation:ParentB", "foundation:ParentA"]
+            } else {
+                ["foundation:ParentA", "foundation:ParentB"]
+            };
             let mut triples = vec![
-                Triple::new(child, "rdfs:subClassOf", Object::Blank("_:directmin".into())),
-                Triple::new("_:directmin", "rdf:type", Object::Iri(owl::RESTRICTION.into())),
-                Triple::new("_:directmin", owl::ON_PROPERTY, Object::Iri("foundation:target".into())),
+                Triple::new(
+                    child,
+                    "rdfs:subClassOf",
+                    Object::Blank("_:directmin".into()),
+                ),
+                Triple::new(
+                    "_:directmin",
+                    "rdf:type",
+                    Object::Iri(owl::RESTRICTION.into()),
+                ),
+                Triple::new(
+                    "_:directmin",
+                    owl::ON_PROPERTY,
+                    Object::Iri("foundation:target".into()),
+                ),
                 Triple::new("_:directmin", owl::MIN_CARDINALITY, Object::Integer(0)),
-                Triple::new("foundation:ParentB", "rdfs:subClassOf", Object::Blank("_:inheritedzero".into())),
-                Triple::new("_:inheritedzero", "rdf:type", Object::Iri(owl::RESTRICTION.into())),
-                Triple::new("_:inheritedzero", owl::ON_PROPERTY, Object::Iri("foundation:target".into())),
+                Triple::new(
+                    "foundation:ParentB",
+                    "rdfs:subClassOf",
+                    Object::Blank("_:inheritedzero".into()),
+                ),
+                Triple::new(
+                    "_:inheritedzero",
+                    "rdf:type",
+                    Object::Iri(owl::RESTRICTION.into()),
+                ),
+                Triple::new(
+                    "_:inheritedzero",
+                    owl::ON_PROPERTY,
+                    Object::Iri("foundation:target".into()),
+                ),
                 Triple::new("_:inheritedzero", predicate, Object::Integer(0)),
             ];
-            triples.extend(parents.iter().map(|parent| Triple::new(child, "rdfs:subClassOf", Object::Iri((*parent).into()))));
+            triples.extend(parents.iter().map(|parent| {
+                Triple::new(child, "rdfs:subClassOf", Object::Iri((*parent).into()))
+            }));
             store::append_triples(&mut conn, &triples, "test").unwrap();
-            assert!(add_class_max_cardinality(&mut conn, child, "foundation:target", 1, "test").is_err());
+            assert!(
+                add_class_max_cardinality(&mut conn, child, "foundation:target", 1, "test")
+                    .is_err()
+            );
             let direct = get_class_cardinality_restrictions(&conn, child).unwrap();
-            assert_eq!(direct.iter().filter(|r| r.property_iri == "foundation:target").count(), 1);
-            assert_eq!(direct.iter().find(|r| r.property_iri == "foundation:target").unwrap().min, Some(0));
+            assert_eq!(
+                direct
+                    .iter()
+                    .filter(|r| r.property_iri == "foundation:target")
+                    .count(),
+                1
+            );
+            assert_eq!(
+                direct
+                    .iter()
+                    .find(|r| r.property_iri == "foundation:target")
+                    .unwrap()
+                    .min,
+                Some(0)
+            );
         }
     }
 }
 
 #[test]
 fn additive_max_failed_savepoint_does_not_leak_into_outer_commit() {
-    use crate::eavto::{test_helpers::setup_test_db, query};
+    use crate::eavto::{query, test_helpers::setup_test_db};
     let mut conn = setup_test_db();
     conn.execute_batch("CREATE TRIGGER reject_nested_max BEFORE INSERT ON triples WHEN NEW.predicate = 'owl:maxCardinality' BEGIN SELECT RAISE(ABORT, 'injected failure'); END; BEGIN IMMEDIATE;").unwrap();
-    let before: i64 = conn.query_row("SELECT count(*) FROM triples", [], |row| row.get(0)).unwrap();
-    assert!(add_class_max_cardinality(&mut conn, "foundation:NestedFailure", "foundation:target", 1, "test").is_err());
+    let before: i64 = conn
+        .query_row("SELECT count(*) FROM triples", [], |row| row.get(0))
+        .unwrap();
+    assert!(add_class_max_cardinality(
+        &mut conn,
+        "foundation:NestedFailure",
+        "foundation:target",
+        1,
+        "test"
+    )
+    .is_err());
     conn.execute_batch("COMMIT").unwrap();
-    let after: i64 = conn.query_row("SELECT count(*) FROM triples", [], |row| row.get(0)).unwrap();
+    let after: i64 = conn
+        .query_row("SELECT count(*) FROM triples", [], |row| row.get(0))
+        .unwrap();
     assert_eq!(before, after);
-    assert!(query::get_by_entity_predicate(&conn, "foundation:NestedFailure", "rdfs:subClassOf").unwrap().triples.is_empty());
+    assert!(
+        query::get_by_entity_predicate(&conn, "foundation:NestedFailure", "rdfs:subClassOf")
+            .unwrap()
+            .triples
+            .is_empty()
+    );
 }
 
 #[test]
@@ -229,14 +541,43 @@ fn additive_max_late_failure_preserves_outer_commit_and_tracking() {
     store::drain_written_triples();
     conn.execute_batch("CREATE TRIGGER reject_link BEFORE INSERT ON triples WHEN NEW.subject='foundation:AtomicClass' AND NEW.predicate='rdfs:subClassOf' BEGIN SELECT RAISE(ABORT, 'late failure'); END; BEGIN IMMEDIATE;").unwrap();
     let _batch = store::enter_batch_transaction();
-    store::append_triples(&mut conn, &[Triple::new("test:before", "test:p", Object::Iri("test:value".into()))], "test").unwrap();
-    assert!(add_class_max_cardinality(&mut conn, "foundation:AtomicClass", "foundation:target", 1, "test").is_err());
+    store::append_triples(
+        &mut conn,
+        &[Triple::new(
+            "test:before",
+            "test:p",
+            Object::Iri("test:value".into()),
+        )],
+        "test",
+    )
+    .unwrap();
+    assert!(add_class_max_cardinality(
+        &mut conn,
+        "foundation:AtomicClass",
+        "foundation:target",
+        1,
+        "test"
+    )
+    .is_err());
     conn.execute_batch("COMMIT").unwrap();
-    assert_eq!(query::get_by_entity_predicate(&conn, "test:before", "test:p").unwrap().triples.len(), 1);
-    assert!(query::get_by_entity_predicate(&conn, "foundation:AtomicClass", "rdfs:subClassOf").unwrap().triples.is_empty());
+    assert_eq!(
+        query::get_by_entity_predicate(&conn, "test:before", "test:p")
+            .unwrap()
+            .triples
+            .len(),
+        1
+    );
+    assert!(
+        query::get_by_entity_predicate(&conn, "foundation:AtomicClass", "rdfs:subClassOf")
+            .unwrap()
+            .triples
+            .is_empty()
+    );
     let written = store::drain_written_triples();
     assert!(written.iter().any(|t| t.subject == "test:before"));
-    assert!(!written.iter().any(|t| t.subject == "foundation:AtomicClass" || t.subject.starts_with("_:max_")));
+    assert!(!written
+        .iter()
+        .any(|t| t.subject == "foundation:AtomicClass" || t.subject.starts_with("_:max_")));
 }
 
 #[test]
@@ -248,15 +589,39 @@ fn savepoint_failure_rolling_back_outer_discards_previous_tracking() {
     store::drain_written_triples();
     conn.execute_batch("BEGIN IMMEDIATE").unwrap();
     let _batch = store::enter_batch_transaction();
-    store::append_triples(&mut conn, &[Triple::new("test:before", "test:p", Object::Iri("test:value".into()))], "test").unwrap();
+    store::append_triples(
+        &mut conn,
+        &[Triple::new(
+            "test:before",
+            "test:p",
+            Object::Iri("test:value".into()),
+        )],
+        "test",
+    )
+    .unwrap();
     let result: std::result::Result<(), String> = store::with_savepoint(&mut conn, |conn| {
-        store::append_triples(conn, &[Triple::new("test:inside", "test:p", Object::Iri("test:value".into()))], "test").map_err(|e| e.to_string())?;
-        conn.execute_batch("RELEASE SAVEPOINT foundation_atomic").unwrap();
+        store::append_triples(
+            conn,
+            &[Triple::new(
+                "test:inside",
+                "test:p",
+                Object::Iri("test:value".into()),
+            )],
+            "test",
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute_batch("RELEASE SAVEPOINT foundation_atomic")
+            .unwrap();
         Err("injected rollback failure".into())
     });
     assert!(result.is_err());
     assert!(conn.is_autocommit());
-    assert!(query::get_by_entity_predicate(&conn, "test:before", "test:p").unwrap().triples.is_empty());
+    assert!(
+        query::get_by_entity_predicate(&conn, "test:before", "test:p")
+            .unwrap()
+            .triples
+            .is_empty()
+    );
     assert!(store::drain_written_subject_predicates().is_empty());
     assert!(store::drain_written_iri_objects().is_empty());
     assert!(store::drain_written_triples().is_empty());

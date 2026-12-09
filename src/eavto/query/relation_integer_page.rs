@@ -88,8 +88,15 @@ pub fn page_relation_by_integer_as_of(
                 |row| row.get::<_, String>(3),
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        assert!(plan.iter().any(|line| line.contains("idx_predicate_integer_current")), "{plan:?}");
-        assert!(plan.iter().any(|line| line.contains("idx_cur_spo")), "{plan:?}");
+        assert!(
+            plan.iter()
+                .any(|line| line.contains("idx_predicate_integer_current")),
+            "{plan:?}"
+        );
+        assert!(
+            plan.iter().any(|line| line.contains("idx_cur_spo")),
+            "{plan:?}"
+        );
     }
 
     let mut statement = conn.prepare_cached(sql)?;
@@ -142,7 +149,8 @@ mod tests {
     #[test]
     fn current_integer_relation_page_orders_and_resumes_with_index() {
         let dir = tempfile::tempdir().unwrap();
-        let mut conn = crate::eavto::initialize_db(&dir.path().join("integer-page.sqlite")).unwrap();
+        let mut conn =
+            crate::eavto::initialize_db(&dir.path().join("integer-page.sqlite")).unwrap();
         store::assert_triples(
             &mut conn,
             &[
@@ -179,7 +187,13 @@ mod tests {
             1,
         )
         .unwrap();
-        assert_eq!(first.items, [IntegerRelationPageItem { subject: "t:e".into(), value: 40 }]);
+        assert_eq!(
+            first.items,
+            [IntegerRelationPageItem {
+                subject: "t:e".into(),
+                value: 40
+            }]
+        );
         assert!(first.has_more);
         let second = page_relation_by_integer_as_of(
             &conn,
@@ -193,7 +207,13 @@ mod tests {
             1,
         )
         .unwrap();
-        assert_eq!(second.items, [IntegerRelationPageItem { subject: "t:a".into(), value: 10 }]);
+        assert_eq!(
+            second.items,
+            [IntegerRelationPageItem {
+                subject: "t:a".into(),
+                value: 10
+            }]
+        );
         assert!(second.has_more);
         let third = page_relation_by_integer_as_of(
             &conn,
@@ -207,7 +227,13 @@ mod tests {
             1,
         )
         .unwrap();
-        assert_eq!(third.items, [IntegerRelationPageItem { subject: "t:b".into(), value: 10 }]);
+        assert_eq!(
+            third.items,
+            [IntegerRelationPageItem {
+                subject: "t:b".into(),
+                value: 10
+            }]
+        );
         assert!(!third.has_more);
         conn.execute_batch("ROLLBACK").unwrap();
     }

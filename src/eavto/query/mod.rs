@@ -1,46 +1,46 @@
-mod entity_revision;
-mod historical_identity;
-mod execution_history;
-mod find;
-mod records;
-mod fact_existence;
-mod history_selection;
-mod literal_candidates;
-mod reference_pairs;
-mod bounded_properties;
 mod action_observations;
-mod type_batch;
+mod bounded_properties;
+mod entity_revision;
+mod execution_history;
+mod fact_existence;
 mod filtered_references;
-mod union_page;
-mod reference_single;
-mod integrity_candidates;
+mod find;
+mod historical_identity;
+mod history_selection;
 mod integrity_batch;
+mod integrity_candidates;
+mod literal_candidates;
 mod observation_aggregate;
 mod predicate_replay;
+mod records;
+mod reference_pairs;
+mod reference_single;
 mod related_projection;
 mod relation_integer_page;
+mod type_batch;
+mod union_page;
 
-pub use entity_revision::*;
-pub use historical_identity::*;
-pub use execution_history::*;
-pub use find::*;
-pub use records::*;
-pub use fact_existence::*;
-pub use history_selection::*;
-pub use literal_candidates::*;
-pub use reference_pairs::*;
-pub use bounded_properties::*;
 pub use action_observations::*;
-pub use type_batch::*;
+pub use bounded_properties::*;
+pub use entity_revision::*;
+pub use execution_history::*;
+pub use fact_existence::*;
 pub use filtered_references::*;
-pub use union_page::*;
-pub use reference_single::*;
-pub use integrity_candidates::*;
+pub use find::*;
+pub use historical_identity::*;
+pub use history_selection::*;
 pub use integrity_batch::*;
+pub use integrity_candidates::*;
+pub use literal_candidates::*;
 pub use observation_aggregate::*;
 pub use predicate_replay::*;
+pub use records::*;
+pub use reference_pairs::*;
+pub use reference_single::*;
 pub use related_projection::*;
 pub use relation_integer_page::*;
+pub use type_batch::*;
+pub use union_page::*;
 
 pub fn current_snapshot_tx(conn: &Connection) -> Result<i64> {
     Ok(
@@ -586,12 +586,9 @@ pub fn get_by_entity(conn: &Connection, entity: &str) -> Result<QueryResult> {
 
 /// Whether a subject has at least one current direct fact in the connection's snapshot.
 pub fn entity_exists(conn: &Connection, entity: &str) -> Result<bool> {
-    Ok(conn.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM triples_current WHERE subject = ?1 LIMIT 1)",
-    )?.query_row(
-        [entity],
-        |row| row.get(0),
-    )?)
+    Ok(conn
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM triples_current WHERE subject = ?1 LIMIT 1)")?
+        .query_row([entity], |row| row.get(0))?)
 }
 
 /// Returns one predicate's active values as they existed at `snapshot_tx`.
@@ -1471,7 +1468,9 @@ pub fn get_backlinks_grouped_limited(
                 LIMIT 1 OFFSET ?2
             )",
         )?
-        .query_row(rusqlite::params![object, HISTORY_PROBE_LIMIT], |row| row.get(0))?;
+        .query_row(rusqlite::params![object, HISTORY_PROBE_LIMIT], |row| {
+            row.get(0)
+        })?;
     let source = if dense_history {
         "predicates(predicate) AS (
              SELECT MIN(predicate) FROM triples INDEXED BY idx_cur_pos
@@ -1501,7 +1500,11 @@ pub fn get_backlinks_grouped_limited(
              GROUP BY t.subject, t.predicate
          )"
     };
-    let type_index = if dense_history { "idx_cur_spo" } else { "idx_spr" };
+    let type_index = if dense_history {
+        "idx_cur_spo"
+    } else {
+        "idx_spr"
+    };
     let sql = format!(
         "WITH RECURSIVE {source}
          SELECT br.subject, br.predicate, (
@@ -1545,17 +1548,21 @@ pub fn get_backlinks_grouped_limited(
     let mut rows: Vec<_> = groups
         .into_iter()
         .flat_map(|((predicate, source_class), group)| {
-            group.newest.into_iter().map(move |(Reverse(last_tx), subject)| BacklinkRow {
-                subject,
-                predicate: predicate.clone(),
-                source_class: source_class.clone(),
-                group_total: group.count,
-                last_tx,
-            })
+            group
+                .newest
+                .into_iter()
+                .map(move |(Reverse(last_tx), subject)| BacklinkRow {
+                    subject,
+                    predicate: predicate.clone(),
+                    source_class: source_class.clone(),
+                    group_total: group.count,
+                    last_tx,
+                })
         })
         .collect();
     rows.sort_unstable_by(|a, b| {
-        b.last_tx.cmp(&a.last_tx)
+        b.last_tx
+            .cmp(&a.last_tx)
             .then_with(|| a.subject.cmp(&b.subject))
             .then_with(|| a.predicate.cmp(&b.predicate))
             .then_with(|| a.source_class.cmp(&b.source_class))
@@ -2288,18 +2295,27 @@ pub fn get_property_values_page(
         SELECT object, object_value, object_datatype, object_type, object_language, value_tx
         FROM vals_raw
     ";
-    static CURSOR_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!(
+    static CURSOR_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        format!(
         "{BASE_CTE}\nWHERE (value_tx < ?4 OR (value_tx = ?4 AND COALESCE(object, object_value) > ?5))\nORDER BY value_tx DESC, COALESCE(object, object_value) ASC\nLIMIT ?6"
-    ));
-    static FIRST_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| format!(
-        "{BASE_CTE}\nORDER BY value_tx DESC, COALESCE(object, object_value) ASC\nLIMIT ?4"
-    ));
+    )
+    });
+    static FIRST_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        format!("{BASE_CTE}\nORDER BY value_tx DESC, COALESCE(object, object_value) ASC\nLIMIT ?4")
+    });
 
     let rows: Vec<PropertyValueRow> = if let Some((cursor_tx, ref cursor_obj_key)) = after_cursor {
         let mut stmt = conn.prepare_cached(&CURSOR_SQL)?;
         let x = stmt
             .query_map(
-                rusqlite::params![subject, predicate, snapshot_tx, cursor_tx, cursor_obj_key, limit as i64],
+                rusqlite::params![
+                    subject,
+                    predicate,
+                    snapshot_tx,
+                    cursor_tx,
+                    cursor_obj_key,
+                    limit as i64
+                ],
                 |row| {
                     Ok(PropertyValueRow {
                         predicate: predicate.to_string(),
@@ -2318,24 +2334,26 @@ pub fn get_property_values_page(
     } else {
         let mut stmt = conn.prepare_cached(&FIRST_SQL)?;
         let x = stmt
-            .query_map(rusqlite::params![subject, predicate, snapshot_tx, limit as i64], |row| {
-                Ok(PropertyValueRow {
-                    predicate: predicate.to_string(),
-                    object: row.get(0)?,
-                    object_value: row.get(1)?,
-                    object_datatype: row.get(2)?,
-                    object_type: row.get::<_, String>(3)?,
-                    object_language: row.get(4)?,
-                    value_tx: row.get(5)?,
-                    group_total: 0,
-                })
-            })?
+            .query_map(
+                rusqlite::params![subject, predicate, snapshot_tx, limit as i64],
+                |row| {
+                    Ok(PropertyValueRow {
+                        predicate: predicate.to_string(),
+                        object: row.get(0)?,
+                        object_value: row.get(1)?,
+                        object_datatype: row.get(2)?,
+                        object_type: row.get::<_, String>(3)?,
+                        object_language: row.get(4)?,
+                        value_tx: row.get(5)?,
+                        group_total: 0,
+                    })
+                },
+            )?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         x
     };
     Ok(rows)
 }
-
 
 #[cfg(test)]
 mod property_values_page_snapshot_tests {
@@ -2382,16 +2400,28 @@ mod property_values_page_snapshot_tests {
         let conn = setup_test_db();
         let first = insert_group(&conn, &["A", "A", "B", "C"]);
         let second = insert_group(&conn, &["B", "C"]);
-        conn.execute("INSERT INTO transactions (origin, created_at) VALUES ('test', 0)", []).unwrap();
+        conn.execute(
+            "INSERT INTO transactions (origin, created_at) VALUES ('test', 0)",
+            [],
+        )
+        .unwrap();
         let retracted = conn.last_insert_rowid();
         conn.execute("INSERT INTO triples (subject,predicate,object_value,object_type,tx,origin_id,retracted,created_at,is_current) VALUES ('ex:Subject','ex:values','B','literal',?1,1,1,0,1)", [retracted]).unwrap();
         for _ in 0..2 {
             let old = page(&conn, first, None, 10);
             assert_eq!(page_values(&old), ["A", "A", "B", "C"]);
-            assert!(old.iter().all(|row| row.value_tx == first && row.object_type == "literal" && row.object_datatype.is_none()));
-            assert_eq!(page_values(&page(&conn, first, Some((first, "A".into())), 10)), ["B", "C"]);
+            assert!(old.iter().all(|row| row.value_tx == first
+                && row.object_type == "literal"
+                && row.object_datatype.is_none()));
+            assert_eq!(
+                page_values(&page(&conn, first, Some((first, "A".into())), 10)),
+                ["B", "C"]
+            );
             assert_eq!(page_values(&page(&conn, second, None, 1)), ["B"]);
-            assert_eq!(page_values(&page(&conn, second, Some((second, "B".into())), 10)), ["C"]);
+            assert_eq!(
+                page_values(&page(&conn, second, Some((second, "B".into())), 10)),
+                ["C"]
+            );
             assert!(page(&conn, retracted, None, 10).is_empty());
         }
     }
@@ -4230,7 +4260,8 @@ mod backlinks_grouped_tests {
                 WHERE is_current=1 AND retracted=0;
              CREATE INDEX idx_cur_spo ON triples(subject, predicate)
                 WHERE is_current=1 AND retracted=0;",
-        ).unwrap();
+        )
+        .unwrap();
         let (_, expected_order) = setup_boundary_tie(&conn);
         let tx = insert_tx(&conn);
         conn.execute(
@@ -4243,8 +4274,13 @@ mod backlinks_grouped_tests {
         ).unwrap();
 
         let rows = get_backlinks_grouped_limited(&conn, "ex:Target", 15).unwrap();
-        assert_eq!(rows.iter().map(|row| &row.subject).collect::<Vec<_>>(), expected_order[..15].iter().collect::<Vec<_>>());
-        assert!(rows.iter().all(|row| row.group_total == 17 && row.source_class.as_deref() == Some("ex:Cls")));
+        assert_eq!(
+            rows.iter().map(|row| &row.subject).collect::<Vec<_>>(),
+            expected_order[..15].iter().collect::<Vec<_>>()
+        );
+        assert!(rows
+            .iter()
+            .all(|row| row.group_total == 17 && row.source_class.as_deref() == Some("ex:Cls")));
     }
 
     /// Assert B: union of page-1 and page-2 is contiguous — no gap, no duplicate.

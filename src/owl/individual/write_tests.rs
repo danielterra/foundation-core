@@ -2110,10 +2110,7 @@ fn test_add_properties_matches_sequential_cardinality_and_validation_order() {
         )
         .unwrap();
 
-    for (iri, label) in [
-        ("foundation:batchA", "A"),
-        ("foundation:batchB", "B"),
-    ] {
+    for (iri, label) in [("foundation:batchA", "A"), ("foundation:batchB", "B")] {
         Property::new(iri)
             .assert(
                 &mut conn,
@@ -2174,7 +2171,10 @@ fn test_add_properties_matches_sequential_cardinality_and_validation_order() {
         .add_properties(
             &mut conn,
             vec![
-                ("foundation:batchA".to_string(), vec![first_value(), first_value()]),
+                (
+                    "foundation:batchA".to_string(),
+                    vec![first_value(), first_value()],
+                ),
                 (
                     "foundation:batchB".to_string(),
                     vec![Object::Iri("foundation:unexpected".to_string())],
@@ -2311,7 +2311,9 @@ fn test_add_properties_matches_sequential_range_and_lock_errors() {
         )
         .unwrap_err();
     for error in [lock_batch_error, lock_sequential_error] {
-        assert!(matches!(error, OwlError::InvalidOperation(ref message) if message.contains("is system-locked and cannot be modified")));
+        assert!(
+            matches!(error, OwlError::InvalidOperation(ref message) if message.contains("is system-locked and cannot be modified"))
+        );
     }
 }
 

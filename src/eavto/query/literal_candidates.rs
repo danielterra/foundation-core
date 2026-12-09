@@ -29,12 +29,21 @@ pub fn literal_subjects_page_as_of(
     cursor: Option<&str>,
     limit: usize,
 ) -> Result<LiteralSubjectPage> {
-    if conn.is_autocommit() || predicate.trim().is_empty() || datatype.trim().is_empty()
-        || snapshot_tx < 0 || limit == 0 || limit > MAX_LITERAL_CANDIDATE_KEYS {
-        return Err("invalid paginated literal lookup arguments or missing read transaction".into());
+    if conn.is_autocommit()
+        || predicate.trim().is_empty()
+        || datatype.trim().is_empty()
+        || snapshot_tx < 0
+        || limit == 0
+        || limit > MAX_LITERAL_CANDIDATE_KEYS
+    {
+        return Err(
+            "invalid paginated literal lookup arguments or missing read transaction".into(),
+        );
     }
     let now = super::current_snapshot_tx(conn)?;
-    if snapshot_tx > now { return Err("snapshot is in the future".into()); }
+    if snapshot_tx > now {
+        return Err("snapshot is in the future".into());
+    }
     let current = snapshot_tx == now;
     let active = if current {
         "t.is_current = 1 AND t.retracted = 0"
@@ -44,12 +53,34 @@ pub fn literal_subjects_page_as_of(
     let index = if current { "idx_cur_pos" } else { "idx_pos" };
     let matches = format!("SELECT DISTINCT t.subject FROM triples t INDEXED BY {index} WHERE t.predicate=?1 AND t.object_type='literal' AND COALESCE(t.object_value,t.object)=?2 AND t.object_datatype=?3 AND {active} AND (?5 IS NULL OR t.subject>?5) AND ?4>=0 ORDER BY t.subject LIMIT ?6");
     let mut stmt = conn.prepare(&matches)?;
-    let mut subjects: Vec<String> = stmt.query_map(rusqlite::params![predicate, value, datatype, snapshot_tx, cursor, (limit + 1) as i64], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut subjects: Vec<String> = stmt
+        .query_map(
+            rusqlite::params![
+                predicate,
+                value,
+                datatype,
+                snapshot_tx,
+                cursor,
+                (limit + 1) as i64
+            ],
+            |row| row.get(0),
+        )?
+        .collect::<rusqlite::Result<_>>()?;
     let has_more = subjects.len() > limit;
-    if has_more { subjects.truncate(limit); }
+    if has_more {
+        subjects.truncate(limit);
+    }
     let conflict = format!("SELECT EXISTS(SELECT 1 FROM triples t INDEXED BY {index} WHERE t.predicate=?1 AND t.object_type='literal' AND COALESCE(t.object_value,t.object,CAST(t.object_integer AS TEXT),CAST(t.object_number AS TEXT),CASE t.object_boolean WHEN 1 THEN 'true' WHEN 0 THEN 'false' END)=?2 AND t.object_datatype IS NOT ?3 AND {active} AND ?4>=0 LIMIT 1)");
-    let has_incompatible_datatype = conn.query_row(&conflict, rusqlite::params![predicate,value,datatype,snapshot_tx], |row| row.get(0))?;
-    Ok(LiteralSubjectPage { subjects, has_more, has_incompatible_datatype })
+    let has_incompatible_datatype = conn.query_row(
+        &conflict,
+        rusqlite::params![predicate, value, datatype, snapshot_tx],
+        |row| row.get(0),
+    )?;
+    Ok(LiteralSubjectPage {
+        subjects,
+        has_more,
+        has_incompatible_datatype,
+    })
 }
 
 fn incompatible_sql(current: bool) -> &'static str {

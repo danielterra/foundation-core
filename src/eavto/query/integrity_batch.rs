@@ -16,9 +16,17 @@ pub struct IntegrityBatchQuery<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IntegrityTargetPolicy { ExactlyOne, AllRequired }
+pub enum IntegrityTargetPolicy {
+    ExactlyOne,
+    AllRequired,
+}
 
-fn build_sql_with_key_policy(q: &IntegrityBatchQuery<'_>, current: bool, has_key: bool, policy:IntegrityTargetPolicy) -> (String, Vec<Value>) {
+fn build_sql_with_key_policy(
+    q: &IntegrityBatchQuery<'_>,
+    current: bool,
+    has_key: bool,
+    policy: IntegrityTargetPolicy,
+) -> (String, Vec<Value>) {
     let mut params = Vec::<Value>::new();
     let mut bind = |v: &str| {
         params.push(Value::Text(v.to_string()));
@@ -31,7 +39,11 @@ fn build_sql_with_key_policy(q: &IntegrityBatchQuery<'_>, current: bool, has_key
         .iter()
         .map(|x| bind(x))
         .collect();
-    let key = if has_key { bind(q.key_predicate) } else { "NULL".into() };
+    let key = if has_key {
+        bind(q.key_predicate)
+    } else {
+        "NULL".into()
+    };
     let target_params: Vec<_> = q.targets.iter().map(|t| bind(t.predicate)).collect();
     let accepted: Vec<Vec<String>> = q
         .targets
@@ -72,7 +84,15 @@ fn build_sql_with_key_policy(q: &IntegrityBatchQuery<'_>, current: bool, has_key
         }
     }
     let per_target_counts=target_params.iter().enumerate().map(|(i,p)|format!(", COUNT(DISTINCT CASE WHEN f.predicate={p} AND f.object_type='iri' THEN f.object END) target_{i}_count")).collect::<String>();
-    let target_test=match policy {IntegrityTargetPolicy::ExactlyOne=>"target_count!=1".to_string(), IntegrityTargetPolicy::AllRequired=>target_params.iter().enumerate().map(|(i,_)|format!("target_{i}_count!=1")).collect::<Vec<_>>().join(" OR ")};
+    let target_test = match policy {
+        IntegrityTargetPolicy::ExactlyOne => "target_count!=1".to_string(),
+        IntegrityTargetPolicy::AllRequired => target_params
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("target_{i}_count!=1"))
+            .collect::<Vec<_>>()
+            .join(" OR "),
+    };
     let sql=format!("WITH candidates(subject) AS (
       SELECT t.subject FROM triples t INDEXED BY {rel_idx} WHERE t.predicate={type_p} AND t.object_type='iri' AND t.object IN ({obs}) AND {active_rel}
       UNION SELECT t.subject FROM triples t INDEXED BY {rel_idx} WHERE t.predicate IN ({characteristics}) AND {active_rel}
@@ -96,18 +116,35 @@ pub fn any_malformed_integrity_candidate(
     conn: &Connection,
     q: &IntegrityBatchQuery<'_>,
 ) -> Result<bool> {
-    any_malformed_integrity_candidate_with_policy(conn,q,true,IntegrityTargetPolicy::ExactlyOne)
+    any_malformed_integrity_candidate_with_policy(conn, q, true, IntegrityTargetPolicy::ExactlyOne)
 }
 
-pub fn any_malformed_integrity_candidate_without_key(conn:&Connection,q:&IntegrityBatchQuery<'_>)->Result<bool> {
-    any_malformed_integrity_candidate_with_policy(conn,q,false,IntegrityTargetPolicy::ExactlyOne)
+pub fn any_malformed_integrity_candidate_without_key(
+    conn: &Connection,
+    q: &IntegrityBatchQuery<'_>,
+) -> Result<bool> {
+    any_malformed_integrity_candidate_with_policy(conn, q, false, IntegrityTargetPolicy::ExactlyOne)
 }
 
-pub fn any_malformed_integrity_candidate_all_required(conn:&Connection,q:&IntegrityBatchQuery<'_>,has_key:bool)->Result<bool> {
-    any_malformed_integrity_candidate_with_policy(conn,q,has_key,IntegrityTargetPolicy::AllRequired)
+pub fn any_malformed_integrity_candidate_all_required(
+    conn: &Connection,
+    q: &IntegrityBatchQuery<'_>,
+    has_key: bool,
+) -> Result<bool> {
+    any_malformed_integrity_candidate_with_policy(
+        conn,
+        q,
+        has_key,
+        IntegrityTargetPolicy::AllRequired,
+    )
 }
 
-fn any_malformed_integrity_candidate_with_policy(conn:&Connection,q:&IntegrityBatchQuery<'_>,has_key:bool,policy:IntegrityTargetPolicy)->Result<bool> {
+fn any_malformed_integrity_candidate_with_policy(
+    conn: &Connection,
+    q: &IntegrityBatchQuery<'_>,
+    has_key: bool,
+    policy: IntegrityTargetPolicy,
+) -> Result<bool> {
     if conn.is_autocommit()
         || q.snapshot_tx < 0
         || q.snapshot_tx > super::current_snapshot_tx(conn)?
@@ -117,14 +154,19 @@ fn any_malformed_integrity_candidate_with_policy(conn:&Connection,q:&IntegrityBa
         || q.characteristic_predicates.len() > 50
         || q.targets.is_empty()
         || q.targets.len() > 8
-        || (!has_key && q.targets.iter().any(|t|t.requires_key))
+        || (!has_key && q.targets.iter().any(|t| t.requires_key))
         || q.targets
             .iter()
             .any(|t| t.accepted_types.is_empty() || t.accepted_types.len() > 256)
     {
         return Err("invalid integrity batch arguments".into());
     }
-    let (sql, args) = build_sql_with_key_policy(q, q.snapshot_tx == super::current_snapshot_tx(conn)?,has_key,policy);
+    let (sql, args) = build_sql_with_key_policy(
+        q,
+        q.snapshot_tx == super::current_snapshot_tx(conn)?,
+        has_key,
+        policy,
+    );
     Ok(conn.query_row(&sql, params_from_iter(args), |r| r.get(0))?)
 }
 
@@ -153,7 +195,8 @@ mod tests {
             snapshot_tx: 0,
         };
         for current in [true, false] {
-            let (sql, args) = build_sql_with_key_policy(&q, current, true, IntegrityTargetPolicy::ExactlyOne);
+            let (sql, args) =
+                build_sql_with_key_policy(&q, current, true, IntegrityTargetPolicy::ExactlyOne);
             let mut stmt = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
             let plan: Vec<String> = stmt
                 .query_map(params_from_iter(args), |r| r.get(3))

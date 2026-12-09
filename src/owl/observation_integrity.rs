@@ -51,10 +51,14 @@ pub(crate) fn has_type(conn: &Connection, subject: &str, expected: &str, tx: i64
         .any(|v| v.object_type == "iri" && v.object.as_deref() == Some(expected)))
 }
 
-fn validate_schema(conn: &Connection, q: &ObservationIntegrityQuery<'_>, has_key:bool) -> Result<()> {
+fn validate_schema(
+    conn: &Connection,
+    q: &ObservationIntegrityQuery<'_>,
+    has_key: bool,
+) -> Result<()> {
     if q.observation_class.trim().is_empty()
         || (has_key && q.key_predicate.trim().is_empty())
-        || (!has_key && q.targets.iter().any(|t|t.requires_key))
+        || (!has_key && q.targets.iter().any(|t| t.requires_key))
         || q.targets.is_empty()
         || q.targets.len() > 8
         || q.characteristic_properties.is_empty()
@@ -89,19 +93,25 @@ fn validate_schema(conn: &Connection, q: &ObservationIntegrityQuery<'_>, has_key
             ));
         }
     }
-    if has_key && !q
-        .characteristic_properties
-        .iter()
-        .any(|p| p.iri == q.key_predicate && !p.object_property)
+    if has_key
+        && !q
+            .characteristic_properties
+            .iter()
+            .any(|p| p.iri == q.key_predicate && !p.object_property)
     {
         return Err(OwlError::ValidationError(
             "key property schema invalid".into(),
         ));
     }
-    let key_ranges = if has_key { values(conn, q.key_predicate, rdfs::RANGE, q.snapshot_tx, 2)? } else { Vec::new() };
-    if has_key && (key_ranges.len() != 1
-        || key_ranges[0].object_type != "iri"
-        || key_ranges[0].object.as_deref() != Some("xsd:string"))
+    let key_ranges = if has_key {
+        values(conn, q.key_predicate, rdfs::RANGE, q.snapshot_tx, 2)?
+    } else {
+        Vec::new()
+    };
+    if has_key
+        && (key_ranges.len() != 1
+            || key_ranges[0].object_type != "iri"
+            || key_ranges[0].object.as_deref() != Some("xsd:string"))
     {
         return Err(OwlError::ValidationError("key range schema invalid".into()));
     }
@@ -169,24 +179,60 @@ pub fn observation_integrity_as_of(
     conn: &Connection,
     q: &ObservationIntegrityQuery<'_>,
 ) -> Result<bool> {
-    observation_integrity_with_key_policy(conn,q,true,query::IntegrityTargetPolicy::ExactlyOne)
+    observation_integrity_with_key_policy(conn, q, true, query::IntegrityTargetPolicy::ExactlyOne)
 }
 
-pub fn observation_integrity_without_key_as_of(conn:&Connection,q:&ObservationIntegrityNoKeyQuery<'_>)->Result<bool> {
-    let legacy=ObservationIntegrityQuery{observation_class:q.observation_class,characteristic_properties:q.characteristic_properties,targets:q.targets,key_predicate:"",snapshot_tx:q.snapshot_tx};
-    observation_integrity_with_key_policy(conn,&legacy,false,query::IntegrityTargetPolicy::ExactlyOne)
+pub fn observation_integrity_without_key_as_of(
+    conn: &Connection,
+    q: &ObservationIntegrityNoKeyQuery<'_>,
+) -> Result<bool> {
+    let legacy = ObservationIntegrityQuery {
+        observation_class: q.observation_class,
+        characteristic_properties: q.characteristic_properties,
+        targets: q.targets,
+        key_predicate: "",
+        snapshot_tx: q.snapshot_tx,
+    };
+    observation_integrity_with_key_policy(
+        conn,
+        &legacy,
+        false,
+        query::IntegrityTargetPolicy::ExactlyOne,
+    )
 }
 
-pub fn observation_integrity_all_required_without_key_as_of(conn:&Connection,q:&ObservationIntegrityNoKeyQuery<'_>)->Result<bool> {
-    let legacy=ObservationIntegrityQuery{observation_class:q.observation_class,characteristic_properties:q.characteristic_properties,targets:q.targets,key_predicate:"",snapshot_tx:q.snapshot_tx};
-    observation_integrity_with_key_policy(conn,&legacy,false,query::IntegrityTargetPolicy::AllRequired)
+pub fn observation_integrity_all_required_without_key_as_of(
+    conn: &Connection,
+    q: &ObservationIntegrityNoKeyQuery<'_>,
+) -> Result<bool> {
+    let legacy = ObservationIntegrityQuery {
+        observation_class: q.observation_class,
+        characteristic_properties: q.characteristic_properties,
+        targets: q.targets,
+        key_predicate: "",
+        snapshot_tx: q.snapshot_tx,
+    };
+    observation_integrity_with_key_policy(
+        conn,
+        &legacy,
+        false,
+        query::IntegrityTargetPolicy::AllRequired,
+    )
 }
 
-pub fn observation_integrity_all_required_as_of(conn:&Connection,q:&ObservationIntegrityQuery<'_>)->Result<bool> {
-    observation_integrity_with_key_policy(conn,q,true,query::IntegrityTargetPolicy::AllRequired)
+pub fn observation_integrity_all_required_as_of(
+    conn: &Connection,
+    q: &ObservationIntegrityQuery<'_>,
+) -> Result<bool> {
+    observation_integrity_with_key_policy(conn, q, true, query::IntegrityTargetPolicy::AllRequired)
 }
 
-fn observation_integrity_with_key_policy(conn:&Connection,q:&ObservationIntegrityQuery<'_>,has_key:bool,policy:query::IntegrityTargetPolicy)->Result<bool> {
+fn observation_integrity_with_key_policy(
+    conn: &Connection,
+    q: &ObservationIntegrityQuery<'_>,
+    has_key: bool,
+    policy: query::IntegrityTargetPolicy,
+) -> Result<bool> {
     if conn.is_autocommit()
         || q.snapshot_tx < 0
         || q.snapshot_tx > query::current_snapshot_tx(conn)?
@@ -217,19 +263,26 @@ fn observation_integrity_with_key_policy(conn:&Connection,q:&ObservationIntegrit
             requires_key: t.requires_key,
         })
         .collect();
-    let batch=query::IntegrityBatchQuery {
-            type_predicate: rdf::TYPE,
-            observation_types: &observation_types,
-            characteristic_predicates: &predicates,
-            targets: &targets,
-            key_predicate: q.key_predicate,
-            snapshot_tx: q.snapshot_tx,
-        };
-    match (has_key,policy) {
-        (true,query::IntegrityTargetPolicy::ExactlyOne)=>query::any_malformed_integrity_candidate(conn,&batch),
-        (false,query::IntegrityTargetPolicy::ExactlyOne)=>query::any_malformed_integrity_candidate_without_key(conn,&batch),
-        (has_key,query::IntegrityTargetPolicy::AllRequired)=>query::any_malformed_integrity_candidate_all_required(conn,&batch,has_key),
-    }.map_err(Into::into)
+    let batch = query::IntegrityBatchQuery {
+        type_predicate: rdf::TYPE,
+        observation_types: &observation_types,
+        characteristic_predicates: &predicates,
+        targets: &targets,
+        key_predicate: q.key_predicate,
+        snapshot_tx: q.snapshot_tx,
+    };
+    match (has_key, policy) {
+        (true, query::IntegrityTargetPolicy::ExactlyOne) => {
+            query::any_malformed_integrity_candidate(conn, &batch)
+        }
+        (false, query::IntegrityTargetPolicy::ExactlyOne) => {
+            query::any_malformed_integrity_candidate_without_key(conn, &batch)
+        }
+        (has_key, query::IntegrityTargetPolicy::AllRequired) => {
+            query::any_malformed_integrity_candidate_all_required(conn, &batch, has_key)
+        }
+    }
+    .map_err(Into::into)
 }
 
 #[cfg(test)]
@@ -239,43 +292,203 @@ mod tests {
 
     #[test]
     fn no_key_gate_checks_orphans_and_preserves_legacy_policy() {
-        let mut c=setup();
-        store::assert_triples(&mut c,&[iri("t:target",rdf::TYPE,"t:Conversation"),iri("t:obs",rdf::TYPE,"t:Observation"),iri("t:obs","t:conversation","t:target")],"test").unwrap();
-        let properties=[IntegrityProperty{iri:"t:conversation",object_property:true},IntegrityProperty{iri:"t:value",object_property:false}];
-        let targets=[IntegrityTarget{predicate:"t:conversation",range_class:"t:Conversation",requires_key:false}];
-        let tx=query::current_snapshot_tx(&c).unwrap(); c.execute_batch("BEGIN").unwrap();
-        let no_key=ObservationIntegrityNoKeyQuery{observation_class:"t:Observation",characteristic_properties:&properties,targets:&targets,snapshot_tx:tx};
-        assert!(!observation_integrity_without_key_as_of(&c,&no_key).unwrap()); c.execute_batch("ROLLBACK").unwrap();
-        store::assert_triples(&mut c,&[iri("t:orphan",rdf::TYPE,"t:Observation")],"test").unwrap(); let tx=query::current_snapshot_tx(&c).unwrap();c.execute_batch("BEGIN").unwrap();
-        let no_key=ObservationIntegrityNoKeyQuery{observation_class:"t:Observation",characteristic_properties:&properties,targets:&targets,snapshot_tx:tx}; assert!(observation_integrity_without_key_as_of(&c,&no_key).unwrap()); c.execute_batch("ROLLBACK").unwrap();
+        let mut c = setup();
+        store::assert_triples(
+            &mut c,
+            &[
+                iri("t:target", rdf::TYPE, "t:Conversation"),
+                iri("t:obs", rdf::TYPE, "t:Observation"),
+                iri("t:obs", "t:conversation", "t:target"),
+            ],
+            "test",
+        )
+        .unwrap();
+        let properties = [
+            IntegrityProperty {
+                iri: "t:conversation",
+                object_property: true,
+            },
+            IntegrityProperty {
+                iri: "t:value",
+                object_property: false,
+            },
+        ];
+        let targets = [IntegrityTarget {
+            predicate: "t:conversation",
+            range_class: "t:Conversation",
+            requires_key: false,
+        }];
+        let tx = query::current_snapshot_tx(&c).unwrap();
+        c.execute_batch("BEGIN").unwrap();
+        let no_key = ObservationIntegrityNoKeyQuery {
+            observation_class: "t:Observation",
+            characteristic_properties: &properties,
+            targets: &targets,
+            snapshot_tx: tx,
+        };
+        assert!(!observation_integrity_without_key_as_of(&c, &no_key).unwrap());
+        c.execute_batch("ROLLBACK").unwrap();
+        store::assert_triples(
+            &mut c,
+            &[iri("t:orphan", rdf::TYPE, "t:Observation")],
+            "test",
+        )
+        .unwrap();
+        let tx = query::current_snapshot_tx(&c).unwrap();
+        c.execute_batch("BEGIN").unwrap();
+        let no_key = ObservationIntegrityNoKeyQuery {
+            observation_class: "t:Observation",
+            characteristic_properties: &properties,
+            targets: &targets,
+            snapshot_tx: tx,
+        };
+        assert!(observation_integrity_without_key_as_of(&c, &no_key).unwrap());
+        c.execute_batch("ROLLBACK").unwrap();
     }
     #[test]
     fn all_required_rejects_missing_multiple_and_orphan() {
-        let mut c=setup(); let properties=[IntegrityProperty{iri:"t:conversation",object_property:true},IntegrityProperty{iri:"t:identity",object_property:true}];
-        let targets=[IntegrityTarget{predicate:"t:conversation",range_class:"t:Conversation",requires_key:false},IntegrityTarget{predicate:"t:identity",range_class:"t:Identity",requires_key:false}];
-        store::assert_triples(&mut c,&[iri("t:c",rdf::TYPE,"t:Conversation"),iri("t:i",rdf::TYPE,"t:Identity"),iri("t:obs",rdf::TYPE,"t:Observation"),iri("t:obs","t:conversation","t:c"),iri("t:obs","t:identity","t:i")],"test").unwrap();
-        let tx=query::current_snapshot_tx(&c).unwrap();c.execute_batch("BEGIN").unwrap();let q=ObservationIntegrityNoKeyQuery{observation_class:"t:Observation",characteristic_properties:&properties,targets:&targets,snapshot_tx:tx};assert!(!observation_integrity_all_required_without_key_as_of(&c,&q).unwrap());assert!(observation_integrity_without_key_as_of(&c,&q).unwrap());c.execute_batch("ROLLBACK").unwrap();
-        store::retract_triples(&mut c,&[iri("t:obs","t:identity","t:i")],"test").unwrap();let tx=query::current_snapshot_tx(&c).unwrap();c.execute_batch("BEGIN").unwrap();let q=ObservationIntegrityNoKeyQuery{observation_class:"t:Observation",characteristic_properties:&properties,targets:&targets,snapshot_tx:tx};assert!(observation_integrity_all_required_without_key_as_of(&c,&q).unwrap());c.execute_batch("ROLLBACK").unwrap();
+        let mut c = setup();
+        let properties = [
+            IntegrityProperty {
+                iri: "t:conversation",
+                object_property: true,
+            },
+            IntegrityProperty {
+                iri: "t:identity",
+                object_property: true,
+            },
+        ];
+        let targets = [
+            IntegrityTarget {
+                predicate: "t:conversation",
+                range_class: "t:Conversation",
+                requires_key: false,
+            },
+            IntegrityTarget {
+                predicate: "t:identity",
+                range_class: "t:Identity",
+                requires_key: false,
+            },
+        ];
+        store::assert_triples(
+            &mut c,
+            &[
+                iri("t:c", rdf::TYPE, "t:Conversation"),
+                iri("t:i", rdf::TYPE, "t:Identity"),
+                iri("t:obs", rdf::TYPE, "t:Observation"),
+                iri("t:obs", "t:conversation", "t:c"),
+                iri("t:obs", "t:identity", "t:i"),
+            ],
+            "test",
+        )
+        .unwrap();
+        let tx = query::current_snapshot_tx(&c).unwrap();
+        c.execute_batch("BEGIN").unwrap();
+        let q = ObservationIntegrityNoKeyQuery {
+            observation_class: "t:Observation",
+            characteristic_properties: &properties,
+            targets: &targets,
+            snapshot_tx: tx,
+        };
+        assert!(!observation_integrity_all_required_without_key_as_of(&c, &q).unwrap());
+        assert!(observation_integrity_without_key_as_of(&c, &q).unwrap());
+        c.execute_batch("ROLLBACK").unwrap();
+        store::retract_triples(&mut c, &[iri("t:obs", "t:identity", "t:i")], "test").unwrap();
+        let tx = query::current_snapshot_tx(&c).unwrap();
+        c.execute_batch("BEGIN").unwrap();
+        let q = ObservationIntegrityNoKeyQuery {
+            observation_class: "t:Observation",
+            characteristic_properties: &properties,
+            targets: &targets,
+            snapshot_tx: tx,
+        };
+        assert!(observation_integrity_all_required_without_key_as_of(&c, &q).unwrap());
+        c.execute_batch("ROLLBACK").unwrap();
     }
     #[test]
     fn all_required_rejects_two_values_for_one_relation() {
-        let mut c=setup();let properties=[IntegrityProperty{iri:"t:conversation",object_property:true},IntegrityProperty{iri:"t:identity",object_property:true}];let targets=[IntegrityTarget{predicate:"t:conversation",range_class:"t:Conversation",requires_key:false},IntegrityTarget{predicate:"t:identity",range_class:"t:Identity",requires_key:false}];
-        store::assert_triples(&mut c,&[iri("t:c",rdf::TYPE,"t:Conversation"),iri("t:i1",rdf::TYPE,"t:Identity"),iri("t:i2",rdf::TYPE,"t:Identity"),iri("t:obs",rdf::TYPE,"t:Observation"),iri("t:obs","t:conversation","t:c"),iri("t:obs","t:identity","t:i1"),iri("t:obs","t:identity","t:i2")],"test").unwrap();let tx=query::current_snapshot_tx(&c).unwrap();c.execute_batch("BEGIN").unwrap();let q=ObservationIntegrityNoKeyQuery{observation_class:"t:Observation",characteristic_properties:&properties,targets:&targets,snapshot_tx:tx};assert!(observation_integrity_all_required_without_key_as_of(&c,&q).unwrap());c.execute_batch("ROLLBACK").unwrap();
+        let mut c = setup();
+        let properties = [
+            IntegrityProperty {
+                iri: "t:conversation",
+                object_property: true,
+            },
+            IntegrityProperty {
+                iri: "t:identity",
+                object_property: true,
+            },
+        ];
+        let targets = [
+            IntegrityTarget {
+                predicate: "t:conversation",
+                range_class: "t:Conversation",
+                requires_key: false,
+            },
+            IntegrityTarget {
+                predicate: "t:identity",
+                range_class: "t:Identity",
+                requires_key: false,
+            },
+        ];
+        store::assert_triples(
+            &mut c,
+            &[
+                iri("t:c", rdf::TYPE, "t:Conversation"),
+                iri("t:i1", rdf::TYPE, "t:Identity"),
+                iri("t:i2", rdf::TYPE, "t:Identity"),
+                iri("t:obs", rdf::TYPE, "t:Observation"),
+                iri("t:obs", "t:conversation", "t:c"),
+                iri("t:obs", "t:identity", "t:i1"),
+                iri("t:obs", "t:identity", "t:i2"),
+            ],
+            "test",
+        )
+        .unwrap();
+        let tx = query::current_snapshot_tx(&c).unwrap();
+        c.execute_batch("BEGIN").unwrap();
+        let q = ObservationIntegrityNoKeyQuery {
+            observation_class: "t:Observation",
+            characteristic_properties: &properties,
+            targets: &targets,
+            snapshot_tx: tx,
+        };
+        assert!(observation_integrity_all_required_without_key_as_of(&c, &q).unwrap());
+        c.execute_batch("ROLLBACK").unwrap();
     }
 
     #[test]
     fn integrity_and_keyed_aggregation_share_one_snapshot() {
-        let mut c=setup();
-        store::assert_triples(&mut c,&[
-            iri("t:obs",rdf::TYPE,"t:Observation"),iri("t:obs","t:session","t:target"),
-            lit("t:obs","t:key","key"),lit("t:obs","t:source","profile"),lit("t:obs","t:value","known"),
-            Triple::new("t:obs","t:time",Object::Integer(42)),iri("t:target",rdf::TYPE,"t:Session")
-        ],"test").unwrap();
-        c.execute_batch("BEGIN").unwrap();let tx=query::current_snapshot_tx(&c).unwrap();
-        assert!(!check(&c,tx).unwrap());
-        let request=query::ObservationAggregateQuery {target_predicate:"t:session",other_target_predicates:&["t:conversation","t:identity"],target_iri:"t:target",source_predicate:"t:source",source:"profile",value_predicate:"t:value",timestamp_predicate:"t:time",source_key:Some(("t:key","key")),snapshot_tx:tx};
-        let results=query::aggregate_observations_batch_isolated_as_of(&c,&[request]).unwrap();
-        assert_eq!(results[0].as_ref().unwrap().values_at_max,vec!["known"]);
+        let mut c = setup();
+        store::assert_triples(
+            &mut c,
+            &[
+                iri("t:obs", rdf::TYPE, "t:Observation"),
+                iri("t:obs", "t:session", "t:target"),
+                lit("t:obs", "t:key", "key"),
+                lit("t:obs", "t:source", "profile"),
+                lit("t:obs", "t:value", "known"),
+                Triple::new("t:obs", "t:time", Object::Integer(42)),
+                iri("t:target", rdf::TYPE, "t:Session"),
+            ],
+            "test",
+        )
+        .unwrap();
+        c.execute_batch("BEGIN").unwrap();
+        let tx = query::current_snapshot_tx(&c).unwrap();
+        assert!(!check(&c, tx).unwrap());
+        let request = query::ObservationAggregateQuery {
+            target_predicate: "t:session",
+            other_target_predicates: &["t:conversation", "t:identity"],
+            target_iri: "t:target",
+            source_predicate: "t:source",
+            source: "profile",
+            value_predicate: "t:value",
+            timestamp_predicate: "t:time",
+            source_key: Some(("t:key", "key")),
+            snapshot_tx: tx,
+        };
+        let results = query::aggregate_observations_batch_isolated_as_of(&c, &[request]).unwrap();
+        assert_eq!(results[0].as_ref().unwrap().values_at_max, vec!["known"]);
         c.execute_batch("ROLLBACK").unwrap();
     }
     fn iri(s: &str, p: &str, o: &str) -> Triple {

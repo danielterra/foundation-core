@@ -354,10 +354,13 @@ fn repair_dirty_page(conn: &Connection, generation: i64) -> rusqlite::Result<boo
         refresh_subject(conn, generation, subject)?;
         let elapsed = unit_started.elapsed();
         if elapsed > MAINTENANCE_BUDGET {
-            crate::diagnostics::log_backend("warn", &format!(
-                "[EAVTO] current relationship refresh unit exceeded budget duration_ms={:.1}",
-                elapsed.as_secs_f64() * 1000.0,
-            ));
+            crate::diagnostics::log_backend(
+                "warn",
+                &format!(
+                    "[EAVTO] current relationship refresh unit exceeded budget duration_ms={:.1}",
+                    elapsed.as_secs_f64() * 1000.0,
+                ),
+            );
         }
         conn.prepare_cached(
             "DELETE FROM current_links_dirty WHERE generation=?1 AND epoch=?2 AND subject=?3",
@@ -411,10 +414,13 @@ fn step(conn: &Connection, rules: &[OrderedRelationshipRule]) -> rusqlite::Resul
         completed += 1;
         let elapsed = unit_started.elapsed();
         if elapsed > MAINTENANCE_BUDGET {
-            crate::diagnostics::log_backend("warn", &format!(
-                "[EAVTO] current relationship backfill unit exceeded budget duration_ms={:.1}",
-                elapsed.as_secs_f64() * 1000.0,
-            ));
+            crate::diagnostics::log_backend(
+                "warn",
+                &format!(
+                    "[EAVTO] current relationship backfill unit exceeded budget duration_ms={:.1}",
+                    elapsed.as_secs_f64() * 1000.0,
+                ),
+            );
         }
         // A single complete source subject is the maintenance unit. Commit it
         // before the writer considers another P2 unit or any queued P0 write.
@@ -587,12 +593,20 @@ pub(crate) fn grouped(
     )?;
     let group_rows = groups
         .query_map(params![generation, target], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, i64>(2)? as usize))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, i64>(2)? as usize,
+            ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let counted = Instant::now();
     let group_count = group_rows.len();
-    let largest_group = group_rows.iter().map(|(_, _, count)| *count).max().unwrap_or(0);
+    let largest_group = group_rows
+        .iter()
+        .map(|(_, _, count)| *count)
+        .max()
+        .unwrap_or(0);
     let mut first = conn.prepare_cached(
         "SELECT subject,last_tx FROM current_links_grouped INDEXED BY current_links_grouped_cover
          WHERE generation=?1 AND target=?2 AND predicate=?3 AND class IS ?4
@@ -752,7 +766,12 @@ mod tests {
         // the full application ontology just to test the write/worker boundary.
         assert!(maintenance_step(&mut conn));
         let generation = load_manifest(&conn).unwrap().unwrap().generation;
-        store::assert_triples(&mut conn, &record("A:second", "test:target", "2026-12-02"), "test").unwrap();
+        store::assert_triples(
+            &mut conn,
+            &record("A:second", "test:target", "2026-12-02"),
+            "test",
+        )
+        .unwrap();
         assert!(dirty_exists(&conn, generation).unwrap());
         let projected_before = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM current_links_grouped WHERE generation=?1 AND subject='A:second')",

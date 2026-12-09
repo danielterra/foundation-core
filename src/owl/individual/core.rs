@@ -1500,7 +1500,8 @@ mod tests {
                  WHERE is_current = 1 AND retracted = 0;
              CREATE INDEX idx_cur_pos ON triples(predicate, object, object_value)
                  WHERE is_current = 1 AND retracted = 0;",
-        ).unwrap();
+        )
+        .unwrap();
         let mut facts = vec![Triple::new(
             "ex:target",
             "ex:label",

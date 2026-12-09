@@ -12,9 +12,11 @@ fn transaction_failed_commit_and_panic_restore_tracking() {
     drain_written_triples();
     let err = with_transaction(&mut conn, |conn| {
         assert_triples(conn, &create_test_triples(), "test").map_err(|e| e.to_string())?;
-        conn.execute_batch("INSERT INTO tx_child VALUES (1)").map_err(|e| e.to_string())?;
+        conn.execute_batch("INSERT INTO tx_child VALUES (1)")
+            .map_err(|e| e.to_string())?;
         Ok(())
-    }).unwrap_err();
+    })
+    .unwrap_err();
     assert!(err.contains("commit tx"));
     assert!(conn.is_autocommit());
     assert_eq!(get_active_triple_count(&conn), 0);

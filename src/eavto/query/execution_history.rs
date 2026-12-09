@@ -27,6 +27,160 @@ pub struct DateTimePage {
     pub stats: DateTimePageStats,
 }
 
+#[derive(Debug, Clone)]
+pub struct FilteredDateTimePageItem {
+    pub subject: String,
+    pub key_value: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct FilteredDateTimePage {
+    pub items: Vec<FilteredDateTimePageItem>,
+    pub has_more: bool,
+}
+
+/// Reads a snapshot-stable relation page ordered by an xsd:dateTime property
+/// serialized in UTC with the `+00:00` suffix. RFC3339 UTC strings sort
+/// chronologically by their lexical value, including optional/variable-length
+/// fractional seconds: the fixed `+` terminator sorts before `.` and digits.
+/// This lets the generic literal index satisfy ordering and keyset pagination
+/// without scanning the whole population. Returned keys must use `+00:00`.
+#[allow(clippy::too_many_arguments)]
+pub fn page_relation_by_utc_datetime_filtered_as_of(
+    conn: &Connection,
+    membership_predicate: &str,
+    membership_object: &str,
+    snapshot_tx: i64,
+    datetime_predicate: &str,
+    literal_filters: &[(&str, &str)],
+    ascending: bool,
+    after: Option<(&str, &str)>,
+    limit: usize,
+) -> Result<FilteredDateTimePage> {
+    if conn.is_autocommit()
+        || membership_predicate.trim().is_empty()
+        || membership_object.trim().is_empty()
+        || datetime_predicate.trim().is_empty()
+        || literal_filters.len() > 50
+        || literal_filters
+            .iter()
+            .any(|(predicate, value)| predicate.trim().is_empty() || value.is_empty())
+        || after.is_some_and(|(key, subject)| key.is_empty() || subject.trim().is_empty())
+        || !(1..=1024).contains(&limit)
+        || snapshot_tx < 0
+        || snapshot_tx > super::current_snapshot_tx(conn)?
+    {
+        return Err("invalid filtered UTC date-time relation page".into());
+    }
+
+    let direction = if ascending { "ASC" } else { "DESC" };
+    let filters = (0..literal_filters.len())
+        .map(|index| {
+            let predicate = 5 + index * 2;
+            let value = predicate + 1;
+            format!(
+                "AND EXISTS (SELECT 1 FROM triples f INDEXED BY idx_spr\n\
+                 WHERE f.subject=d.subject AND f.predicate=?{predicate} AND f.tx<=?3\n\
+                   AND f.tx=(SELECT MAX(f2.tx) FROM triples f2 INDEXED BY idx_spr\n\
+                             WHERE f2.subject=d.subject AND f2.predicate=?{predicate} AND f2.tx<=?3)\n\
+                   AND f.retracted=0 AND f.object_type='literal' AND f.object_value=?{value})"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let cursor_key = 5 + literal_filters.len() * 2;
+    let cursor_subject = cursor_key + 1;
+    let limit_param = cursor_subject + 1;
+    let cursor = if ascending {
+        format!(
+            "AND (?{cursor_key} IS NULL OR d.object_value > ?{cursor_key} OR (d.object_value = ?{cursor_key} AND d.subject > ?{cursor_subject}))"
+        )
+    } else {
+        format!(
+            "AND (?{cursor_key} IS NULL OR d.object_value < ?{cursor_key} OR (d.object_value = ?{cursor_key} AND d.subject > ?{cursor_subject}))"
+        )
+    };
+    let sql = format!(
+        "SELECT d.subject,d.object_value AS key_value FROM triples d INDEXED BY idx_pos\n\
+         WHERE d.predicate=?4 AND d.object IS NULL AND d.object_type='literal'\n\
+           AND d.object_datatype='xsd:dateTime' AND d.tx<=?3\n\
+           AND d.tx=(SELECT MAX(d2.tx) FROM triples d2 INDEXED BY idx_spr\n\
+                     WHERE d2.subject=d.subject AND d2.predicate=?4 AND d2.tx<=?3)\n\
+           AND d.retracted=0\n\
+           AND EXISTS (SELECT 1 FROM triples m INDEXED BY idx_pos\n\
+             WHERE m.predicate=?1 AND m.object=?2 AND m.object_value IS NULL\n\
+               AND m.subject=d.subject AND m.object_type='iri' AND m.tx<=?3\n\
+               AND m.tx=(SELECT MAX(m2.tx) FROM triples m2 INDEXED BY idx_spr\n\
+                         WHERE m2.subject=d.subject AND m2.predicate=?1 AND m2.tx<=?3)\n\
+               AND m.retracted=0) {filters}\n\
+           {cursor}\n\
+         ORDER BY d.object_value {direction},d.subject ASC LIMIT ?{limit_param}"
+    );
+
+    let (after_key, after_subject) = after
+        .map(|(key, subject)| (Some(key), Some(subject)))
+        .unwrap_or((None, None));
+    let mut args = vec![
+        rusqlite::types::Value::Text(membership_predicate.into()),
+        rusqlite::types::Value::Text(membership_object.into()),
+        rusqlite::types::Value::Integer(snapshot_tx),
+        rusqlite::types::Value::Text(datetime_predicate.into()),
+    ];
+    for (predicate, value) in literal_filters {
+        args.push(rusqlite::types::Value::Text((*predicate).into()));
+        args.push(rusqlite::types::Value::Text((*value).into()));
+    }
+    args.push(
+        after_key
+            .map(|key| rusqlite::types::Value::Text(key.into()))
+            .unwrap_or(rusqlite::types::Value::Null),
+    );
+    args.push(
+        after_subject
+            .map(|subject| rusqlite::types::Value::Text(subject.into()))
+            .unwrap_or(rusqlite::types::Value::Null),
+    );
+    args.push(rusqlite::types::Value::Integer((limit + 1) as i64));
+
+    #[cfg(test)]
+    {
+        let mut explain = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+        let plan = explain
+            .query_map(rusqlite::params_from_iter(args.iter()), |row| {
+                row.get::<_, String>(3)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        assert!(plan.iter().any(|line| line.contains("idx_pos")), "{plan:?}");
+        assert!(plan.iter().any(|line| line.contains("idx_spr")), "{plan:?}");
+        assert!(
+            !plan
+                .iter()
+                .any(|line| line.contains("TEMP B-TREE FOR ORDER BY")),
+            "{plan:?}"
+        );
+    }
+
+    let mut statement = conn.prepare_cached(&sql)?;
+    let mut items = statement
+        .query_map(rusqlite::params_from_iter(args), |row| {
+            Ok(FilteredDateTimePageItem {
+                subject: row.get(0)?,
+                key_value: row.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for item in &items {
+        let parsed = chrono::DateTime::parse_from_rfc3339(&item.key_value)
+            .map_err(|_| "invalid UTC date-time ordering key")?;
+        if parsed.offset().local_minus_utc() != 0 || !item.key_value.ends_with("+00:00") {
+            return Err("date-time ordering key must use canonical UTC +00:00".into());
+        }
+    }
+    let has_more = items.len() > limit;
+    items.truncate(limit);
+    Ok(FilteredDateTimePage { items, has_more })
+}
+
 const SUBJECT_MEMBERSHIP_SQL: &str = "
     SELECT DISTINCT t.subject AS subject
     FROM triples t
@@ -323,6 +477,120 @@ mod tests {
              VALUES (?1,?2,?3,'xsd:dateTime','literal',?4,1,0,0,1)",
             rusqlite::params![subject,predicate,value,tx],
         ).unwrap();
+    }
+
+    fn literal(conn: &Connection, subject: &str, predicate: &str, value: &str, tx: i64) {
+        conn.execute(
+            "INSERT INTO triples (subject,predicate,object_value,object_datatype,object_type,tx,origin_id,retracted,created_at,is_current)
+             VALUES (?1,?2,?3,'xsd:string','literal',?4,1,0,0,1)",
+            rusqlite::params![subject, predicate, value, tx],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn filtered_utc_date_page_uses_latest_values_and_preserves_snapshot_cursor() {
+        let conn = setup_test_db();
+        conn.execute_batch(
+            "CREATE INDEX idx_pos ON triples(predicate,object,object_value,subject,tx); BEGIN",
+        )
+        .unwrap();
+        let t1 = tx(&conn);
+        for (subject, date_value, state) in [
+            ("ex:a", "2026-05-02T10:00:00+00:00", "pending"),
+            ("ex:b", "2026-05-01T10:00:00+00:00", "pending"),
+            ("ex:c", "2026-05-03T10:00:00+00:00", "processed"),
+        ] {
+            iri(&conn, subject, "ex:scope", "ex:account", t1);
+            date(&conn, subject, "ex:received", date_value, t1);
+            literal(&conn, subject, "ex:version", "1", t1);
+            literal(&conn, subject, "ex:state", state, t1);
+        }
+
+        let first = page_relation_by_utc_datetime_filtered_as_of(
+            &conn,
+            "ex:scope",
+            "ex:account",
+            t1,
+            "ex:received",
+            &[("ex:version", "1"), ("ex:state", "pending")],
+            true,
+            None,
+            1,
+        )
+        .unwrap();
+        assert_eq!(first.items[0].subject, "ex:b");
+        assert!(first.has_more);
+
+        let t2 = tx(&conn);
+        literal(&conn, "ex:b", "ex:state", "processed", t2);
+        let continuation = page_relation_by_utc_datetime_filtered_as_of(
+            &conn,
+            "ex:scope",
+            "ex:account",
+            t1,
+            "ex:received",
+            &[("ex:version", "1"), ("ex:state", "pending")],
+            true,
+            Some((first.items[0].key_value.as_str(), "ex:b")),
+            1,
+        )
+        .unwrap();
+        assert_eq!(continuation.items[0].subject, "ex:a");
+        assert!(!continuation.has_more);
+    }
+
+    #[test]
+    fn filtered_utc_date_page_rejects_non_utc_order_keys() {
+        let conn = setup_test_db();
+        conn.execute_batch(
+            "CREATE INDEX idx_pos ON triples(predicate,object,object_value,subject,tx); BEGIN",
+        )
+        .unwrap();
+        let t1 = tx(&conn);
+        iri(&conn, "ex:a", "ex:scope", "ex:account", t1);
+        date(
+            &conn,
+            "ex:a",
+            "ex:received",
+            "2026-05-01T13:00:00+03:00",
+            t1,
+        );
+        literal(&conn, "ex:a", "ex:version", "1", t1);
+        literal(&conn, "ex:a", "ex:state", "pending", t1);
+
+        let result = page_relation_by_utc_datetime_filtered_as_of(
+            &conn,
+            "ex:scope",
+            "ex:account",
+            t1,
+            "ex:received",
+            &[("ex:version", "1"), ("ex:state", "pending")],
+            true,
+            None,
+            32,
+        );
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "date-time ordering key must use canonical UTC +00:00"
+        );
+    }
+
+    #[test]
+    fn canonical_utc_datetime_lexical_order_handles_optional_and_variable_fractions() {
+        let ordered = [
+            "2026-01-01T00:00:00+00:00",
+            "2026-01-01T00:00:00.1+00:00",
+            "2026-01-01T00:00:00.10+00:00",
+            "2026-01-01T00:00:00.1001+00:00",
+            "2026-01-01T00:00:00.2+00:00",
+            "2026-01-01T00:00:01+00:00",
+        ];
+        assert!(ordered.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert_eq!(
+            chrono::DateTime::parse_from_rfc3339(ordered[1]).unwrap(),
+            chrono::DateTime::parse_from_rfc3339(ordered[2]).unwrap()
+        );
     }
 
     #[test]

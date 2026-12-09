@@ -59,11 +59,17 @@ pub struct BoundedFactSubjects {
     pub total: Option<usize>,
 }
 
-fn bounded_sql(count:usize,current:bool)->String {
-    let predicate_params=(0..count).map(|i|format!("?{}",i+4)).collect::<Vec<_>>().join(",");
-    let limit_param=count+4;
-    let (index,active)=if current {
-        ("idx_cur_pos", "t.is_current=1 AND t.retracted=0 AND ?3 IS NOT NULL")
+fn bounded_sql(count: usize, current: bool) -> String {
+    let predicate_params = (0..count)
+        .map(|i| format!("?{}", i + 4))
+        .collect::<Vec<_>>()
+        .join(",");
+    let limit_param = count + 4;
+    let (index, active) = if current {
+        (
+            "idx_cur_pos",
+            "t.is_current=1 AND t.retracted=0 AND ?3 IS NOT NULL",
+        )
     } else {
         ("idx_pos", "t.retracted=0 AND t.tx<=?3 AND t.tx=(SELECT MAX(x.tx) FROM triples x INDEXED BY idx_spr WHERE x.subject=t.subject AND x.predicate=t.predicate AND x.tx<=?3)")
     };
@@ -83,21 +89,46 @@ pub fn bounded_class_or_predicate_subjects_as_of(
     snapshot_tx: i64,
     limit: usize,
 ) -> Result<BoundedFactSubjects> {
-    if conn.is_autocommit() { return Err("bounded fact lookup requires a transaction".into()); }
-    if type_predicate.trim().is_empty() || class_iri.trim().is_empty() || predicates.is_empty() || predicates.len()>50 || predicates.iter().any(|p|p.trim().is_empty()) || snapshot_tx<0 || limit==0 || limit>33 {
+    if conn.is_autocommit() {
+        return Err("bounded fact lookup requires a transaction".into());
+    }
+    if type_predicate.trim().is_empty()
+        || class_iri.trim().is_empty()
+        || predicates.is_empty()
+        || predicates.len() > 50
+        || predicates.iter().any(|p| p.trim().is_empty())
+        || snapshot_tx < 0
+        || limit == 0
+        || limit > 33
+    {
         return Err("invalid bounded fact lookup arguments".into());
     }
-    let now=super::current_snapshot_tx(conn)?;
-    if snapshot_tx>now { return Err("snapshot is in the future".into()); }
-    let sql=bounded_sql(predicates.len(),snapshot_tx==now);
-    let mut values=vec![Value::Text(type_predicate.into()),Value::Text(class_iri.into()),Value::Integer(snapshot_tx)];
-    values.extend(predicates.iter().cloned().map(Value::Text)); values.push(Value::Integer((limit+1) as i64));
-    let mut stmt=conn.prepare(&sql)?;
-    let mut subjects=stmt.query_map(params_from_iter(values),|row|row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
-    let has_more=subjects.len()>limit;
-    if has_more {subjects.pop();}
-    let total=if has_more {None} else {Some(subjects.len())};
-    Ok(BoundedFactSubjects {subjects,has_more,total})
+    let now = super::current_snapshot_tx(conn)?;
+    if snapshot_tx > now {
+        return Err("snapshot is in the future".into());
+    }
+    let sql = bounded_sql(predicates.len(), snapshot_tx == now);
+    let mut values = vec![
+        Value::Text(type_predicate.into()),
+        Value::Text(class_iri.into()),
+        Value::Integer(snapshot_tx),
+    ];
+    values.extend(predicates.iter().cloned().map(Value::Text));
+    values.push(Value::Integer((limit + 1) as i64));
+    let mut stmt = conn.prepare(&sql)?;
+    let mut subjects = stmt
+        .query_map(params_from_iter(values), |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    let has_more = subjects.len() > limit;
+    if has_more {
+        subjects.pop();
+    }
+    let total = if has_more { None } else { Some(subjects.len()) };
+    Ok(BoundedFactSubjects {
+        subjects,
+        has_more,
+        total,
+    })
 }
 
 #[cfg(test)]
@@ -120,59 +151,162 @@ mod tests {
 
     #[test]
     fn bounded_union_includes_orphans_deduplicates_and_signals_overflow() {
-        let mut c=setup_test_db();
+        let mut c = setup_test_db();
         c.execute_batch("CREATE INDEX idx_cur_pos ON triples(predicate,object,object_value) WHERE is_current=1 AND retracted=0; CREATE INDEX idx_pos ON triples(predicate,object,object_value,subject,tx,origin_id)").unwrap();
-        let mut facts=Vec::new();
+        let mut facts = Vec::new();
         for i in 0..33 {
-            let subject=format!("t:{i:03}");
-            facts.push(fact(&subject,"t:state","t:pending"));
-            if i<32 { facts.push(fact(&subject,"rdf:type","t:Class")); }
+            let subject = format!("t:{i:03}");
+            facts.push(fact(&subject, "t:state", "t:pending"));
+            if i < 32 {
+                facts.push(fact(&subject, "rdf:type", "t:Class"));
+            }
         }
-        store::assert_triples(&mut c,&facts,"test").unwrap();
-        let snapshot=super::super::current_snapshot_tx(&c).unwrap();
-        let predicates=vec!["t:state".into()];
-        assert!(bounded_class_or_predicate_subjects_as_of(&c,"rdf:type","t:Class",&predicates,snapshot,32).is_err());
+        store::assert_triples(&mut c, &facts, "test").unwrap();
+        let snapshot = super::super::current_snapshot_tx(&c).unwrap();
+        let predicates = vec!["t:state".into()];
+        assert!(bounded_class_or_predicate_subjects_as_of(
+            &c,
+            "rdf:type",
+            "t:Class",
+            &predicates,
+            snapshot,
+            32
+        )
+        .is_err());
         c.execute_batch("BEGIN").unwrap();
-        let result=bounded_class_or_predicate_subjects_as_of(&c,"rdf:type","t:Class",&predicates,snapshot,32).unwrap();
-        assert_eq!(result.subjects.len(),32); assert!(result.has_more); assert_eq!(result.total,None);
-        let all=bounded_class_or_predicate_subjects_as_of(&c,"rdf:type","t:Class",&predicates,snapshot,33).unwrap();
-        assert_eq!(all.total,Some(33)); assert!(!all.has_more); assert!(all.subjects.contains(&"t:032".to_string()));
+        let result = bounded_class_or_predicate_subjects_as_of(
+            &c,
+            "rdf:type",
+            "t:Class",
+            &predicates,
+            snapshot,
+            32,
+        )
+        .unwrap();
+        assert_eq!(result.subjects.len(), 32);
+        assert!(result.has_more);
+        assert_eq!(result.total, None);
+        let all = bounded_class_or_predicate_subjects_as_of(
+            &c,
+            "rdf:type",
+            "t:Class",
+            &predicates,
+            snapshot,
+            33,
+        )
+        .unwrap();
+        assert_eq!(all.total, Some(33));
+        assert!(!all.has_more);
+        assert!(all.subjects.contains(&"t:032".to_string()));
         c.execute_batch("ROLLBACK").unwrap();
-        store::retract_triples(&mut c,&[fact("t:032","t:state","t:pending")],"test").unwrap();
+        store::retract_triples(&mut c, &[fact("t:032", "t:state", "t:pending")], "test").unwrap();
         c.execute_batch("BEGIN").unwrap();
-        let now=super::super::current_snapshot_tx(&c).unwrap();
-        assert_eq!(bounded_class_or_predicate_subjects_as_of(&c,"rdf:type","t:Class",&predicates,now,32).unwrap().total,Some(32));
-        assert_eq!(bounded_class_or_predicate_subjects_as_of(&c,"rdf:type","t:Class",&predicates,snapshot,33).unwrap().total,Some(33));
+        let now = super::super::current_snapshot_tx(&c).unwrap();
+        assert_eq!(
+            bounded_class_or_predicate_subjects_as_of(
+                &c,
+                "rdf:type",
+                "t:Class",
+                &predicates,
+                now,
+                32
+            )
+            .unwrap()
+            .total,
+            Some(32)
+        );
+        assert_eq!(
+            bounded_class_or_predicate_subjects_as_of(
+                &c,
+                "rdf:type",
+                "t:Class",
+                &predicates,
+                snapshot,
+                33
+            )
+            .unwrap()
+            .total,
+            Some(33)
+        );
         c.execute_batch("ROLLBACK").unwrap();
     }
 
     #[test]
     fn bounded_query_plans_use_indexes() {
-        let c=setup_test_db();
+        let c = setup_test_db();
         c.execute_batch("CREATE INDEX idx_cur_pos ON triples(predicate,object,object_value) WHERE is_current=1 AND retracted=0; CREATE INDEX idx_pos ON triples(predicate,object,object_value,subject,tx,origin_id)").unwrap();
-        for current in [true,false] {
-            let sql=format!("EXPLAIN QUERY PLAN {}",bounded_sql(1,current));
-            let mut stmt=c.prepare(&sql).unwrap();
-            let plan:Vec<String>=stmt.query_map(rusqlite::params!["rdf:type","t:Class",1,"t:state",33],|r|r.get(3)).unwrap().map(|r|r.unwrap()).collect();
-            assert!(plan.iter().any(|s|s.contains(if current {"idx_cur_pos"} else {"idx_pos"})&&s.contains("predicate=?")),"{plan:?}");
+        for current in [true, false] {
+            let sql = format!("EXPLAIN QUERY PLAN {}", bounded_sql(1, current));
+            let mut stmt = c.prepare(&sql).unwrap();
+            let plan: Vec<String> = stmt
+                .query_map(
+                    rusqlite::params!["rdf:type", "t:Class", 1, "t:state", 33],
+                    |r| r.get(3),
+                )
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect();
+            assert!(
+                plan.iter().any(
+                    |s| s.contains(if current { "idx_cur_pos" } else { "idx_pos" })
+                        && s.contains("predicate=?")
+                ),
+                "{plan:?}"
+            );
         }
     }
 
     #[test]
     fn bounded_snapshot_is_stable_during_wal_write() {
-        let dir=tempfile::tempdir().unwrap(); let path=dir.path().join("bounded.sqlite");
-        let mut writer=crate::eavto::initialize_db(&path).unwrap();
-        store::assert_triples(&mut writer,&[fact("t:a","t:state","t:pending")],"test").unwrap();
-        let reader=Connection::open(path).unwrap(); let predicates=vec!["t:state".into()];
-        crate::eavto::snapshot::with_read_snapshot(&reader,|conn,tx| {
-            let before=bounded_class_or_predicate_subjects_as_of(conn,"rdf:type","t:Class",&predicates,tx,32).map_err(|e|e.to_string())?;
-            store::assert_triples(&mut writer,&[fact("t:b","t:state","t:pending")],"test").unwrap();
-            let after=bounded_class_or_predicate_subjects_as_of(conn,"rdf:type","t:Class",&predicates,tx,32).map_err(|e|e.to_string())?;
-            assert_eq!(before,after); assert_eq!(after.total,Some(1)); Ok(())
-        }).unwrap();
-        crate::eavto::snapshot::with_read_snapshot(&reader,|conn,tx| {
-            assert_eq!(bounded_class_or_predicate_subjects_as_of(conn,"rdf:type","t:Class",&predicates,tx,32).unwrap().total,Some(2)); Ok(())
-        }).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bounded.sqlite");
+        let mut writer = crate::eavto::initialize_db(&path).unwrap();
+        store::assert_triples(&mut writer, &[fact("t:a", "t:state", "t:pending")], "test").unwrap();
+        let reader = Connection::open(path).unwrap();
+        let predicates = vec!["t:state".into()];
+        crate::eavto::snapshot::with_read_snapshot(&reader, |conn, tx| {
+            let before = bounded_class_or_predicate_subjects_as_of(
+                conn,
+                "rdf:type",
+                "t:Class",
+                &predicates,
+                tx,
+                32,
+            )
+            .map_err(|e| e.to_string())?;
+            store::assert_triples(&mut writer, &[fact("t:b", "t:state", "t:pending")], "test")
+                .unwrap();
+            let after = bounded_class_or_predicate_subjects_as_of(
+                conn,
+                "rdf:type",
+                "t:Class",
+                &predicates,
+                tx,
+                32,
+            )
+            .map_err(|e| e.to_string())?;
+            assert_eq!(before, after);
+            assert_eq!(after.total, Some(1));
+            Ok(())
+        })
+        .unwrap();
+        crate::eavto::snapshot::with_read_snapshot(&reader, |conn, tx| {
+            assert_eq!(
+                bounded_class_or_predicate_subjects_as_of(
+                    conn,
+                    "rdf:type",
+                    "t:Class",
+                    &predicates,
+                    tx,
+                    32
+                )
+                .unwrap()
+                .total,
+                Some(2)
+            );
+            Ok(())
+        })
+        .unwrap();
     }
     #[test]
     fn detects_orphan_multivalues_and_retractions_at_snapshot() {

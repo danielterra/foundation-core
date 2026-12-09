@@ -192,7 +192,10 @@ where
     if !defer_housekeeping {
         checkpoint_wal(&conn);
     } else {
-        log_backend("info", "[STARTUP] WAL checkpoint skipped for deferred application startup");
+        log_backend(
+            "info",
+            "[STARTUP] WAL checkpoint skipped for deferred application startup",
+        );
     }
 
     let ontology_present = conn.query_row(
@@ -226,7 +229,10 @@ where
     if !defer_housekeeping {
         ensure_query_stats(&conn);
     } else {
-        log_backend("info", "[STARTUP] Query-stat ANALYZE skipped for deferred application startup");
+        log_backend(
+            "info",
+            "[STARTUP] Query-stat ANALYZE skipped for deferred application startup",
+        );
     }
     log_backend(
         "info",
@@ -241,11 +247,17 @@ where
                 .map(|f| f as &dyn Fn(&str, serde_json::Value)),
         );
     } else {
-        log_backend("info", "[STARTUP] One-time VACUUM skipped for deferred application startup");
+        log_backend(
+            "info",
+            "[STARTUP] One-time VACUUM skipped for deferred application startup",
+        );
     }
 
     if defer_housekeeping {
-        log_backend("info", "[STARTUP] Search index initialization deferred until UI is available");
+        log_backend(
+            "info",
+            "[STARTUP] Search index initialization deferred until UI is available",
+        );
     } else {
         spawn_background_search_init(db_path, t_startup);
     }
@@ -403,10 +415,7 @@ pub(crate) fn migrate_is_current(conn: &Connection) -> Result<(), DbError> {
     migrate_is_current_with_analyze(conn, true)
 }
 
-fn migrate_is_current_with_analyze(
-    conn: &Connection,
-    run_analyze: bool,
-) -> Result<(), DbError> {
+fn migrate_is_current_with_analyze(conn: &Connection, run_analyze: bool) -> Result<(), DbError> {
     let col_exists: bool = conn
         .query_row(
             "SELECT COUNT(*) FROM pragma_table_info('triples') WHERE name = 'is_current'",
@@ -616,13 +625,13 @@ fn ensure_current_views(conn: &Connection) -> Result<(), DbError> {
     use rusqlite::OptionalExtension;
 
     let mut ddl = String::new();
-    let mut definition = conn.prepare(
-        "SELECT sql FROM sqlite_schema WHERE type='view' AND name=?1",
-    )?;
+    let mut definition =
+        conn.prepare("SELECT sql FROM sqlite_schema WHERE type='view' AND name=?1")?;
     for &(view, expected) in CURRENT_VIEWS {
         let existing: Option<String> = definition.query_row([view], |row| row.get(0)).optional()?;
         let matches = existing.is_some_and(|sql| {
-            sql.split_ascii_whitespace().eq(expected.split_ascii_whitespace())
+            sql.split_ascii_whitespace()
+                .eq(expected.split_ascii_whitespace())
         });
         if !matches {
             use std::fmt::Write;
@@ -740,12 +749,18 @@ mod tests {
     fn current_views_are_only_rebuilt_for_legacy_definitions() {
         let conn = Connection::open_in_memory().unwrap();
         create_schema(&conn).unwrap();
-        let schema_version = || conn.pragma_query_value(None, "schema_version", |row| row.get::<_, i64>(0)).unwrap();
+        let schema_version = || {
+            conn.pragma_query_value(None, "schema_version", |row| row.get::<_, i64>(0))
+                .unwrap()
+        };
         let version = schema_version();
         ensure_current_views(&conn).unwrap();
         assert_eq!(schema_version(), version);
 
-        conn.execute_batch("DROP VIEW entities; CREATE VIEW entities AS SELECT DISTINCT subject FROM triples;").unwrap();
+        conn.execute_batch(
+            "DROP VIEW entities; CREATE VIEW entities AS SELECT DISTINCT subject FROM triples;",
+        )
+        .unwrap();
         let legacy_version = schema_version();
         ensure_current_views(&conn).unwrap();
         let repaired_version = schema_version();
@@ -809,7 +824,10 @@ mod tests {
         let vacuum_marker: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(vacuum_marker, 0, "VACUUM must not run in fast initialization");
+        assert_eq!(
+            vacuum_marker, 0,
+            "VACUUM must not run in fast initialization"
+        );
         let query_stats_table: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'",
@@ -817,7 +835,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(query_stats_table, 0, "ANALYZE must not run in fast initialization");
+        assert_eq!(
+            query_stats_table, 0,
+            "ANALYZE must not run in fast initialization"
+        );
         drop(conn);
 
         start_background_search_init(&db_path);
@@ -833,7 +854,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(query_stats_table, 0, "search initialization must not run ANALYZE");
+        assert_eq!(
+            query_stats_table, 0,
+            "search initialization must not run ANALYZE"
+        );
     }
 
     #[test]

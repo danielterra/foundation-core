@@ -5,28 +5,99 @@ use crate::eavto::test_helpers::setup_test_db;
 fn has_property_matches_full_property_enumeration() {
     let mut conn = setup_test_db();
     let triples = vec![
-        Triple::new("test:Child", rdfs::SUB_CLASS_OF, Object::Iri("test:Parent".into())),
-        Triple::new("test:Parent", rdfs::SUB_CLASS_OF, Object::Blank("_:ancestor".into())),
-        Triple::new("test:Child", rdfs::SUB_CLASS_OF, Object::Iri("owl:Thing".into())),
-        Triple::new("owl:Thing", rdfs::SUB_CLASS_OF, Object::Iri("test:BeyondUniversal".into())),
-        Triple::new("test:declared", rdfs::DOMAIN, Object::Iri("test:Child".into())),
-        Triple::new("test:inherited", rdfs::DOMAIN, Object::Blank("_:ancestor".into())),
-        Triple::new("test:universal", rdfs::DOMAIN, Object::Iri("owl:Thing".into())),
-        Triple::new("test:resource", rdfs::DOMAIN, Object::Iri("rdfs:Resource".into())),
-        Triple::new("test:literal", rdfs::DOMAIN, Object::Literal { value: "test:Child".into(), datatype: None, language: None }),
+        Triple::new(
+            "test:Child",
+            rdfs::SUB_CLASS_OF,
+            Object::Iri("test:Parent".into()),
+        ),
+        Triple::new(
+            "test:Parent",
+            rdfs::SUB_CLASS_OF,
+            Object::Blank("_:ancestor".into()),
+        ),
+        Triple::new(
+            "test:Child",
+            rdfs::SUB_CLASS_OF,
+            Object::Iri("owl:Thing".into()),
+        ),
+        Triple::new(
+            "owl:Thing",
+            rdfs::SUB_CLASS_OF,
+            Object::Iri("test:BeyondUniversal".into()),
+        ),
+        Triple::new(
+            "test:declared",
+            rdfs::DOMAIN,
+            Object::Iri("test:Child".into()),
+        ),
+        Triple::new(
+            "test:inherited",
+            rdfs::DOMAIN,
+            Object::Blank("_:ancestor".into()),
+        ),
+        Triple::new(
+            "test:universal",
+            rdfs::DOMAIN,
+            Object::Iri("owl:Thing".into()),
+        ),
+        Triple::new(
+            "test:resource",
+            rdfs::DOMAIN,
+            Object::Iri("rdfs:Resource".into()),
+        ),
+        Triple::new(
+            "test:literal",
+            rdfs::DOMAIN,
+            Object::Literal {
+                value: "test:Child".into(),
+                datatype: None,
+                language: None,
+            },
+        ),
         Triple::new("test:boolean", rdfs::DOMAIN, Object::Boolean(true)),
         Triple::new("test:booleanFalse", rdfs::DOMAIN, Object::Boolean(false)),
-        Triple::new("test:beyond", rdfs::DOMAIN, Object::Iri("test:BeyondUniversal".into())),
-        Triple::new(rdfs::DOMAIN, rdf::TYPE, Object::Iri(owl::FUNCTIONAL_PROPERTY.into())),
+        Triple::new(
+            "test:beyond",
+            rdfs::DOMAIN,
+            Object::Iri("test:BeyondUniversal".into()),
+        ),
+        Triple::new(
+            rdfs::DOMAIN,
+            rdf::TYPE,
+            Object::Iri(owl::FUNCTIONAL_PROPERTY.into()),
+        ),
     ];
     store::assert_triples(&mut conn, &triples, "test").unwrap();
-    let classes = ["test:Child", "test:Parent", "_:ancestor", "owl:Thing", "rdfs:Resource", "true", "false", "test:Missing"];
-    let properties = ["test:declared", "test:inherited", "test:universal", "test:resource", "test:literal", "test:boolean", "test:booleanFalse", "test:beyond", "test:missing"];
+    let classes = [
+        "test:Child",
+        "test:Parent",
+        "_:ancestor",
+        "owl:Thing",
+        "rdfs:Resource",
+        "true",
+        "false",
+        "test:Missing",
+    ];
+    let properties = [
+        "test:declared",
+        "test:inherited",
+        "test:universal",
+        "test:resource",
+        "test:literal",
+        "test:boolean",
+        "test:booleanFalse",
+        "test:beyond",
+        "test:missing",
+    ];
     let assert_equivalent = |conn: &Connection| {
         for class in classes {
             let all = Class::get_properties(conn, class).unwrap();
             for property in properties {
-                assert_eq!(Class::has_property(conn, class, property), all.iter().any(|(iri, _)| iri == property), "class={class} property={property}");
+                assert_eq!(
+                    Class::has_property(conn, class, property),
+                    all.iter().any(|(iri, _)| iri == property),
+                    "class={class} property={property}"
+                );
             }
         }
     };

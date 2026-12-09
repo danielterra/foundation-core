@@ -133,17 +133,47 @@ fn add_class_cardinality_bound(
             let links = query::get_by_entity_predicate(conn, class_iri, "rdfs:subClassOf")?;
             let mut direct = false;
             for link in links.triples {
-                let Some(node) = link.object.as_iri().filter(|iri| iri.starts_with("_:")) else { continue };
+                let Some(node) = link.object.as_iri().filter(|iri| iri.starts_with("_:")) else {
+                    continue;
+                };
                 let facts = query::get_by_entity(conn, node)?;
-                let is_restriction = facts.triples.iter().any(|t| t.predicate == "rdf:type" && t.object.as_iri() == Some(owl::RESTRICTION));
-                let properties: Vec<_> = facts.triples.iter().filter(|t| t.predicate == owl::ON_PROPERTY).collect();
-                if is_restriction && properties.iter().any(|t| t.object.as_iri() == Some(property_iri)) {
+                let is_restriction = facts.triples.iter().any(|t| {
+                    t.predicate == "rdf:type" && t.object.as_iri() == Some(owl::RESTRICTION)
+                });
+                let properties: Vec<_> = facts
+                    .triples
+                    .iter()
+                    .filter(|t| t.predicate == owl::ON_PROPERTY)
+                    .collect();
+                if is_restriction
+                    && properties
+                        .iter()
+                        .any(|t| t.object.as_iri() == Some(property_iri))
+                {
                     direct = true;
-                    if properties.len() != 1 || facts.triples.iter().any(|t| !matches!(t.predicate.as_str(), "rdf:type" | "owl:onProperty" | "owl:cardinality" | "owl:minCardinality" | "owl:maxCardinality")) {
-                        return Err(OwlError::InvalidOperation(format!("Ambiguous restriction on {property_iri}")));
+                    if properties.len() != 1
+                        || facts.triples.iter().any(|t| {
+                            !matches!(
+                                t.predicate.as_str(),
+                                "rdf:type"
+                                    | "owl:onProperty"
+                                    | "owl:cardinality"
+                                    | "owl:minCardinality"
+                                    | "owl:maxCardinality"
+                            )
+                        })
+                    {
+                        return Err(OwlError::InvalidOperation(format!(
+                            "Ambiguous restriction on {property_iri}"
+                        )));
                     }
-                    for predicate in [owl::CARDINALITY, owl::MIN_CARDINALITY, owl::MAX_CARDINALITY] {
-                        let values: Vec<_> = facts.triples.iter().filter(|t| t.predicate == predicate).collect();
+                    for predicate in [owl::CARDINALITY, owl::MIN_CARDINALITY, owl::MAX_CARDINALITY]
+                    {
+                        let values: Vec<_> = facts
+                            .triples
+                            .iter()
+                            .filter(|t| t.predicate == predicate)
+                            .collect();
                         if values.len() > 1 || values.iter().any(|t| !matches!(t.object, Object::Integer(v) if v >= 0 && v <= u32::MAX as i64)) {
                             return Err(OwlError::InvalidOperation(format!("Invalid cardinality for {property_iri}")));
                         }
@@ -159,27 +189,44 @@ fn add_class_cardinality_bound(
                 let links = query::get_by_entity_predicate(conn, &current, "rdfs:subClassOf")?;
                 let mut has_parent = false;
                 for link in links.triples {
-                    let Some(node) = link.object.as_iri() else { continue };
+                    let Some(node) = link.object.as_iri() else {
+                        continue;
+                    };
                     if node.starts_with("_:") {
                         if current != class_iri {
-                            let properties = query::get_by_entity_predicate(conn, node, owl::ON_PROPERTY)?;
-                            if properties.triples.iter().any(|t| t.object.as_iri() == Some(property_iri)) {
-                                return Err(OwlError::InvalidOperation(format!("Inherited restriction on {property_iri} requires review")));
+                            let properties =
+                                query::get_by_entity_predicate(conn, node, owl::ON_PROPERTY)?;
+                            if properties
+                                .triples
+                                .iter()
+                                .any(|t| t.object.as_iri() == Some(property_iri))
+                            {
+                                return Err(OwlError::InvalidOperation(format!(
+                                    "Inherited restriction on {property_iri} requires review"
+                                )));
                             }
                         }
                     } else {
                         has_parent = true;
-                        if visited.insert(node.to_string()) { pending.push(node.to_string()); }
+                        if visited.insert(node.to_string()) {
+                            pending.push(node.to_string());
+                        }
                     }
                 }
-                if !has_parent && current != "owl:Thing" && visited.insert("owl:Thing".to_string()) {
+                if !has_parent && current != "owl:Thing" && visited.insert("owl:Thing".to_string())
+                {
                     pending.push("owl:Thing".to_string());
                 }
             }
             let restrictions = get_class_cardinality_restrictions(conn, class_iri)?;
-            let relevant: Vec<_> = restrictions.iter().filter(|r| r.property_iri == property_iri).collect();
+            let relevant: Vec<_> = restrictions
+                .iter()
+                .filter(|r| r.property_iri == property_iri)
+                .collect();
             if !direct && !relevant.is_empty() {
-                return Err(OwlError::InvalidOperation(format!("Inherited restriction on {property_iri} would be shadowed")));
+                return Err(OwlError::InvalidOperation(format!(
+                    "Inherited restriction on {property_iri} would be shadowed"
+                )));
             }
             let mut lower = 0u32;
             let mut upper = u32::MAX;
@@ -188,12 +235,18 @@ fn add_class_cardinality_bound(
                     lower = lower.max(exact);
                     upper = upper.min(exact);
                 } else {
-                    if let Some(min) = r.min { lower = lower.max(min); }
-                    if let Some(max) = r.max { upper = upper.min(max); }
+                    if let Some(min) = r.min {
+                        lower = lower.max(min);
+                    }
+                    if let Some(max) = r.max {
+                        upper = upper.min(max);
+                    }
                 }
             }
             if lower > upper {
-                return Err(OwlError::InvalidOperation(format!("Conflicting restrictions on {property_iri}")));
+                return Err(OwlError::InvalidOperation(format!(
+                    "Conflicting restrictions on {property_iri}"
+                )));
             }
             let mut satisfied = false;
             for r in relevant {
@@ -201,7 +254,9 @@ fn add_class_cardinality_bound(
                     if r.max.is_some_and(|value| value < bound)
                         || r.exact.is_some_and(|value| value < bound)
                     {
-                        return Err(OwlError::InvalidOperation(format!("Conflicting restriction on {property_iri}")));
+                        return Err(OwlError::InvalidOperation(format!(
+                            "Conflicting restriction on {property_iri}"
+                        )));
                     }
                     satisfied |= r.min.is_some_and(|value| value >= bound)
                         || r.exact.is_some_and(|value| value >= bound);
@@ -210,7 +265,9 @@ fn add_class_cardinality_bound(
                         || r.exact.is_some_and(|value| value != bound)
                         || r.max.is_some_and(|value| value != bound)
                     {
-                        return Err(OwlError::InvalidOperation(format!("Conflicting restriction on {property_iri}")));
+                        return Err(OwlError::InvalidOperation(format!(
+                            "Conflicting restriction on {property_iri}"
+                        )));
                     }
                     satisfied |= r.max == Some(bound) || r.exact == Some(bound);
                 }
@@ -218,20 +275,47 @@ fn add_class_cardinality_bound(
             Ok((direct, satisfied))
         };
         let (_, satisfied) = inspect().map_err(|e| e.to_string())?;
-        if satisfied { return Ok(()); }
+        if satisfied {
+            return Ok(());
+        }
 
         let kind = if is_min { "min" } else { "max" };
-        let hash = Sha256::digest(format!("{class_iri}\0{property_iri}\0{bound}\0add-{kind}").as_bytes());
-        let node = format!("_:{kind}_{}", hash.iter().map(|b| format!("{b:02x}")).collect::<String>());
-        if !query::get_by_entity(conn, &node).map_err(|e| e.to_string())?.triples.is_empty() {
+        let hash =
+            Sha256::digest(format!("{class_iri}\0{property_iri}\0{bound}\0add-{kind}").as_bytes());
+        let node = format!(
+            "_:{kind}_{}",
+            hash.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
+        if !query::get_by_entity(conn, &node)
+            .map_err(|e| e.to_string())?
+            .triples
+            .is_empty()
+        {
             return Err(format!("Restriction node already exists: {node}"));
         }
-        store::append_triples(conn, &[
-            Triple::new(&node, "rdf:type", Object::Iri(owl::RESTRICTION.to_string())),
-            Triple::new(&node, owl::ON_PROPERTY, Object::Iri(property_iri.to_string())),
-            Triple::new(&node, if is_min { owl::MIN_CARDINALITY } else { owl::MAX_CARDINALITY }, Object::Integer(bound as i64)),
-            Triple::new(class_iri, "rdfs:subClassOf", Object::Blank(node)),
-        ], origin).map_err(|e| e.to_string())?;
+        store::append_triples(
+            conn,
+            &[
+                Triple::new(&node, "rdf:type", Object::Iri(owl::RESTRICTION.to_string())),
+                Triple::new(
+                    &node,
+                    owl::ON_PROPERTY,
+                    Object::Iri(property_iri.to_string()),
+                ),
+                Triple::new(
+                    &node,
+                    if is_min {
+                        owl::MIN_CARDINALITY
+                    } else {
+                        owl::MAX_CARDINALITY
+                    },
+                    Object::Integer(bound as i64),
+                ),
+                Triple::new(class_iri, "rdfs:subClassOf", Object::Blank(node)),
+            ],
+            origin,
+        )
+        .map_err(|e| e.to_string())?;
         Ok(())
     };
     if conn.is_autocommit() {
@@ -351,7 +435,8 @@ fn get_class_cardinality_restrictions_inner(
     }
 
     for parent_iri in parent_iris {
-        let inherited = get_class_cardinality_restrictions_inner(conn, &parent_iri, visited, property_filter)?;
+        let inherited =
+            get_class_cardinality_restrictions_inner(conn, &parent_iri, visited, property_filter)?;
         for r in inherited {
             if !seen_properties.contains(&r.property_iri) {
                 seen_properties.insert(r.property_iri.clone());
@@ -391,11 +476,15 @@ pub(crate) fn prepare_property_cardinality_context(
     }
 
     let wanted: std::collections::HashSet<&str> = properties.iter().map(String::as_str).collect();
-    let mut restrictions_by_property: std::collections::HashMap<String, Vec<CardinalityRestriction>> =
-        std::collections::HashMap::new();
+    let mut restrictions_by_property: std::collections::HashMap<
+        String,
+        Vec<CardinalityRestriction>,
+    > = std::collections::HashMap::new();
 
     for type_triple in &types_result.triples {
-        let Some(class_iri) = type_triple.object.as_iri() else { continue };
+        let Some(class_iri) = type_triple.object.as_iri() else {
+            continue;
+        };
         if !class_iri.starts_with("foundation:") {
             continue;
         }
@@ -467,7 +556,8 @@ impl PropertyCardinalityContext {
         if let Some(restrictions) = self.restrictions_by_property.get(property_iri) {
             for restriction in restrictions {
                 if restriction.is_violated(new_value_count) {
-                    let label_result = query::get_by_entity_predicate(conn, property_iri, "rdfs:label")?;
+                    let label_result =
+                        query::get_by_entity_predicate(conn, property_iri, "rdfs:label")?;
                     let label = label_result
                         .triples
                         .first()
@@ -498,14 +588,21 @@ fn get_class_cardinality_restrictions_for_properties(
     let mut parent_iris = Vec::new();
 
     for triple in &subclass_result.triples {
-        let Some(node) = triple.object.as_iri() else { continue };
+        let Some(node) = triple.object.as_iri() else {
+            continue;
+        };
         if node.starts_with("_:") {
             let type_result = query::get_by_entity_predicate(conn, node, "rdf:type")?;
-            if !type_result.triples.iter().any(|t| t.object.as_iri() == Some(owl::RESTRICTION)) {
+            if !type_result
+                .triples
+                .iter()
+                .any(|t| t.object.as_iri() == Some(owl::RESTRICTION))
+            {
                 continue;
             }
             let prop_result = query::get_by_entity_predicate(conn, node, owl::ON_PROPERTY)?;
-            let Some(property_iri) = prop_result.triples.first().and_then(|t| t.object.as_iri()) else {
+            let Some(property_iri) = prop_result.triples.first().and_then(|t| t.object.as_iri())
+            else {
                 continue;
             };
             if !property_filter.contains(property_iri) {

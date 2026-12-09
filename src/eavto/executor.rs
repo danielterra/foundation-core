@@ -39,7 +39,9 @@ thread_local! { static TEST_FAIL_WRITER_ROLLBACK: std::cell::Cell<bool> = const 
 
 fn rollback_unsafe_writer(conn: &Connection) -> Result<(), String> {
     #[cfg(test)]
-    if TEST_FAIL_WRITER_ROLLBACK.with(|flag| flag.replace(false)) { return Err("injected writer rollback failure".into()); }
+    if TEST_FAIL_WRITER_ROLLBACK.with(|flag| flag.replace(false)) {
+        return Err("injected writer rollback failure".into());
+    }
     conn.execute_batch("ROLLBACK").map_err(|e| e.to_string())?;
     if !conn.is_autocommit() {
         return Err("writer transaction remains open".into());
@@ -457,7 +459,10 @@ impl WalCheckpointWorker {
     fn mark_stopping(&self) {
         self.activity.stopping.store(true, Ordering::Release);
         self.activity.wake_maintenance();
-        self.boundary.lock().unwrap_or_else(|error| error.into_inner()).complete_pending();
+        self.boundary
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .complete_pending();
     }
 
     fn shutdown_and_join(&self) {
@@ -906,7 +911,8 @@ fn open_pool_connection(db_path: &PathBuf) -> Option<Connection> {
 impl DbExecutor {
     #[cfg(test)]
     pub(crate) fn queued_writes_for_test(&self) -> usize {
-        self.pending_writes.load(std::sync::atomic::Ordering::Acquire)
+        self.pending_writes
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 
     pub(crate) fn open_maintenance_reader(&self) -> rusqlite::Result<Connection> {
@@ -929,7 +935,10 @@ impl DbExecutor {
             return;
         }
         let request = {
-            let mut boundary = worker.boundary.lock().unwrap_or_else(|error| error.into_inner());
+            let mut boundary = worker
+                .boundary
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
             if worker.is_stopping() {
                 return;
             }
@@ -1083,7 +1092,10 @@ impl DbExecutor {
                     crate::eavto::store::drain_written_triples();
                     result = Err(match rollback {
                         Ok(()) => "write left a transaction open; transaction rolled back".into(),
-                        Err(error) => { unsafe_writer = true; format!("unsafe writer: rollback failed: {error}") }
+                        Err(error) => {
+                            unsafe_writer = true;
+                            format!("unsafe writer: rollback failed: {error}")
+                        }
                     });
                 }
                 let operation_duration = operation_started_at.elapsed();
@@ -1120,15 +1132,21 @@ impl DbExecutor {
                 let _ = task.result_tx.send(result);
 
                 if unsafe_writer {
-                    let _selection_guard = write_queue_selection_lock.lock().unwrap_or_else(|error| error.into_inner());
+                    let _selection_guard = write_queue_selection_lock
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
                     write_rx.close();
                     for (_, pending) in std::mem::take(&mut pending_tasks) {
                         pending_writes_thread.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-                        let _ = pending.result_tx.send(Err("writer disabled after rollback failure".into()));
+                        let _ = pending
+                            .result_tx
+                            .send(Err("writer disabled after rollback failure".into()));
                     }
                     while let Ok(pending) = write_rx.try_recv() {
                         pending_writes_thread.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-                        let _ = pending.result_tx.send(Err("writer disabled after rollback failure".into()));
+                        let _ = pending
+                            .result_tx
+                            .send(Err("writer disabled after rollback failure".into()));
                     }
                     break;
                 }
@@ -1145,7 +1163,9 @@ impl DbExecutor {
             // for tables/indexes that accumulated enough new data to be worth it.
             // Cheap (sub-millisecond when nothing changed significantly) and keeps
             // query-planner estimates fresh across sessions without a full ANALYZE.
-            if !unsafe_writer { let _ = write_conn.execute_batch("PRAGMA optimize;"); }
+            if !unsafe_writer {
+                let _ = write_conn.execute_batch("PRAGMA optimize;");
+            }
         });
 
         Self {
@@ -1197,7 +1217,9 @@ impl DbExecutor {
         let checkpoint_worker = self.wal_checkpoint_worker.clone();
 
         async move {
-            let wal_activity = checkpoint_worker.as_ref().map(|worker| worker.activity.enter());
+            let wal_activity = checkpoint_worker
+                .as_ref()
+                .map(|worker| worker.activity.enter());
             // Acquire permit before spawn_blocking. This is the admission gate: if all
             // N connections are in use, the caller suspends here rather than opening an
             // extra connection that would inflate WAL read-marks and cause oversubscription.
@@ -1299,7 +1321,9 @@ impl DbExecutor {
         let checkpoint_worker = self.wal_checkpoint_worker.clone();
 
         async move {
-            let wal_activity = checkpoint_worker.as_ref().map(|worker| worker.activity.enter());
+            let wal_activity = checkpoint_worker
+                .as_ref()
+                .map(|worker| worker.activity.enter());
             tokio::task::spawn_blocking(move || {
             let _wal_activity = wal_activity;
             let lock_wait_started_at = std::time::Instant::now();
@@ -1377,7 +1401,10 @@ impl DbExecutor {
                 source_file,
                 source_line,
                 queued_depth,
-                _wal_activity: self.wal_checkpoint_worker.as_ref().map(|worker| worker.activity.enter()),
+                _wal_activity: self
+                    .wal_checkpoint_worker
+                    .as_ref()
+                    .map(|worker| worker.activity.enter()),
             };
 
             if let Err(error) = self.write_tx.send(task) {
@@ -1589,9 +1616,13 @@ mod priority_queue_tests {
                 .recv()
                 .expect("test releases worker before joining");
         });
-        let worker =
-            WalCheckpointWorker::spawn(db_path, std::time::Duration::from_secs(60), None, Some(hook))
-                .unwrap();
+        let worker = WalCheckpointWorker::spawn(
+            db_path,
+            std::time::Duration::from_secs(60),
+            None,
+            Some(hook),
+        )
+        .unwrap();
         worker.request(WalCheckpointRequest::WriteInterval(50));
         checkpoint_entered_rx
             .recv_timeout(std::time::Duration::from_secs(2))
@@ -1642,21 +1673,58 @@ mod priority_queue_tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("snapshot-pool.sqlite");
         let conn = create_wal_fixture(&path);
-        conn.execute_batch("CREATE TABLE triples(tx INTEGER NOT NULL); INSERT INTO triples VALUES(1);").unwrap();
+        conn.execute_batch(
+            "CREATE TABLE triples(tx INTEGER NOT NULL); INSERT INTO triples VALUES(1);",
+        )
+        .unwrap();
         let executor = DbExecutor::new(conn, path.clone());
         {
-            let mut pool = executor.read_pool.lock().unwrap(); pool.clear();
-            let reader = Connection::open(&path).unwrap(); reader.execute_batch("PRAGMA query_only=ON").unwrap(); pool.push(reader);
+            let mut pool = executor.read_pool.lock().unwrap();
+            pool.clear();
+            let reader = Connection::open(&path).unwrap();
+            reader.execute_batch("PRAGMA query_only=ON").unwrap();
+            pool.push(reader);
         }
-        assert!(executor.read(|conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| Err("injected".into()))).await.is_err());
-        assert!(executor.read(|conn| {
-            let only:bool=conn.query_row("PRAGMA query_only", [], |row|row.get(0)).map_err(|e|e.to_string())?;
-            Ok(conn.is_autocommit() && only)
-        }).await.unwrap());
-        assert!(executor.read(|conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| panic!("injected"))).await.is_err());
-        assert!(executor.read(|conn| Ok(conn.is_autocommit())).await.unwrap());
-        assert!(executor.read(|conn| { conn.execute_batch("BEGIN").map_err(|e|e.to_string())?; Ok(()) }).await.is_err());
-        assert!(executor.read(|conn| Ok(conn.is_autocommit())).await.unwrap());
+        assert!(executor
+            .read(
+                |conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| Err(
+                    "injected".into()
+                ))
+            )
+            .await
+            .is_err());
+        assert!(executor
+            .read(|conn| {
+                let only: bool = conn
+                    .query_row("PRAGMA query_only", [], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                Ok(conn.is_autocommit() && only)
+            })
+            .await
+            .unwrap());
+        assert!(executor
+            .read(
+                |conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| panic!(
+                    "injected"
+                ))
+            )
+            .await
+            .is_err());
+        assert!(executor
+            .read(|conn| Ok(conn.is_autocommit()))
+            .await
+            .unwrap());
+        assert!(executor
+            .read(|conn| {
+                conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
+                Ok(())
+            })
+            .await
+            .is_err());
+        assert!(executor
+            .read(|conn| Ok(conn.is_autocommit()))
+            .await
+            .unwrap());
     }
 
     #[tokio::test]
@@ -1666,22 +1734,45 @@ mod priority_queue_tests {
         let conn = super::super::initialize_db(&path).unwrap();
         let (notify_tx, mut notify_rx) = tokio::sync::mpsc::unbounded_channel();
         let executor = DbExecutor::new_with_notify(conn, path.clone(), Some(notify_tx));
-        let result = executor.write(|conn| {
-            conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| e.to_string())?;
-            let _batch = crate::eavto::store::enter_batch_transaction();
-            crate::eavto::store::append_triples(conn, &[crate::eavto::Triple::new("test:unsafe", "test:p", crate::eavto::Object::Iri("test:value".into()))], "test").map_err(|e| e.to_string())?;
-            TEST_FAIL_WRITER_ROLLBACK.with(|flag| flag.set(true));
-            Err("injected failure".into())
-        }).await;
+        let result = executor
+            .write(|conn| {
+                conn.execute_batch("BEGIN IMMEDIATE")
+                    .map_err(|e| e.to_string())?;
+                let _batch = crate::eavto::store::enter_batch_transaction();
+                crate::eavto::store::append_triples(
+                    conn,
+                    &[crate::eavto::Triple::new(
+                        "test:unsafe",
+                        "test:p",
+                        crate::eavto::Object::Iri("test:value".into()),
+                    )],
+                    "test",
+                )
+                .map_err(|e| e.to_string())?;
+                TEST_FAIL_WRITER_ROLLBACK.with(|flag| flag.set(true));
+                Err("injected failure".into())
+            })
+            .await;
         assert!(result.unwrap_err().contains("rollback failed"));
         let ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let ran_clone = ran.clone();
-        let next = executor.write(move |_| { ran_clone.store(true, std::sync::atomic::Ordering::SeqCst); Ok(String::new()) }).await;
+        let next = executor
+            .write(move |_| {
+                ran_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(String::new())
+            })
+            .await;
         assert!(next.is_err());
         assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
         assert!(notify_rx.try_recv().is_err());
         let verifier = Connection::open(path).unwrap();
-        let count: i64 = verifier.query_row("SELECT COUNT(*) FROM triples WHERE subject='test:unsafe'", [], |row| row.get(0)).unwrap();
+        let count: i64 = verifier
+            .query_row(
+                "SELECT COUNT(*) FROM triples WHERE subject='test:unsafe'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(count, 0);
     }
 

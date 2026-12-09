@@ -3,7 +3,10 @@ use rusqlite::{params, Connection};
 /// Checks all historical facts, including retractions, for an IRI used as
 /// subject or IRI object. The caller must hold a serialized write transaction
 /// until any subsequent creation commits. Missing indexes fail closed.
-pub fn subject_has_any_historical_use(conn: &Connection, iri: &str) -> Result<bool, Box<dyn std::error::Error>> {
+pub fn subject_has_any_historical_use(
+    conn: &Connection,
+    iri: &str,
+) -> Result<bool, Box<dyn std::error::Error>> {
     if conn.is_autocommit() || iri.trim().is_empty() {
         return Err("historical identity check requires a transaction and nonempty IRI".into());
     }
@@ -14,8 +17,8 @@ pub fn subject_has_any_historical_use(conn: &Connection, iri: &str) -> Result<bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::eavto::{store, Object, Triple};
     use crate::eavto::test_helpers::setup_test_db;
+    use crate::eavto::{store, Object, Triple};
 
     #[test]
     fn historical_subject_and_backlink_require_transaction_and_indexes() {
@@ -24,7 +27,20 @@ mod tests {
         let triple = Triple::new("urn:owner", "urn:ref", Object::Iri("urn:target".into()));
         store::assert_triples(&mut conn, &[triple.clone()], "test").unwrap();
         store::retract_triples(&mut conn, &[triple], "test").unwrap();
-        store::assert_triples(&mut conn, &[Triple::new("urn:other", "urn:unrelated", Object::Literal { value: "urn:fresh".into(), datatype: Some("xsd:string".into()), language: None })], "test").unwrap();
+        store::assert_triples(
+            &mut conn,
+            &[Triple::new(
+                "urn:other",
+                "urn:unrelated",
+                Object::Literal {
+                    value: "urn:fresh".into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            )],
+            "test",
+        )
+        .unwrap();
         assert!(subject_has_any_historical_use(&conn, "urn:target").is_err());
         conn.execute_batch("BEGIN IMMEDIATE").unwrap();
         assert!(subject_has_any_historical_use(&conn, "urn:owner").unwrap());

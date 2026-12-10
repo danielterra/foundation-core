@@ -55,6 +55,214 @@ mod profile_privacy_tests {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn historical_fast_path_preserves_pages_counts_and_retractions() {
+    use crate::eavto::{store, Object, Triple};
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = crate::eavto::initialize_db(&dir.path().join("related.sqlite")).unwrap();
+    let iri = |s: &str, p: &str, o: &str| Triple::new(s, p, Object::Iri(o.into()));
+    let lit = |s: &str, p: &str, o: &str| {
+        Triple::new(
+            s,
+            p,
+            Object::Literal {
+                value: o.into(),
+                datatype: Some("xsd:string".into()),
+                language: None,
+            },
+        )
+    };
+    let a = vec![
+        iri("t:a", "t:parent", "t:p"),
+        iri("t:a", "rdf:type", "t:Message"),
+        lit("t:a", "t:date", "2026-01-01"),
+        lit("t:a", "t:body", "old"),
+    ];
+    let b = vec![
+        iri("t:b", "t:parent", "t:p"),
+        iri("t:b", "rdf:type", "t:Message"),
+        lit("t:b", "t:date", "2026-01-01"),
+        lit("t:b", "t:body", "second"),
+    ];
+    let c = vec![
+        iri("t:c", "t:parent", "t:q"),
+        iri("t:c", "rdf:type", "t:Message"),
+        lit("t:c", "t:date", "2026-02-01"),
+        lit("t:c", "t:body", "third"),
+    ];
+    store::assert_triples(
+        &mut conn,
+        &[a.clone(), b.clone(), c.clone()].concat(),
+        "test",
+    )
+    .unwrap();
+    let snapshot = crate::eavto::query::current_snapshot_tx(&conn).unwrap();
+    store::assert_triples(&mut conn, &[lit("t:unrelated", "t:other", "new")], "test").unwrap();
+    let parents = vec!["t:p".to_owned(), "t:q".to_owned()];
+    let fields = vec![RelatedCollectionField {
+        key: "body".into(),
+        predicate: "t:body".into(),
+        kind: RelatedCollectionFieldKind::Literal,
+    }];
+    let fast = get_related_collection_pages(
+        &conn,
+        &parents,
+        "t:parent",
+        "incoming",
+        "t:Message",
+        "t:date",
+        "desc",
+        &[],
+        &fields,
+        1,
+        snapshot,
+    )
+    .unwrap();
+    for (index, parent) in parents.iter().enumerate() {
+        let reference = get_related_collection_page_historical_indexed(
+            &conn,
+            parent,
+            "t:parent",
+            "incoming",
+            "t:Message",
+            "t:date",
+            "desc",
+            None,
+            &fields,
+            1,
+            snapshot,
+            true,
+            &mut ParentTimings::default(),
+        )
+        .unwrap();
+        assert_eq!(fast[index], reference);
+    }
+    assert_eq!(fast[0].total_count, 2);
+    assert!(fast[0].has_more);
+    assert_eq!(fast[0].items[0].related_entity_iri, "t:a");
+    let cursor = fast[0].next_cursor.clone().unwrap();
+    let second = get_related_collection_pages(
+        &conn,
+        &parents,
+        "t:parent",
+        "incoming",
+        "t:Message",
+        "t:date",
+        "desc",
+        &[cursor],
+        &fields,
+        1,
+        snapshot,
+    )
+    .unwrap();
+    assert_eq!(second[0].items[0].related_entity_iri, "t:b");
+    // A field update, relation retraction, order update and type retraction
+    // after the snapshot must not change the old view.
+    store::assert_triples(
+        &mut conn,
+        &[
+            lit("t:a", "t:body", "new"),
+            lit("t:b", "t:date", "2027-01-01"),
+        ],
+        "test",
+    )
+    .unwrap();
+    store::retract_triples(
+        &mut conn,
+        &[
+            iri("t:c", "t:parent", "t:q"),
+            iri("t:b", "rdf:type", "t:Message"),
+        ],
+        "test",
+    )
+    .unwrap();
+    let old = get_related_collection_pages(
+        &conn,
+        &parents,
+        "t:parent",
+        "incoming",
+        "t:Message",
+        "t:date",
+        "desc",
+        &[],
+        &fields,
+        1,
+        snapshot,
+    )
+    .unwrap();
+    assert_eq!(old, fast);
+    let current = crate::eavto::query::current_snapshot_tx(&conn).unwrap();
+    let unchanged = unchanged_incoming_parents(
+        &conn, &parents, "t:parent", "t:date", &fields, snapshot, current,
+    )
+    .unwrap();
+    assert!(unchanged.is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn historical_fast_path_invalidates_each_relevant_child_change() {
+    use crate::eavto::{store, Object, Triple};
+
+    let iri = |s: &str, p: &str, o: &str| Triple::new(s, p, Object::Iri(o.into()));
+    let lit = |s: &str, p: &str, o: &str| {
+        Triple::new(s, p, Object::Literal {
+            value: o.into(),
+            datatype: Some("xsd:string".into()),
+            language: None,
+        })
+    };
+    // Each case is isolated so relation/type changes in another case cannot
+    // accidentally invalidate the parent and conceal a missed field change.
+    for change in ["type", "sort", "field"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = crate::eavto::initialize_db(&dir.path().join("related.sqlite")).unwrap();
+        store::assert_triples(
+            &mut conn,
+            &[
+                iri("t:child", "t:parent", "t:owner"),
+                iri("t:child", "rdf:type", "t:Message"),
+                lit("t:child", "t:date", "2026-01-01"),
+                lit("t:child", "t:body", "before"),
+                iri("t:other", "t:parent", "t:other-owner"),
+                iri("t:other", "rdf:type", "t:Message"),
+                lit("t:other", "t:date", "2026-01-01"),
+            ],
+            "test",
+        ).unwrap();
+        let snapshot = crate::eavto::query::current_snapshot_tx(&conn).unwrap();
+        match change {
+            "type" => { store::retract_triples(&mut conn, &[iri("t:child", "rdf:type", "t:Message")], "test").unwrap(); }
+            "sort" => { store::assert_triples(&mut conn, &[lit("t:child", "t:date", "2027-01-01")], "test").unwrap(); }
+            "field" => { store::assert_triples(&mut conn, &[lit("t:child", "t:body", "after")], "test").unwrap(); }
+            _ => unreachable!(),
+        }
+        let current = crate::eavto::query::current_snapshot_tx(&conn).unwrap();
+        let parents = vec!["t:owner".to_owned(), "t:other-owner".to_owned()];
+        let fields = vec![RelatedCollectionField {
+            key: "body".into(),
+            predicate: "t:body".into(),
+            kind: RelatedCollectionFieldKind::Literal,
+        }];
+        let stable = unchanged_incoming_parents(
+            &conn, &parents, "t:parent", "t:date", &fields, snapshot, current,
+        ).unwrap();
+        assert!(!stable.contains("t:owner"), "{change} must invalidate the affected parent");
+        assert!(stable.contains("t:other-owner"), "{change} must not invalidate an unrelated parent");
+        let pages = get_related_collection_pages(
+            &conn, &parents, "t:parent", "incoming", "t:Message", "t:date",
+            "desc", &[], &fields, 10, snapshot,
+        ).unwrap();
+        let owner = pages.iter().find(|page| page.parent_iri == "t:owner").unwrap();
+        assert_eq!(owner.total_count, 1, "{change}");
+        assert_eq!(owner.items[0].sort_value, "2026-01-01", "{change}");
+        assert_eq!(owner.items[0].fields.get("body"), Some(&RelatedCollectionValue::Literal {
+            value: "before".into(), datatype: Some("xsd:string".into()),
+        }), "{change}");
+    }
+}
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[cfg(test)]
@@ -211,6 +419,80 @@ struct ParentTimings {
     derived_parents: usize,
 }
 
+/// Identify parents whose incoming relationship, type, sort key, or projected
+/// fields changed after a historical snapshot. This is deliberately bounded:
+/// on a large delta the historical query remains the source of truth.
+fn unchanged_incoming_parents(
+    conn: &Connection,
+    parents: &[String],
+    relation: &str,
+    order: &str,
+    fields: &[RelatedCollectionField],
+    snapshot: i64,
+    current: i64,
+) -> rusqlite::Result<std::collections::HashSet<String>> {
+    const MAX_DELTA_ROWS: usize = 5_000;
+    let has_tx_index = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_tx')",
+        [],
+        |row| row.get::<_, bool>(0),
+    )?;
+    if !has_tx_index {
+        return Ok(Default::default());
+    }
+    let all = parents
+        .iter()
+        .cloned()
+        .collect::<std::collections::HashSet<_>>();
+    let mut relevant = std::collections::HashSet::from([relation, "rdf:type", order]);
+    relevant.extend(fields.iter().map(|field| field.predicate.as_str()));
+    let mut stmt = conn.prepare_cached(
+        "SELECT subject, predicate FROM triples INDEXED BY idx_tx WHERE tx > ?1 AND tx <= ?2 LIMIT ?3"
+    )?;
+    let mut rows = stmt.query(rusqlite::params![
+        snapshot,
+        current,
+        (MAX_DELTA_ROWS + 1) as i64
+    ])?;
+    let mut changed = std::collections::HashSet::new();
+    let mut count = 0;
+    while let Some(row) = rows.next()? {
+        count += 1;
+        if count > MAX_DELTA_ROWS {
+            return Ok(Default::default());
+        }
+        let subject: String = row.get(0)?;
+        let predicate: String = row.get(1)?;
+        if relevant.contains(predicate.as_str()) {
+            changed.insert(subject);
+        }
+    }
+    drop(rows);
+    let mut unchanged = all;
+    let mut relation_stmt = conn.prepare_cached(
+        "SELECT object FROM triples INDEXED BY idx_spr
+         WHERE subject=?1 AND predicate=?2 AND object_type='iri' AND retracted=0
+           AND tx=(SELECT MAX(tx) FROM triples INDEXED BY idx_spr WHERE subject=?1 AND predicate=?2 AND tx<=?3)"
+    )?;
+    for subject in changed {
+        // Checking both views catches removals, moves and replacements. A
+        // retraction of one value may write only the remaining values.
+        for tx in [snapshot, current] {
+            let matches = relation_stmt
+                .query_map(rusqlite::params![subject, relation, tx], |row| {
+                    row.get::<_, String>(0)
+                })?;
+            for parent in matches {
+                unchanged.remove(&parent?);
+            }
+        }
+        if unchanged.is_empty() {
+            break;
+        }
+    }
+    Ok(unchanged)
+}
+
 fn related_candidates_page_sql(base: &str, direction: &str) -> String {
     let (comparison, order) = if direction == "desc" {
         ("<", "DESC")
@@ -243,6 +525,7 @@ fn get_related_collection_page_current_indexed(
     cursor: Option<&RelatedCollectionCursor>,
     fields: &[RelatedCollectionField],
     limit: usize,
+    has_ops_index: bool,
     timings: &mut ParentTimings,
 ) -> rusqlite::Result<RelatedCollectionPage> {
     use rusqlite::OptionalExtension;
@@ -280,7 +563,15 @@ fn get_related_collection_page_current_indexed(
             };
             let lexical = "COALESCE(ord.object_value, CAST(ord.object_integer AS TEXT), CAST(ord.object_number AS TEXT), CAST(ord.object_boolean AS TEXT), ord.object)";
             // The parent association narrows the candidates before the class lookup.
-            let base = format!("SELECT {related} AS related, (SELECT MIN({lexical}) FROM triples ord INDEXED BY idx_cur_spo WHERE ord.subject={related} AND ord.predicate=?3 AND ord.is_current=1 AND ord.retracted=0) AS sort FROM triples rel INDEXED BY {index} CROSS JOIN triples typ INDEXED BY idx_cur_spo ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.is_current=1 AND typ.retracted=0 WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.is_current=1 AND rel.retracted=0");
+            let base = if direction == "incoming" && has_ops_index {
+                // Both indexes are covering for these intersections: idx_ops
+                // yields IRI subject/object, while the partial current indexes
+                // establish that the exact rowid is still asserted. An IRI
+                // always has object_value NULL by the EAVTO row constraint.
+                format!("SELECT rel.subject AS related,(SELECT MIN({lexical}) FROM triples ord INDEXED BY idx_cur_spo WHERE ord.subject=rel.subject AND ord.predicate=?3 AND ord.is_current=1 AND ord.retracted=0) AS sort FROM triples rel INDEXED BY idx_ops CROSS JOIN triples typ INDEXED BY idx_ops ON typ.object=?2 AND typ.predicate='rdf:type' AND typ.subject=rel.subject AND typ.object_type='iri' AND typ.rowid IN (SELECT t.rowid FROM triples t INDEXED BY idx_cur_spo WHERE t.subject=rel.subject AND t.predicate='rdf:type' AND t.is_current=1 AND t.retracted=0) WHERE rel.predicate=?1 AND rel.object=?4 AND rel.object_type='iri' AND rel.rowid IN (SELECT r.rowid FROM triples r INDEXED BY idx_cur_pos WHERE r.predicate=?1 AND r.object=?4 AND r.object_value IS NULL AND r.is_current=1 AND r.retracted=0)")
+            } else {
+                format!("SELECT {related} AS related, (SELECT MIN({lexical}) FROM triples ord INDEXED BY idx_cur_spo WHERE ord.subject={related} AND ord.predicate=?3 AND ord.is_current=1 AND ord.retracted=0) AS sort FROM triples rel INDEXED BY {index} CROSS JOIN triples typ INDEXED BY idx_cur_spo ON typ.subject={related} AND typ.predicate='rdf:type' AND typ.object=?2 AND typ.object_type='iri' AND typ.is_current=1 AND typ.retracted=0 WHERE rel.predicate=?1 AND {parent_filter}=?4 AND rel.object_type='iri' AND rel.is_current=1 AND rel.retracted=0")
+            };
             let started = std::time::Instant::now();
             let sql = related_candidates_page_sql(&base, sort_dir);
             let mut stmt = conn.prepare_cached(&sql)?;
@@ -585,9 +876,36 @@ pub fn get_related_collection_pages(
     let projection_id = NEXT_PROJECTION_ID.fetch_add(1, Ordering::Relaxed);
     let run_current = |conn: &Connection, current: i64| -> Result<Vec<RelatedCollectionPage>> {
         let historical = current != snapshot_tx;
+        // A pinned Hub snapshot is often only a few writes behind the current
+        // view. Reuse current indexes per parent only after proving that none
+        // of its relevant subjects changed between the two views.
+        let delta_started = std::time::Instant::now();
+        let unchanged = if historical && snapshot_tx < current && direction == "incoming" {
+            unchanged_incoming_parents(
+                conn,
+                parent_iris,
+                relation_predicate,
+                order_by_predicate,
+                fields,
+                snapshot_tx,
+                current,
+            )?
+        } else {
+            Default::default()
+        };
+        let delta_guard_us = delta_started.elapsed().as_micros();
         let has_pos_index = if historical && direction == "incoming" {
             conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_pos')",
+                [],
+                |r| r.get::<_, bool>(0),
+            )?
+        } else {
+            false
+        };
+        let has_ops_index = if direction == "incoming" {
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_ops')",
                 [],
                 |r| r.get::<_, bool>(0),
             )?
@@ -600,7 +918,7 @@ pub fn get_related_collection_pages(
         for parent in parent_iris {
             let started = std::time::Instant::now();
             let cursor = after_cursors.iter().find(|c| c.parent_iri == *parent);
-            let page = if historical {
+            let page = if historical && !unchanged.contains(parent) {
                 get_related_collection_page_historical_indexed(
                     conn,
                     parent,
@@ -628,6 +946,7 @@ pub fn get_related_collection_pages(
                     cursor,
                     fields,
                     limit_per_parent,
+                    has_ops_index,
                     &mut timings,
                 )?
             };
@@ -641,7 +960,7 @@ pub fn get_related_collection_pages(
             let p50 = parent_latencies[(parent_latencies.len() * 50).div_ceil(100) - 1];
             let p95 = parent_latencies[(parent_latencies.len() * 95).div_ceil(100) - 1];
             let max = parent_latencies[parent_latencies.len() - 1];
-            crate::diagnostics::log_backend("info", &format!("[EAVTO] related_collection_per_parent request_id={projection_id} snapshot_path={} count_and_top_us={} projection_us={} parents={} derived_parents={} parent_p50_us={p50} parent_p95_us={p95} parent_max_us={max}", if historical {"historical"} else {"current"}, timings.count_and_top_us, timings.projection_us, parent_iris.len(), timings.derived_parents));
+            crate::diagnostics::log_backend("info", &format!("[EAVTO] related_collection_per_parent request_id={projection_id} snapshot_path={} count_and_top_us={} projection_us={} parents={} derived_parents={} stable_parents={} delta_guard_us={delta_guard_us} parent_p50_us={p50} parent_p95_us={p95} parent_max_us={max}", if historical {"historical"} else {"current"}, timings.count_and_top_us, timings.projection_us, parent_iris.len(), timings.derived_parents, unchanged.len()));
         }
         Ok(pages.into_values().collect())
     };

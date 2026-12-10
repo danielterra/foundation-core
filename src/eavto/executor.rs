@@ -892,10 +892,16 @@ fn write_log_message(
     queued_depth: usize,
     queue_wait: std::time::Duration,
     operation_duration: std::time::Duration,
-    result: Result<(), ()>,
+    result: &Result<String, String>,
 ) -> String {
+    let status = match result {
+        Ok(_) => "result=ok".to_string(),
+        Err(error) => format!(
+            "result=error error={error:?}"
+        ),
+    };
     format!(
-        "[DB_EXECUTOR] write operation={source_file}:{source_line} priority={priority} queued_depth={queued_depth} queue_wait_ms={} write_ms={} result={}",
+        "[DB_EXECUTOR] write operation={source_file}:{source_line} priority={priority} queued_depth={queued_depth} queue_wait_ms={} write_ms={} result={} {status}",
         queue_wait.as_millis(),
         operation_duration.as_millis(),
         if result.is_ok() { "ok" } else { "error" }
@@ -1100,8 +1106,10 @@ impl DbExecutor {
                 }
                 let operation_duration = operation_started_at.elapsed();
                 crate::diagnostics::log_backend(
-                    if queue_wait >= std::time::Duration::from_secs(1)
-                        || operation_duration >= std::time::Duration::from_secs(1)
+                    if result.is_err() {
+                        "error"
+                    } else if queue_wait >= Duration::from_secs(1)
+                        || operation_duration >= Duration::from_secs(1)
                     {
                         "warn"
                     } else {
@@ -1114,7 +1122,7 @@ impl DbExecutor {
                         task.queued_depth,
                         queue_wait,
                         operation_duration,
-                        result.as_ref().map(|_| ()).map_err(|_| ()),
+                        &result,
                     ),
                 );
                 if let Some(ref tx) = notify_tx_thread {
@@ -1460,7 +1468,9 @@ fn take_next_write(pending: &mut BTreeMap<(u8, u64), WriteTask>) -> Option<Write
 
 #[cfg(test)]
 mod priority_queue_tests {
-    use super::*;
+    use rusqlite::types::Type::Null;
+
+use super::*;
 
     fn task(priority: u8, sequence: u64) -> WriteTask {
         let (result_tx, _result_rx) = oneshot::channel();
@@ -1554,7 +1564,7 @@ mod priority_queue_tests {
             4,
             std::time::Duration::from_millis(17),
             std::time::Duration::from_millis(23),
-            Err(()),
+            &Err("injected failure".into()),
         );
 
         assert!(message.contains("operation=src/eavto/executor.rs:123"));

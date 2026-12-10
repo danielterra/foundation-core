@@ -1027,6 +1027,7 @@ foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1781300928612 .
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1781300928637 .
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1781300928665 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1796919794528 .
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:UnitedKingdom .
 foundation:CoreOntologyRegistry foundation:includesIndividual foundation:UnitedStates .
 foundation:CoreOntologyRegistry foundation:includesIndividual qudt:Aspect .
@@ -5704,6 +5705,11 @@ foundation:Status_1772940750706 foundation:lastUpdatedAt "2026-04-10T14:59:31.78
 foundation:Status_1772940750706 foundation:parentStatus foundation:Pending .
 foundation:Status_1772940750706 rdf:type foundation:Status .
 foundation:Status_1772940750706 rdfs:label "Não Configurado"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
+foundation:Status_1796919794528 foundation:color "#FF9800"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:Status_1796919794528 foundation:hasIcon foundation:icon-material-symbols-name-pending_actions .
+foundation:Status_1796919794528 rdf:type foundation:Status .
+foundation:Status_1796919794528 rdfs:comment "The User Story describes behavior authorized for removal from the code; implementation removal and validation remain pending."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:Status_1796919794528 rdfs:label "Remoção Pendente"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:Status_1781300928499 foundation:hasIcon foundation:icon-material-symbols-name-check_circle .
 foundation:Status_1781300928499 foundation:lastUpdatedAt "2026-06-12T21:48:48.520156700+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:Status_1781300928499 rdf:type foundation:Status .
@@ -5944,6 +5950,7 @@ foundation:UserStory foundation:allowedStatus foundation:Completed .
 foundation:UserStory foundation:allowedStatus foundation:InProgress .
 foundation:UserStory foundation:allowedStatus foundation:Pending .
 foundation:UserStory foundation:allowedStatus foundation:Rejected .
+foundation:UserStory foundation:allowedStatus foundation:Status_1796919794528 .
 foundation:UserStory foundation:cascadeDeleteRange foundation:hasAcceptanceCriterion .
 foundation:UserStory foundation:hasIcon foundation:icon-material-symbols-name-person_play .
 foundation:UserStory foundation:inspectorPropertyOrder "[\"foundation:partOfFeature\",\"foundation:userRole\",\"foundation:capability\",\"foundation:benefit\",\"foundation:hasAcceptanceCriterion\",\"foundation:implementationPlan\",\"foundation:changelog\",\"foundation:aiBehaviorRules\",\"foundation:color\",\"foundation:attachments\",\"foundation:contributesTo\",\"foundation:createdAt\",\"foundation:createdBy\",\"foundation:dependsOn\",\"foundation:derivedFromEmail\",\"foundation:existsFrom\",\"foundation:existsUntil\",\"foundation:writtenBy\",\"foundation:hasFile\",\"foundation:hasStatus\",\"foundation:identifier\",\"foundation:iterationOf\",\"foundation:modifiedAt\",\"foundation:relatedTo\",\"foundation:seeAlsoUrl\",\"owl:differentFrom\",\"owl:sameAs\",\"rdf:type\",\"rdfs:comment\",\"rdfs:isDefinedBy\",\"rdfs:label\",\"rdfs:seeAlso\"]"^^<http://www.w3.org/2001/XMLSchema#string> .

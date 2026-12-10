@@ -55,53 +55,44 @@ pub fn find_by_class_and_properties(
         return Ok(Vec::new());
     }
 
+    // Start with the supplied property, not all instances of a potentially
+    // enormous class. Separate IRI and literal branches use the existing
+    // (predicate, object, object_value) current index without losing either type.
+    let (first_predicate, first_value) = properties[0];
     let mut query = String::from(
-        "SELECT DISTINCT t0.subject
-         FROM triples_current t0",
+        "WITH candidates(subject) AS (\
+         SELECT subject FROM triples_current WHERE predicate=?1 AND object=?2 \
+         UNION SELECT subject FROM triples_current WHERE predicate=?1 AND object IS NULL AND object_value=?2",
     );
-
-    for (i, _) in properties.iter().enumerate() {
-        let table_num = i + 1;
-        query.push_str(&format!(
-            "\n         INNER JOIN triples_current t{} ON t0.subject = t{}.subject",
-            table_num, table_num
-        ));
+    let mut params = vec![
+        SqlValue::Text(first_predicate.to_string()),
+        SqlValue::Text(first_value.to_string()),
+    ];
+    if first_value == "true" || first_value == "false" {
+        params.push(SqlValue::Integer(i64::from(first_value == "true")));
+        query.push_str(
+            " UNION SELECT subject FROM triples_current WHERE predicate=?1 AND object_boolean=?3",
+        );
     }
-
-    query.push_str(&format!(
-        "\n         WHERE t0.predicate = 'rdf:type'
-           AND t0.object = '{}'",
-        class_iri
-    ));
-
-    for (i, (prop_iri, _)) in properties.iter().enumerate() {
-        let table_num = i + 1;
-        query.push_str(&format!(
-            "\n           AND t{}.predicate = '{}'",
-            table_num, prop_iri
-        ));
-    }
-
-    for (i, (_, value)) in properties.iter().enumerate() {
-        let table_num = i + 1;
-        if value == &"true" || value == &"false" {
-            let bool_val = if value == &"true" { 1 } else { 0 };
-            query.push_str(&format!(
-                "\n           AND (t{}.object_value = '{}' OR t{}.object = '{}'\
-                    OR t{}.object_boolean = {})",
-                table_num, value, table_num, value, table_num, bool_val
-            ));
-        } else {
-            query.push_str(&format!(
-                "\n           AND (t{}.object_value = '{}' OR t{}.object = '{}')",
-                table_num, value, table_num, value
-            ));
+    params.push(SqlValue::Text(class_iri.to_string()));
+    let class_param = params.len();
+    query.push_str(&format!(") SELECT c.subject FROM candidates c WHERE EXISTS (SELECT 1 FROM triples_current t WHERE t.subject=c.subject AND t.predicate='rdf:type' AND t.object=?{class_param})"));
+    for (predicate, value) in &properties[1..] {
+        params.push(SqlValue::Text((*predicate).to_string()));
+        let predicate_param = params.len();
+        params.push(SqlValue::Text((*value).to_string()));
+        let value_param = params.len();
+        query.push_str(&format!(" AND EXISTS (SELECT 1 FROM triples_current p WHERE p.subject=c.subject AND p.predicate=?{predicate_param} AND (p.object=?{value_param} OR p.object_value=?{value_param}"));
+        if *value == "true" || *value == "false" {
+            params.push(SqlValue::Integer(i64::from(*value == "true")));
+            query.push_str(&format!(" OR p.object_boolean=?{}", params.len()));
         }
+        query.push_str("))");
     }
 
     let mut stmt = conn.prepare(&query)?;
     let entities: Vec<String> = stmt
-        .query_map([], |row| row.get(0))?
+        .query_map(rusqlite::params_from_iter(params.iter()), |row| row.get(0))?
         .collect::<std::result::Result<Vec<_>, _>>()?;
 
     Ok(entities)
@@ -1189,27 +1180,20 @@ pub fn find_subjects_linked_to_ordered_by(
     limit: usize,
     offset: usize,
 ) -> Result<Vec<String>> {
-    // Window function over all link_predicate rows (including historical) so we
-    // honour the immutability rule: the row with MAX(tx) for each (subject, predicate)
-    // is truth, regardless of the retracted flag on older rows.
+    // Seek the current reverse links first, then inspect the ordering property
+    // only for matching subjects. IRI/blank objects and literal values occupy
+    // separate EAVTO columns. Both branches can use the current predicate index.
     let sql = "
-        SELECT subject FROM (
-            SELECT t_conv.subject, MAX(t_sent.object_value) AS ts
-            FROM (
-                SELECT subject, retracted,
-                       MAX(tx) OVER (PARTITION BY subject, predicate) AS max_tx, tx
-                FROM triples
-                WHERE predicate = ?1
-                  AND (object = ?2 OR object_value = ?2)
-            ) t_conv
-            INNER JOIN triples t_sent
-                ON t_conv.subject = t_sent.subject
-               AND t_sent.predicate = ?3
-               AND t_sent.retracted = 0
-            WHERE t_conv.tx = t_conv.max_tx AND t_conv.retracted = 0
-            GROUP BY t_conv.subject
+        WITH matches(subject) AS (
+            SELECT subject FROM triples_current WHERE predicate = ?1 AND object = ?2
+            UNION
+            SELECT subject FROM triples_current
+             WHERE predicate = ?1 AND object IS NULL AND object_value = ?2
         )
-        ORDER BY ts DESC
+        SELECT m.subject FROM matches m
+        INNER JOIN triples_current t_sent ON t_sent.subject = m.subject AND t_sent.predicate = ?3
+        GROUP BY m.subject
+        ORDER BY MAX(t_sent.object_value) DESC, m.subject ASC
         LIMIT ?4 OFFSET ?5
     ";
     let limit_i64: i64 = limit.try_into().unwrap_or(-1);

@@ -202,6 +202,112 @@ mod tests {
     }
 
     #[test]
+    fn current_link_queries_honor_literals_booleans_and_retractions() {
+        let mut conn = setup_test_db();
+        let link = Triple::new(
+            "test:message",
+            "test:link",
+            Object::Iri("test:parent".into()),
+        );
+        store::assert_triples(
+            &mut conn,
+            &[
+                Triple::new(
+                    "test:message",
+                    rdf::TYPE,
+                    Object::Iri("test:Message".into()),
+                ),
+                link.clone(),
+                Triple::new("test:message", "test:enabled", Object::Boolean(true)),
+                Triple::new(
+                    "test:message",
+                    "test:label",
+                    Object::Literal {
+                        value: "hello".into(),
+                        datatype: None,
+                        language: None,
+                    },
+                ),
+                Triple::new(
+                    "test:message",
+                    "test:time",
+                    Object::DateTime("2026-01-01T00:00:00Z".into()),
+                ),
+            ],
+            "test",
+        )
+        .unwrap();
+        assert_eq!(
+            Individual::find_by_class_and_properties(
+                &conn,
+                "test:Message",
+                &[
+                    ("test:link", "test:parent"),
+                    ("test:enabled", "true"),
+                    ("test:label", "hello")
+                ]
+            )
+            .unwrap(),
+            vec!["test:message"]
+        );
+        assert_eq!(
+            Individual::find_by_class_and_properties(
+                &conn,
+                "test:Message",
+                &[("test:enabled", "true")]
+            )
+            .unwrap(),
+            vec!["test:message"]
+        );
+        assert_eq!(
+            Individual::find_by_class_and_properties(
+                &conn,
+                "test:Message",
+                &[("test:label", "hello")]
+            )
+            .unwrap(),
+            vec!["test:message"]
+        );
+        assert!(Individual::find_by_class_and_properties(
+            &conn,
+            "test:Message",
+            &[("test:enabled", "false")]
+        )
+        .unwrap()
+        .is_empty());
+        assert_eq!(
+            Individual::find_subjects_linked_to_ordered_by(
+                &conn,
+                "test:parent",
+                "test:link",
+                "test:time",
+                5,
+                0
+            )
+            .unwrap(),
+            vec!["test:message"]
+        );
+        store::retract_triples(&mut conn, &[link], "test").unwrap();
+        assert!(Individual::find_by_class_and_properties(
+            &conn,
+            "test:Message",
+            &[("test:link", "test:parent")]
+        )
+        .unwrap()
+        .is_empty());
+        assert!(Individual::find_subjects_linked_to_ordered_by(
+            &conn,
+            "test:parent",
+            "test:link",
+            "test:time",
+            5,
+            0
+        )
+        .unwrap()
+        .is_empty());
+    }
+
+    #[test]
     fn test_find_by_class_and_properties_single_filter() {
         let mut conn = setup_test_db();
         store::assert_triples(

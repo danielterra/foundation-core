@@ -1,7 +1,7 @@
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -66,8 +66,53 @@ lazy_static::lazy_static! {
     static ref PUBLISHED_SEARCH: RwLock<Option<PublishedSearch>> = RwLock::new(None);
 }
 
+fn lock_recover_poison<'a, T>(mutex: &'a Mutex<T>, lock_name: &str) -> MutexGuard<'a, T> {
+    match mutex.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => {
+            let guard = poisoned.into_inner();
+            mutex.clear_poison();
+            log_backend(
+                "warn",
+                &format!(
+                    "[SEARCH] Recovered poisoned {lock_name} mutex; pending work can be replayed"
+                ),
+            );
+            guard
+        }
+    }
+}
+
+fn lock_search_index() -> MutexGuard<'static, Option<SearchIndex>> {
+    lock_recover_poison(&SEARCH_INDEX, "index")
+}
+
+fn read_recover_poison<'a, T>(lock: &'a RwLock<T>, lock_name: &str) -> RwLockReadGuard<'a, T> {
+    match lock.read() {
+        Ok(guard) => guard,
+        Err(poisoned) => {
+            let guard = poisoned.into_inner();
+            lock.clear_poison();
+            log_backend("warn", &format!("[SEARCH] Recovered poisoned {lock_name} read lock"));
+            guard
+        }
+    }
+}
+
+fn write_recover_poison<'a, T>(lock: &'a RwLock<T>, lock_name: &str) -> RwLockWriteGuard<'a, T> {
+    match lock.write() {
+        Ok(guard) => guard,
+        Err(poisoned) => {
+            let guard = poisoned.into_inner();
+            lock.clear_poison();
+            log_backend("warn", &format!("[SEARCH] Recovered poisoned {lock_name} write lock"));
+            guard
+        }
+    }
+}
+
 fn published_search() -> Option<PublishedSearch> {
-    PUBLISHED_SEARCH.read().ok()?.clone()
+    read_recover_poison(&PUBLISHED_SEARCH, "published search").clone()
 }
 
 #[cfg(feature = "test-helpers")]
@@ -86,7 +131,7 @@ pub mod test_helpers {
     }
 
     pub fn lock_search_index() -> SearchIndexGuard {
-        SearchIndexGuard(super::SEARCH_INDEX.lock().expect("lock search index"))
+        SearchIndexGuard(super::lock_search_index())
     }
 
     pub fn published_view_checks() -> usize {
@@ -279,9 +324,7 @@ pub fn ensure_access_table(conn: &Connection) -> Result<(), rusqlite::Error> {
 /// The app starts the single worker after constructing its DbExecutor.
 pub fn track_access(iri: &str) {
     let queue = reindex_queue();
-    if let Ok(mut pending) = queue.pending.lock() {
-        pending.track_access(iri);
-    }
+    lock_recover_poison(&queue.pending, "reindex queue").track_access(iri);
     queue.access_changed.notify_one();
 }
 
@@ -290,9 +333,7 @@ pub fn enqueue_reindex_subjects(subjects: &[String]) {
         return;
     }
     let queue = reindex_queue();
-    if let Ok(mut pending) = queue.pending.lock() {
-        pending.enqueue_subjects(subjects);
-    }
+    lock_recover_poison(&queue.pending, "reindex queue").enqueue_subjects(subjects);
     queue.changed.notify_one();
 }
 
@@ -301,9 +342,7 @@ pub fn note_committed_tx(tx: i64) {
         return;
     }
     let queue = reindex_queue();
-    if let Ok(mut pending) = queue.pending.lock() {
-        pending.note_tx(tx);
-    }
+    lock_recover_poison(&queue.pending, "reindex queue").note_tx(tx);
     queue.changed.notify_one();
 }
 
@@ -375,16 +414,13 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
 
             queue.changed.notified().await;
             tokio::time::sleep(REINDEX_DEBOUNCE).await;
-            let work = match queue.pending.lock() {
-                Ok(mut pending) => PendingReindex {
+            let work = {
+                let mut pending = lock_recover_poison(&queue.pending, "reindex queue");
+                PendingReindex {
                     target_tx: std::mem::take(&mut pending.target_tx),
                     coalesced_notifications: std::mem::take(&mut pending.coalesced_notifications),
                     explicit_subjects: std::mem::take(&mut pending.explicit_subjects),
                     ..PendingReindex::default()
-                },
-                Err(_) => {
-                    log_backend("error", "[SEARCH] Reindex queue mutex poisoned");
-                    continue;
                 }
             };
             if work.target_tx == 0 && work.explicit_subjects.is_empty() {
@@ -435,13 +471,8 @@ fn start_access_count_worker(executor: crate::eavto::DbExecutor, queue: Arc<Rein
         loop {
             queue.access_changed.notified().await;
             tokio::time::sleep(REINDEX_DEBOUNCE).await;
-            let mut counts = match queue.pending.lock() {
-                Ok(mut pending) => std::mem::take(&mut pending.access_counts).into_iter(),
-                Err(_) => {
-                    log_backend("error", "[SEARCH] Access counter mutex poisoned");
-                    continue;
-                }
-            };
+            let mut counts = lock_recover_poison(&queue.pending, "reindex queue")
+                .access_counts.drain().collect::<Vec<_>>().into_iter();
             loop {
                 let chunk: Vec<_> = counts.by_ref().take(REINDEX_CHUNK_SIZE).collect();
                 if chunk.is_empty() {
@@ -473,7 +504,8 @@ fn start_access_count_worker(executor: crate::eavto::DbExecutor, queue: Arc<Rein
                         "warn",
                         &format!("[SEARCH] Access counter batch failed: {error}"),
                     );
-                    if let Ok(mut pending) = queue.pending.lock() {
+                    {
+                        let mut pending = lock_recover_poison(&queue.pending, "reindex queue");
                         for (iri, count) in chunk.into_iter().chain(counts) {
                             let current = pending.access_counts.entry(iri).or_default();
                             *current = current.saturating_add(count);
@@ -611,7 +643,7 @@ async fn publish_index_chunk(
 
     let commit_started = std::time::Instant::now();
     tokio::task::spawn_blocking(move || {
-        let mut guard = SEARCH_INDEX.lock().map_err(|error| error.to_string())?;
+        let mut guard = lock_search_index();
         let index = guard.as_mut().ok_or("search index is not initialized")?;
         let committed = commit_index_documents(index, documents)?;
         publish_search_view(&PUBLISHED_SEARCH, committed)
@@ -630,7 +662,7 @@ async fn read_index_source<T: Send + 'static>(
 ) -> Result<T, String> {
     let source = source.clone();
     tokio::task::spawn_blocking(move || {
-        let conn = source.lock().map_err(|error| error.to_string())?;
+        let conn = lock_recover_poison(&source, "index source reader");
         crate::eavto::snapshot::with_read_snapshot(&conn, |conn, _| operation(conn))
     })
     .await
@@ -638,13 +670,12 @@ async fn read_index_source<T: Send + 'static>(
 }
 
 fn requeue_work(queue: &ReindexQueue, work: PendingReindex) {
-    if let Ok(mut pending) = queue.pending.lock() {
-        pending.target_tx = pending.target_tx.max(work.target_tx);
-        pending.coalesced_notifications = pending
-            .coalesced_notifications
-            .saturating_add(work.coalesced_notifications);
-        pending.explicit_subjects.extend(work.explicit_subjects);
-    }
+    let mut pending = lock_recover_poison(&queue.pending, "reindex queue");
+    pending.target_tx = pending.target_tx.max(work.target_tx);
+    pending.coalesced_notifications = pending
+        .coalesced_notifications
+        .saturating_add(work.coalesced_notifications);
+    pending.explicit_subjects.extend(work.explicit_subjects);
     queue.changed.notify_one();
 }
 
@@ -757,9 +788,7 @@ pub fn init(index_dir: &Path, conn: &Connection) {
     match do_init(index_dir, conn) {
         Ok((idx, rebuild_tx)) => {
             let view = idx.published_view();
-            let Ok(mut writer) = SEARCH_INDEX.lock() else {
-                return;
-            };
+            let mut writer = lock_search_index();
             *writer = Some(idx);
             drop(writer);
             if let Err(error) = publish_search_view(&PUBLISHED_SEARCH, view) {
@@ -1329,7 +1358,7 @@ fn publish_search_view(
     published: &RwLock<Option<PublishedSearch>>,
     committed: PublishedSearch,
 ) -> Result<(), String> {
-    let mut view = published.write().map_err(|error| error.to_string())?;
+    let mut view = write_recover_poison(published, "published search");
     let previous = view.replace(committed);
     drop(view);
     drop(previous);
@@ -1612,9 +1641,61 @@ fn sanitize_query(query: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{reindex_queue, track_access, PendingReindex, SEARCH_INDEX};
+    use super::{lock_search_index, reindex_queue, track_access, PendingReindex, SEARCH_INDEX};
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn poisoned_search_mutex_can_be_recovered_for_replay() {
+        let mutex = std::sync::Mutex::new(7usize);
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = mutex.lock().unwrap();
+            panic!("simulate a panic while an index operation holds the mutex");
+        }));
+        assert!(panic.is_err());
+
+        {
+            let mut recovered = super::lock_recover_poison(&mutex, "test index");
+            assert_eq!(*recovered, 7);
+            *recovered = 8;
+        }
+
+        assert_eq!(*mutex.lock().expect("poison flag should be cleared"), 8);
+    }
+
+    #[test]
+    fn poisoned_published_view_lock_is_recovered() {
+        let lock = std::sync::RwLock::new(Some(7usize));
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = lock.write().unwrap();
+            panic!("simulate a panic while publishing a search view");
+        }));
+        assert!(panic.is_err());
+
+        assert_eq!(*super::read_recover_poison(&lock, "test published view"), Some(7));
+        assert!(lock.read().is_ok(), "poison flag should be cleared");
+    }
+
+    #[test]
+    fn reindex_work_survives_a_poisoned_pending_queue() {
+        let queue = super::ReindexQueue::default();
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut pending = queue.pending.lock().unwrap();
+            pending.target_tx = 7;
+            panic!("simulate a panic while updating reindex work");
+        }));
+        assert!(panic.is_err());
+
+        super::requeue_work(
+            &queue,
+            PendingReindex {
+                target_tx: 15,
+                ..PendingReindex::default()
+            },
+        );
+        let pending = super::lock_recover_poison(&queue.pending, "test reindex queue");
+        assert_eq!(pending.target_tx, 15);
+    }
 
     #[test]
     fn exclusion_policy_fails_closed_and_excludes_marked_properties_from_documents() {
@@ -2080,7 +2161,7 @@ mod tests {
 
     #[test]
     fn track_access_updates_counter_without_waiting_for_search_index_lock() {
-        let index_guard = SEARCH_INDEX.lock().expect("lock search index");
+        let index_guard = lock_search_index();
         let (completed_tx, completed_rx) = mpsc::channel();
 
         let worker = std::thread::spawn(move || {

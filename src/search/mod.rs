@@ -213,9 +213,71 @@ fn excluded_predicates_with_policy(
 static REINDEX_QUEUE: OnceLock<Arc<ReindexQueue>> = OnceLock::new();
 
 const REINDEX_DEBOUNCE: Duration = Duration::from_millis(120);
-const REINDEX_CHUNK_SIZE: usize = 32;
-const REINDEX_DISCOVERY_PAGE_SIZE: usize = REINDEX_CHUNK_SIZE * 4;
-const REINDEX_DISCOVERY_FACTS: usize = REINDEX_DISCOVERY_PAGE_SIZE * 16;
+// Publish a bounded but substantially larger batch so Tantivy does not create
+// and reload one tiny segment every few dozen entities during large reindexes.
+// This only batches search-index work; ontology reads and writes remain on
+// their existing independent paths.
+const REINDEX_CHUNK_SIZE: usize = 256;
+const ACCESS_COUNT_BATCH_SIZE: usize = 32;
+const REINDEX_DISCOVERY_PAGE_SIZE: usize = REINDEX_CHUNK_SIZE;
+const REINDEX_DISCOVERY_FACTS: usize = 2_048;
+const SEARCH_INIT_RETRY_INITIAL: Duration = Duration::from_millis(500);
+const SEARCH_INIT_RETRY_MAX: Duration = Duration::from_secs(30);
+
+#[derive(Debug)]
+struct SearchInitError {
+    message: String,
+    retryable_resource: bool,
+}
+
+fn is_retryable_resource_error(error: &(dyn std::error::Error + 'static)) -> bool {
+    let rendered = error.to_string().to_ascii_lowercase();
+    if rendered.contains("too many open files") || rendered.contains("toomanyopenfiles") {
+        return true;
+    }
+    let mut current = Some(error);
+    while let Some(cause) = current {
+        if let Some(io_error) = cause.downcast_ref::<std::io::Error>() {
+            if matches!(
+                io_error.kind(),
+                std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock
+            )
+                || is_too_many_open_files_code(io_error.raw_os_error())
+            {
+                return true;
+            }
+        }
+        current = cause.source();
+    }
+    #[cfg(unix)]
+    if rendered.contains("os error 23")
+        || rendered.contains("code: 23")
+        || rendered.contains("os error 24")
+        || rendered.contains("code: 24")
+    {
+        return true;
+    }
+    #[cfg(windows)]
+    if rendered.contains("os error 4)") || rendered.contains("code: 4,") {
+        return true;
+    }
+    false
+}
+
+#[cfg(unix)]
+fn is_too_many_open_files_code(code: Option<i32>) -> bool {
+    matches!(code, Some(23 | 24)) // ENFILE | EMFILE
+}
+
+#[cfg(windows)]
+fn is_too_many_open_files_code(code: Option<i32>) -> bool {
+    matches!(code, Some(4)) // ERROR_TOO_MANY_OPEN_FILES
+}
+
+#[cfg(not(any(unix, windows)))]
+fn is_too_many_open_files_code(_code: Option<i32>) -> bool {
+    false
+}
 
 #[derive(Default)]
 struct PendingReindex {
@@ -384,6 +446,7 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
             }
         };
         let mut startup_recovery_done = false;
+        let mut search_init_retry_delay = SEARCH_INIT_RETRY_INITIAL;
         loop {
             if !startup_recovery_done {
                 let watermark = read_index_watermark();
@@ -407,6 +470,75 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
                             &format!("[SEARCH] Startup index recovery check failed: {error}"),
                         );
                         tokio::time::sleep(Duration::from_millis(500)).await;
+                        continue;
+                    }
+                }
+            }
+
+            if published_search().is_none() {
+                let Some(index_dir) = INDEX_WATERMARK_PATH
+                    .get()
+                    .and_then(|path| path.parent())
+                    .map(Path::to_path_buf)
+                else {
+                    tokio::time::sleep(search_init_retry_delay).await;
+                    continue;
+                };
+                let init_source = source.clone();
+                let initialized = tokio::task::spawn_blocking(move || {
+                    let conn = lock_recover_poison(&init_source, "index source reader");
+                    initialize_search_index(&index_dir, &conn)
+                })
+                .await;
+                match initialized {
+                    Ok(Ok(_)) if published_search().is_some() => {
+                        search_init_retry_delay = SEARCH_INIT_RETRY_INITIAL;
+                    }
+                    Ok(Ok(_)) => {
+                        // Another caller currently owns initialization. Back off
+                        // rather than spinning while its index files are opening.
+                        tokio::time::sleep(search_init_retry_delay).await;
+                        search_init_retry_delay = search_init_retry_delay
+                            .checked_mul(2)
+                            .unwrap_or(SEARCH_INIT_RETRY_MAX)
+                            .min(SEARCH_INIT_RETRY_MAX);
+                        continue;
+                    }
+                    Ok(Err(error)) if error.retryable_resource => {
+                        log_backend(
+                            "warn",
+                            &format!(
+                                "[SEARCH] Transient index initialization resource failure; retrying in {}ms: {}",
+                                search_init_retry_delay.as_millis(),
+                                error.message
+                            ),
+                        );
+                        tokio::time::sleep(search_init_retry_delay).await;
+                        search_init_retry_delay = search_init_retry_delay
+                            .checked_mul(2)
+                            .unwrap_or(SEARCH_INIT_RETRY_MAX)
+                            .min(SEARCH_INIT_RETRY_MAX);
+                        continue;
+                    }
+                    Ok(Err(error)) => {
+                        log_backend(
+                            "error",
+                            &format!(
+                                "[SEARCH] Index initialization failed with a non-retryable error; preserving index and waiting for a new change: {}",
+                                error.message
+                            ),
+                        );
+                        queue.changed.notified().await;
+                        continue;
+                    }
+                    Err(error) => {
+                        log_backend(
+                            "error",
+                            &format!(
+                                "[SEARCH] Index initialization task failed; preserving index and waiting for a new change: {error}"
+                            ),
+                        );
+                        queue.changed.notified().await;
                         continue;
                     }
                 }
@@ -474,7 +606,7 @@ fn start_access_count_worker(executor: crate::eavto::DbExecutor, queue: Arc<Rein
             let mut counts = lock_recover_poison(&queue.pending, "reindex queue")
                 .access_counts.drain().collect::<Vec<_>>().into_iter();
             loop {
-                let chunk: Vec<_> = counts.by_ref().take(REINDEX_CHUNK_SIZE).collect();
+                let chunk: Vec<_> = counts.by_ref().take(ACCESS_COUNT_BATCH_SIZE).collect();
                 if chunk.is_empty() {
                     break;
                 }
@@ -764,11 +896,27 @@ pub fn init(index_dir: &Path, conn: &Connection) {
     if published_search().is_some() {
         return;
     }
+    match initialize_search_index(index_dir, conn) {
+        Ok(_) => {}
+        Err(error) => log_backend(
+            "error",
+            &format!(
+                "[SEARCH] Init failed (retryable_resource={}): {}",
+                error.retryable_resource, error.message
+            ),
+        ),
+    }
+}
+
+fn initialize_search_index(index_dir: &Path, conn: &Connection) -> Result<bool, SearchInitError> {
+    if published_search().is_some() {
+        return Ok(false);
+    }
     if INDEX_INITIALIZING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
-        return;
+        return Ok(false);
     }
     struct InitializationGuard;
     impl Drop for InitializationGuard {
@@ -778,47 +926,40 @@ pub fn init(index_dir: &Path, conn: &Connection) {
     }
     let _initialization_guard = InitializationGuard;
     if published_search().is_some() {
-        return;
+        return Ok(false);
     }
     let t0 = std::time::Instant::now();
     log_backend(
         "info",
         &format!("[SEARCH] Initializing index at {:?}", index_dir),
     );
-    match do_init(index_dir, conn) {
-        Ok((idx, rebuild_tx)) => {
-            let view = idx.published_view();
-            let mut writer = lock_search_index();
-            *writer = Some(idx);
-            drop(writer);
-            if let Err(error) = publish_search_view(&PUBLISHED_SEARCH, view) {
-                log_backend("error", &error);
-                return;
-            }
-            if let Some(tx) = rebuild_tx {
-                if let Err(error) = write_index_watermark(tx) {
-                    log_backend(
-                        "warn",
-                        &format!("[SEARCH] Could not persist rebuild watermark: {error}"),
-                    );
-                }
-            }
+    let (idx, rebuild_tx) = do_init(index_dir, conn).map_err(|error| SearchInitError {
+        retryable_resource: is_retryable_resource_error(error.as_ref()),
+        message: format!("after {}ms: {error}", t0.elapsed().as_millis()),
+    })?;
+    let view = idx.published_view();
+    let mut writer = lock_search_index();
+    *writer = Some(idx);
+    drop(writer);
+    if let Err(error) = publish_search_view(&PUBLISHED_SEARCH, view) {
+        return Err(SearchInitError {
+            message: error,
+            retryable_resource: false,
+        });
+    }
+    if let Some(tx) = rebuild_tx {
+        if let Err(error) = write_index_watermark(tx) {
             log_backend(
-                "info",
-                &format!("[SEARCH] Index ready in {}ms", t0.elapsed().as_millis()),
-            );
-        }
-        Err(e) => {
-            log_backend(
-                "error",
-                &format!(
-                    "[SEARCH] Init failed after {}ms: {}",
-                    t0.elapsed().as_millis(),
-                    e
-                ),
+                "warn",
+                &format!("[SEARCH] Could not persist rebuild watermark: {error}"),
             );
         }
     }
+    log_backend(
+        "info",
+        &format!("[SEARCH] Index ready in {}ms", t0.elapsed().as_millis()),
+    );
+    Ok(true)
 }
 
 fn do_init(
@@ -1860,6 +2001,88 @@ mod tests {
         assert!(dir.path().join("meta.json").is_file());
         drop(index);
         assert!(tantivy::Index::open_in_dir(dir.path()).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reindex_batches_remain_searchable_under_low_file_descriptor_limit() {
+        const CHILD: &str = "FOUNDATION_SEARCH_FD_PRESSURE_CHILD";
+        const TEST_NAME: &str =
+            "search::tests::reindex_batches_remain_searchable_under_low_file_descriptor_limit";
+
+        if std::env::var_os(CHILD).is_some() {
+            let dir = tempfile::tempdir().unwrap();
+            let conn = crate::eavto::test_helpers::setup_test_db();
+            let (mut index, _) = super::do_init(dir.path(), &conn).unwrap();
+            const TOTAL_SUBJECTS: usize = 8_192;
+            let total = TOTAL_SUBJECTS;
+            for start in (0..total).step_by(super::REINDEX_CHUNK_SIZE) {
+                let end = (start + super::REINDEX_CHUNK_SIZE).min(total);
+                let documents = (start..end)
+                    .map(|ordinal| {
+                        let subject = format!("test:fd-pressure-{ordinal:05}");
+                        let mut document = tantivy::TantivyDocument::default();
+                        document.add_text(index.fields.f_iri, &subject);
+                        document.add_text(
+                            index.fields.f_label,
+                            format!("fd-pressure searchable record {ordinal:05}"),
+                        );
+                        (subject, Some(document))
+                    })
+                    .collect();
+                let published = super::commit_index_documents(&mut index, documents).unwrap();
+                drop(published);
+            }
+
+            let segment_count = index.index.searchable_segment_ids().unwrap().len();
+            assert!(
+                segment_count <= 32,
+                "bounded reindexing should keep this pressure fixture within 32 segments: {segment_count}"
+            );
+            drop(index);
+
+            // Exhaust the child process's descriptor budget and verify an open
+            // failure is classified for retry. Once resources return, the same
+            // index initializes and serves searches without a rebuild or deletion.
+            let mut held_descriptors = Vec::new();
+            while let Ok(file) = std::fs::File::open("/dev/null") {
+                held_descriptors.push(file);
+            }
+            let failure = super::initialize_search_index(dir.path(), &conn)
+                .expect_err("opening with no free descriptors should fail");
+            assert!(
+                failure.retryable_resource,
+                "descriptor exhaustion must be retried, got: {}",
+                failure.message
+            );
+            drop(held_descriptors);
+            assert!(super::initialize_search_index(dir.path(), &conn).unwrap());
+
+            // The recovered index must remain useful to readers, not merely open.
+            let matches =
+                super::search_published("fd pressure searchable record 00031", 10).unwrap();
+            assert!(matches
+                .iter()
+                .any(|iri| iri == "test:fd-pressure-00031"));
+            return;
+        }
+
+        let executable = std::env::current_exe().unwrap();
+        let output = std::process::Command::new("sh")
+            .arg("-c")
+            .arg("ulimit -n 64; exec \"$@\"")
+            .arg("sh")
+            .arg(executable)
+            .args(["--exact", TEST_NAME, "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "low-descriptor reindex child failed:\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -526,9 +526,9 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
         })
         .map_err(IdentityError::Database)?;
     let table_names = user_table_names(conn)?;
-    let mut full_data = Vec::new();
-    let mut preserved_data = Vec::new();
-    let mut preserved_schema = Vec::new();
+    let mut full_data = Sha256::new();
+    let mut preserved_data = Sha256::new();
+    let mut preserved_schema = Sha256::new();
     let identity_columns = [
         "author_fingerprint",
         "signature",
@@ -556,8 +556,8 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
         if table == "foundation_identity_migrations" {
             continue;
         }
-        append_field(&mut full_data, table.as_bytes());
-        append_field(&mut preserved_data, table.as_bytes());
+        append_hashed_field(&mut full_data, table.as_bytes());
+        append_hashed_field(&mut preserved_data, table.as_bytes());
         if table == "triples" {
             hash_query_rows(conn, "SELECT * FROM triples ORDER BY rowid", &mut full_data)?;
             hash_query_rows(
@@ -590,8 +590,8 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
                 )
                 .optional()
                 .map_err(IdentityError::Database)?;
-            append_field(&mut preserved_schema, table.as_bytes());
-            append_field(
+            append_hashed_field(&mut preserved_schema, table.as_bytes());
+            append_hashed_field(
                 &mut preserved_schema,
                 schema_sql.unwrap_or_default().as_bytes(),
             );
@@ -600,9 +600,9 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
     Ok(DatabaseSnapshot {
         rows,
         tx_head,
-        full_data_hash: Sha256::digest(full_data).to_vec(),
-        preserved_data_hash: Sha256::digest(preserved_data).to_vec(),
-        preserved_schema_hash: Sha256::digest(preserved_schema).to_vec(),
+        full_data_hash: full_data.finalize().to_vec(),
+        preserved_data_hash: preserved_data.finalize().to_vec(),
+        preserved_schema_hash: preserved_schema.finalize().to_vec(),
     })
 }
 
@@ -667,31 +667,31 @@ fn quote_identifier(identifier: &str) -> String {
 fn hash_query_rows(
     conn: &rusqlite::Connection,
     sql: &str,
-    output: &mut Vec<u8>,
+    output: &mut Sha256,
 ) -> Result<(), IdentityError> {
     let mut statement = conn.prepare(sql).map_err(IdentityError::Database)?;
     let column_count = statement.column_count();
     let mut rows = statement.query([]).map_err(IdentityError::Database)?;
     while let Some(row) = rows.next().map_err(IdentityError::Database)? {
-        output.push(0xF0);
+        output.update([0xF0]);
         for index in 0..column_count {
             match row.get_ref(index).map_err(IdentityError::Database)? {
-                ValueRef::Null => output.push(0),
+                ValueRef::Null => output.update([0]),
                 ValueRef::Integer(value) => {
-                    output.push(1);
-                    output.extend_from_slice(&value.to_be_bytes());
+                    output.update([1]);
+                    output.update(value.to_be_bytes());
                 }
                 ValueRef::Real(value) => {
-                    output.push(2);
-                    output.extend_from_slice(&value.to_bits().to_be_bytes());
+                    output.update([2]);
+                    output.update(value.to_bits().to_be_bytes());
                 }
                 ValueRef::Text(value) => {
-                    output.push(3);
-                    append_field(output, value);
+                    output.update([3]);
+                    append_hashed_field(output, value);
                 }
                 ValueRef::Blob(value) => {
-                    output.push(4);
-                    append_field(output, value);
+                    output.update([4]);
+                    append_hashed_field(output, value);
                 }
             }
         }
@@ -1181,6 +1181,11 @@ fn append_field(output: &mut Vec<u8>, field: &[u8]) {
     output.extend_from_slice(field);
 }
 
+fn append_hashed_field(output: &mut Sha256, field: &[u8]) {
+    output.update((field.len() as u64).to_be_bytes());
+    output.update(field);
+}
+
 /// Load an identity from a data directory, or create one on first use.
 /// Existing partial/malformed files fail closed; this function never rotates a key.
 pub fn get_or_create_identity(data_dir: &Path) -> Result<CryptographicIdentity, IdentityError> {
@@ -1641,6 +1646,28 @@ mod tests {
         assert_eq!(
             database_snapshot(&forward).unwrap(),
             database_snapshot(&reverse).unwrap()
+        );
+    }
+
+    #[test]
+    fn streaming_snapshot_hash_matches_the_previous_serialized_encoding() {
+        let conn = Connection::open_in_memory().unwrap();
+        let mut streamed = Sha256::new();
+        hash_query_rows(&conn, "SELECT 42, 1.5, 'abc', x'00ff', NULL", &mut streamed).unwrap();
+
+        let mut serialized = vec![0xF0, 1];
+        serialized.extend_from_slice(&42_i64.to_be_bytes());
+        serialized.extend_from_slice(&[2]);
+        serialized.extend_from_slice(&1.5_f64.to_bits().to_be_bytes());
+        serialized.extend_from_slice(&[3]);
+        append_field(&mut serialized, b"abc");
+        serialized.extend_from_slice(&[4]);
+        append_field(&mut serialized, &[0, 0xFF]);
+        serialized.push(0);
+
+        assert_eq!(
+            streamed.finalize().as_slice(),
+            Sha256::digest(serialized).as_slice()
         );
     }
 

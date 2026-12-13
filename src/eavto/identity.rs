@@ -571,14 +571,15 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
             )?;
         } else {
             let quoted = quote_identifier(&table);
+            let order_by = table_row_order_by(conn, &table)?;
             hash_query_rows(
                 conn,
-                &format!("SELECT * FROM {quoted} ORDER BY rowid"),
+                &format!("SELECT * FROM {quoted} ORDER BY {order_by}"),
                 &mut full_data,
             )?;
             hash_query_rows(
                 conn,
-                &format!("SELECT * FROM {quoted} ORDER BY rowid"),
+                &format!("SELECT * FROM {quoted} ORDER BY {order_by}"),
                 &mut preserved_data,
             )?;
             let schema_sql: Option<String> = conn
@@ -603,6 +604,48 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
         preserved_data_hash: Sha256::digest(preserved_data).to_vec(),
         preserved_schema_hash: Sha256::digest(preserved_schema).to_vec(),
     })
+}
+
+/// Use SQLite's stable row identifier for ordinary tables. WITHOUT ROWID tables
+/// have no rowid, so their declared primary-key columns provide the deterministic
+/// ordering for content snapshots.
+fn table_row_order_by(conn: &rusqlite::Connection, table: &str) -> Result<String, IdentityError> {
+    let without_rowid = conn
+        .query_row(
+            "SELECT wr FROM pragma_table_list WHERE schema='main' AND name=?1 AND type='table'",
+            [table],
+            |row| row.get::<_, bool>(0),
+        )
+        .optional()
+        .map_err(IdentityError::Database)?
+        .ok_or_else(|| {
+            IdentityError::MigrationValidation(
+                "table metadata is unavailable while snapshotting the database".into(),
+            )
+        })?;
+
+    if !without_rowid {
+        return Ok("rowid".into());
+    }
+
+    let mut statement = conn
+        .prepare("SELECT name FROM pragma_table_info(?1) WHERE pk > 0 ORDER BY pk")
+        .map_err(IdentityError::Database)?;
+    let primary_key_columns = statement
+        .query_map([table], |row| row.get::<_, String>(0))
+        .map_err(IdentityError::Database)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(IdentityError::Database)?;
+    if primary_key_columns.is_empty() {
+        return Err(IdentityError::MigrationValidation(
+            "WITHOUT ROWID table has no declared primary key".into(),
+        ));
+    }
+    Ok(primary_key_columns
+        .iter()
+        .map(|column| quote_identifier(column))
+        .collect::<Vec<_>>()
+        .join(", "))
 }
 
 fn user_table_names(conn: &rusqlite::Connection) -> Result<Vec<String>, IdentityError> {
@@ -1522,6 +1565,84 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::Connection;
+
+    fn snapshot_fixture(reverse_without_rowid_inserts: bool) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            r#"CREATE TABLE triples (
+                subject TEXT, predicate TEXT, object TEXT, object_value TEXT,
+                object_datatype TEXT, object_language TEXT, object_type TEXT,
+                object_number REAL, object_integer INTEGER, object_boolean INTEGER,
+                tx INTEGER, origin_id INTEGER, retracted INTEGER, is_current INTEGER,
+                created_at INTEGER
+            );
+            CREATE TABLE current_links_dirty (
+                generation INTEGER NOT NULL, epoch INTEGER NOT NULL, subject TEXT NOT NULL,
+                PRIMARY KEY (generation, epoch, subject)
+            ) WITHOUT ROWID;
+            CREATE TABLE "odd""table" (
+                "pk""left" TEXT NOT NULL, "pk right" TEXT NOT NULL, payload TEXT,
+                PRIMARY KEY ("pk""left", "pk right")
+            ) WITHOUT ROWID;
+            CREATE TABLE rowid_fixture (value TEXT NOT NULL);"#,
+        )
+        .unwrap();
+
+        let dirty_rows = [(2, 1, "z"), (1, 2, "b"), (1, 1, "a")];
+        let odd_rows = [
+            ("z", "2", "last"),
+            ("a", "2", "second"),
+            ("a", "1", "first"),
+        ];
+        let indices: &[usize] = if reverse_without_rowid_inserts {
+            &[2, 1, 0]
+        } else {
+            &[0, 1, 2]
+        };
+        for index in indices {
+            let (generation, epoch, subject) = dirty_rows[*index];
+            conn.execute(
+                "INSERT INTO current_links_dirty VALUES (?1, ?2, ?3)",
+                rusqlite::params![generation, epoch, subject],
+            )
+            .unwrap();
+            let (left, right, payload) = odd_rows[*index];
+            conn.execute(
+                "INSERT INTO \"odd\"\"table\" VALUES (?1, ?2, ?3)",
+                rusqlite::params![left, right, payload],
+            )
+            .unwrap();
+        }
+        conn.execute("INSERT INTO rowid_fixture VALUES ('first')", [])
+            .unwrap();
+        conn.execute("INSERT INTO rowid_fixture VALUES ('second')", [])
+            .unwrap();
+        conn
+    }
+
+    #[test]
+    fn database_snapshot_orders_without_rowid_tables_by_quoted_primary_key_columns() {
+        let forward = snapshot_fixture(false);
+        let reverse = snapshot_fixture(true);
+
+        assert_eq!(
+            table_row_order_by(&forward, "current_links_dirty").unwrap(),
+            "\"generation\", \"epoch\", \"subject\""
+        );
+        assert_eq!(
+            table_row_order_by(&forward, "odd\"table").unwrap(),
+            "\"pk\"\"left\", \"pk right\""
+        );
+        assert_eq!(
+            table_row_order_by(&forward, "rowid_fixture").unwrap(),
+            "rowid"
+        );
+        assert_eq!(
+            database_snapshot(&forward).unwrap(),
+            database_snapshot(&reverse).unwrap()
+        );
+    }
 
     #[test]
     fn p256_signature_verifies_and_detects_modified_fact() {

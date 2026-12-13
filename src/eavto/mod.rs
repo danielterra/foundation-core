@@ -8,6 +8,8 @@ mod xsd_type;
 pub mod connection;
 pub mod current_relationships;
 pub mod executor;
+#[cfg(feature = "local-identity")]
+pub mod identity;
 pub mod maintenance;
 pub mod query;
 pub mod snapshot;

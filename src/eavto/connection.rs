@@ -198,16 +198,37 @@ where
         );
     }
 
+    #[cfg(feature = "local-identity")]
+    let initial_identity_schema = super::identity::identity_schema_state(&conn)?;
+    #[cfg(feature = "local-identity")]
+    if let super::identity::IdentitySchemaState::Partial(reason) = &initial_identity_schema {
+        return Err(DbError::SchemaError(format!(
+            "Identity schema is partial or incompatible: {reason}"
+        )));
+    }
+
     let ontology_present = conn.query_row(
         "SELECT COUNT(*) FROM triples WHERE subject='foundation:Person' AND predicate='rdf:type' AND object='owl:Class' LIMIT 1",
         [],
         |row| row.get::<_, i64>(0),
     ).map(|c| c > 0).unwrap_or(false);
 
+    // An empty SQLite file is a new database. Existing legacy databases stay
+    // legacy until the explicit staged migration workflow is used.
+    #[cfg(feature = "local-identity")]
+    let is_new_database = matches!(
+        initial_identity_schema,
+        super::identity::IdentitySchemaState::New
+    );
+
     if !ontology_present {
         log_backend("info", "Ontology not present — initializing database");
 
         create_schema(&conn)?;
+        #[cfg(feature = "local-identity")]
+        if is_new_database && super::identity::identity_is_active() {
+            ensure_identity_columns(&conn)?;
+        }
         import_ontology_sql(&conn)?;
 
         conn.execute(
@@ -221,6 +242,15 @@ where
         log_backend("info", "Database initialization complete");
     } else {
         log_backend("info", "Ontology already present, skipping import");
+    }
+
+    #[cfg(feature = "local-identity")]
+    if let super::identity::IdentitySchemaState::Partial(reason) =
+        super::identity::identity_schema_state(&conn)?
+    {
+        return Err(DbError::SchemaError(format!(
+            "Identity schema is partial or incompatible: {reason}"
+        )));
     }
 
     let t_startup = std::time::Instant::now();
@@ -342,8 +372,29 @@ fn drop_object_datetime_if_exists(conn: &Connection) -> Result<(), DbError> {
         "Migrating: dropping object_datetime column from triples table",
     );
 
+    // @story foundation:UserStory_1797084466314
+    let has_identity_columns = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('triples') WHERE name = 'author_fingerprint'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        > 0;
+    let identity_columns_sql = if has_identity_columns {
+        ", author_fingerprint TEXT, signature BLOB, canonicalization_version INTEGER"
+    } else {
+        ""
+    };
+    let identity_select_sql = if has_identity_columns {
+        ", author_fingerprint, signature, canonicalization_version"
+    } else {
+        ""
+    };
+
     conn.execute_batch("PRAGMA foreign_keys = OFF")?;
-    conn.execute_batch("
+    let migration_sql = format!(
+        r#"
         BEGIN;
 
         DROP VIEW IF EXISTS triples_current;
@@ -365,7 +416,7 @@ fn drop_object_datetime_if_exists(conn: &Connection) -> Result<(), DbError> {
             tx INTEGER NOT NULL,
             origin_id INTEGER NOT NULL,
             retracted INTEGER NOT NULL DEFAULT 0,
-            created_at INTEGER NOT NULL,
+            created_at INTEGER NOT NULL{identity_columns_sql},
             FOREIGN KEY (origin_id) REFERENCES origins(id),
             CHECK (
                 (object_type = 'iri' AND object IS NOT NULL AND object_value IS NULL) OR
@@ -383,7 +434,7 @@ fn drop_object_datetime_if_exists(conn: &Connection) -> Result<(), DbError> {
         INSERT INTO triples_new
         SELECT subject, predicate, object, object_value, object_datatype, object_language,
                object_type, object_number, object_integer, object_boolean,
-               tx, origin_id, retracted, created_at
+               tx, origin_id, retracted, created_at{identity_select_sql}
         FROM triples;
 
         DROP TABLE triples;
@@ -403,7 +454,9 @@ fn drop_object_datetime_if_exists(conn: &Connection) -> Result<(), DbError> {
         CREATE INDEX IF NOT EXISTS idx_tx ON triples(tx);
 
         COMMIT;
-    ")?;
+    "#
+    );
+    conn.execute_batch(&migration_sql)?;
     conn.execute_batch("PRAGMA foreign_keys = ON")?;
 
     log_backend("info", "Migration complete: object_datetime column removed");
@@ -692,6 +745,25 @@ fn run_migrations(conn: &Connection, run_optional_analyze: bool) -> Result<(), D
         log_backend("debug", &format!("[STARTUP] migration_work legacy_ms={legacy_ms} views_ms={views_ms} indexes_and_access_ms={indexes_and_access_ms}"));
     }
 
+    Ok(())
+}
+
+#[cfg(feature = "local-identity")]
+fn ensure_identity_columns(conn: &Connection) -> Result<(), DbError> {
+    for (name, sql_type) in [
+        ("author_fingerprint", "TEXT"),
+        ("signature", "BLOB"),
+        ("canonicalization_version", "INTEGER"),
+    ] {
+        let exists = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('triples') WHERE name = ?1",
+            [name],
+            |row| row.get::<_, i64>(0),
+        )? > 0;
+        if !exists {
+            conn.execute_batch(&format!("ALTER TABLE triples ADD COLUMN {name} {sql_type}"))?;
+        }
+    }
     Ok(())
 }
 

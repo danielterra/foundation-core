@@ -229,6 +229,13 @@ where
 /// If called from within batch_operations (enter_batch_transaction was called),
 /// uses a nested SAVEPOINT so all calls participate in a single atomic transaction.
 pub fn assert_triples(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
+    #[cfg(feature = "local-identity")]
+    ensure_identity_write_schema(conn)?;
+    #[cfg(feature = "local-identity")]
+    let localized = localize_triples_for_active_identity(triples);
+    #[cfg(feature = "local-identity")]
+    let triples = localized.as_deref().unwrap_or(triples);
+
     let tx_id = if IN_BATCH_TX.with(|f| f.get()) {
         assert_triples_savepoint(conn, triples, origin)?
     } else {
@@ -348,7 +355,7 @@ fn do_assert_triples(tx: &rusqlite::Connection, triples: &[Triple], origin: &str
     let origin_id = get_or_create_origin(tx, origin)?;
 
     for &idx in &indices_to_insert {
-        insert_triple(tx, &triples[idx], tx_id, origin_id, now)?;
+        insert_triple(tx, &triples[idx], tx_id, origin_id, now, false)?;
     }
 
     for ((subject, predicate), incoming_indices) in &groups {
@@ -422,6 +429,13 @@ fn do_assert_triples(tx: &rusqlite::Connection, triples: &[Triple], origin: &str
 /// (subject, predicate) before inserting. Use this when you need to add triples
 /// that share a predicate with existing triples that must be preserved.
 pub fn append_triples(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
+    #[cfg(feature = "local-identity")]
+    ensure_identity_write_schema(conn)?;
+    #[cfg(feature = "local-identity")]
+    let localized = localize_triples_for_active_identity(triples);
+    #[cfg(feature = "local-identity")]
+    let triples = localized.as_deref().unwrap_or(triples);
+
     let tx_id = if IN_BATCH_TX.with(|f| f.get()) {
         let sp = conn.savepoint()?;
         let tx_id = covered_write_ref(&sp, || do_append_triples(&sp, triples, origin))?;
@@ -518,25 +532,71 @@ fn do_append_triples(tx: &rusqlite::Connection, triples: &[Triple], origin: &str
     let origin_id = get_or_create_origin(tx, origin)?;
 
     for (subject, predicate, new_indices) in &groups_to_extend {
-        tx.execute(
-            "INSERT INTO triples (subject, predicate, object, object_value, object_datatype,
-                                  object_language, object_type, object_number, object_integer,
-                                  object_boolean, tx, origin_id, retracted, created_at)
-             SELECT subject, predicate, object, object_value, object_datatype,
-                    object_language, object_type, object_number, object_integer,
-                    object_boolean, ?1, ?2, 0, ?3
-             FROM triples
-             WHERE subject = ?4 AND predicate = ?5 AND retracted = 0
-               AND is_current = 1 AND tx < ?1",
-            rusqlite::params![tx_id, origin_id, now, subject, predicate],
-        )?;
+        copy_forward_group(tx, subject, predicate, tx_id, origin_id, now)?;
         for &idx in new_indices {
-            insert_triple(tx, &triples[idx], tx_id, origin_id, now)?;
+            insert_triple(tx, &triples[idx], tx_id, origin_id, now, false)?;
         }
         demote_superseded(tx, subject, predicate, tx_id)?;
     }
 
     Ok(tx_id)
+}
+
+// @story foundation:UserStory_1797084466314
+fn copy_forward_group(
+    tx: &rusqlite::Connection,
+    subject: &str,
+    predicate: &str,
+    tx_id: i64,
+    origin_id: i64,
+    now: i64,
+) -> rusqlite::Result<()> {
+    #[cfg(feature = "local-identity")]
+    if super::identity::active_identity().is_some() {
+        tx.execute(
+            "INSERT INTO triples (subject, predicate, object, object_value, object_datatype,
+                                  object_language, object_type, object_number, object_integer,
+                                  object_boolean, tx, origin_id, retracted, created_at,
+                                  author_fingerprint, signature, canonicalization_version)
+             SELECT subject, predicate, object, object_value, object_datatype,
+                    object_language, object_type, object_number, object_integer,
+                    object_boolean, ?1, ?2, 0, ?3, author_fingerprint, signature,
+                    canonicalization_version
+             FROM triples
+             WHERE subject = ?4 AND predicate = ?5 AND retracted = 0
+               AND is_current = 1 AND tx < ?1",
+            rusqlite::params![tx_id, origin_id, now, subject, predicate],
+        )?;
+        return Ok(());
+    }
+    #[cfg(feature = "local-identity")]
+    if has_identity_columns(tx)? {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    tx.execute(
+        "INSERT INTO triples (subject, predicate, object, object_value, object_datatype,
+                              object_language, object_type, object_number, object_integer,
+                              object_boolean, tx, origin_id, retracted, created_at)
+         SELECT subject, predicate, object, object_value, object_datatype,
+                object_language, object_type, object_number, object_integer,
+                object_boolean, ?1, ?2, 0, ?3
+         FROM triples
+         WHERE subject = ?4 AND predicate = ?5 AND retracted = 0
+           AND is_current = 1 AND tx < ?1",
+        rusqlite::params![tx_id, origin_id, now, subject, predicate],
+    )?;
+    Ok(())
+}
+
+#[cfg(feature = "local-identity")]
+// @story foundation:UserStory_1797084466314
+fn has_identity_columns(tx: &rusqlite::Connection) -> rusqlite::Result<bool> {
+    tx.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('triples') WHERE name='author_fingerprint'",
+        [],
+        |row| row.get::<_, i64>(0),
+    )
+    .map(|count| count > 0)
 }
 
 /// Retract triples (mark as retracted, don't delete)
@@ -545,6 +605,13 @@ fn do_append_triples(tx: &rusqlite::Connection, triples: &[Triple], origin: &str
 /// If called from within batch_operations (enter_batch_transaction was called),
 /// uses a nested SAVEPOINT so all calls participate in a single atomic transaction.
 pub fn retract_triples(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
+    #[cfg(feature = "local-identity")]
+    ensure_identity_write_schema(conn)?;
+    #[cfg(feature = "local-identity")]
+    let localized = localize_triples_for_active_identity(triples);
+    #[cfg(feature = "local-identity")]
+    let triples = localized.as_deref().unwrap_or(triples);
+
     let tx_id = if IN_BATCH_TX.with(|f| f.get()) {
         let sp = conn.savepoint()?;
         let tx_id = covered_write_ref(&sp, || do_retract_triples(&sp, triples, origin))?;
@@ -596,6 +663,52 @@ pub fn retract_triples(conn: &mut Connection, triples: &[Triple], origin: &str) 
     Ok(tx_id)
 }
 
+#[cfg(feature = "local-identity")]
+fn ensure_identity_write_schema(conn: &Connection) -> Result<()> {
+    use super::identity::IdentitySchemaState;
+    let state = super::identity::identity_schema_state(conn)?;
+    let active = super::identity::identity_is_active();
+    match (active, state) {
+        (true, IdentitySchemaState::Migrated) | (false, IdentitySchemaState::Legacy) => Ok(()),
+        (_, IdentitySchemaState::New) => Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "database schema is not initialized",
+        ))),
+        (true, IdentitySchemaState::Legacy) => Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "identity is active but the database has no identity schema; run explicit staged migration",
+        ))),
+        (false, IdentitySchemaState::Migrated) => Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "identity schema exists but no signing identity is active",
+        ))),
+        (_, IdentitySchemaState::Partial(reason)) => Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("identity schema is partial or incompatible: {reason}"),
+        ))),
+    }
+}
+
+#[cfg(feature = "local-identity")]
+// @story foundation:UserStory_1797084562364
+fn localize_triples_for_active_identity(triples: &[Triple]) -> Option<Vec<Triple>> {
+    let identity = super::identity::active_identity()?;
+    Some(
+        triples
+            .iter()
+            .map(|triple| {
+                let mut localized = triple.clone();
+                localized.subject = identity.localize_iri(&localized.subject);
+                localized.predicate = identity.localize_iri(&localized.predicate);
+                if let Object::Iri(iri) = &localized.object {
+                    localized.object = Object::Iri(identity.localize_iri(iri));
+                }
+                localized
+            })
+            .collect(),
+    )
+}
+
 fn do_retract_triples(tx: &Connection, triples: &[Triple], origin: &str) -> Result<i64> {
     let now = now_millis();
 
@@ -616,6 +729,8 @@ fn do_retract_triples(tx: &Connection, triples: &[Triple], origin: &str) -> Resu
         subject: String,
         predicate: String,
         remaining: Vec<Object>,
+        #[cfg(feature = "local-identity")]
+        tombstone: Option<Object>,
     }
 
     let mut work: Vec<GroupWork> = Vec::new();
@@ -640,6 +755,8 @@ fn do_retract_triples(tx: &Connection, triples: &[Triple], origin: &str) -> Resu
             subject: subject.clone(),
             predicate: predicate.clone(),
             remaining,
+            #[cfg(feature = "local-identity")]
+            tombstone: existing.first().map(existing_row_to_object),
         });
     }
 
@@ -656,6 +773,31 @@ fn do_retract_triples(tx: &Connection, triples: &[Triple], origin: &str) -> Resu
 
     for w in work {
         if w.remaining.is_empty() {
+            #[cfg(feature = "local-identity")]
+            if super::identity::active_identity().is_some() {
+                if let Some(object) = w.tombstone {
+                    let tombstone = Triple::new(&w.subject, &w.predicate, object);
+                    insert_triple(tx, &tombstone, tx_id, origin_id, now, true)?;
+                }
+            } else {
+                if has_identity_columns(tx)? {
+                    return Err(rusqlite::Error::InvalidQuery.into());
+                }
+                tx.execute(
+                "INSERT INTO triples (subject, predicate, object, object_value, object_datatype,
+                                      object_language, object_type, object_number, object_integer,
+                                      object_boolean, tx, origin_id, retracted, created_at)
+                 SELECT subject, predicate, object, object_value, object_datatype,
+                        object_language, object_type, object_number, object_integer,
+                        object_boolean, ?1, ?2, 1, ?3
+                 FROM triples
+                 WHERE subject = ?4 AND predicate = ?5 AND retracted = 0
+                   AND is_current = 1 AND tx < ?1
+                 LIMIT 1",
+                rusqlite::params![tx_id, origin_id, now, w.subject, w.predicate],
+                )?;
+            }
+            #[cfg(not(feature = "local-identity"))]
             tx.execute(
                 "INSERT INTO triples (subject, predicate, object, object_value, object_datatype,
                                       object_language, object_type, object_number, object_integer,
@@ -672,7 +814,7 @@ fn do_retract_triples(tx: &Connection, triples: &[Triple], origin: &str) -> Resu
         } else {
             for obj in w.remaining {
                 let triple = Triple::new(&w.subject, &w.predicate, obj);
-                insert_triple(tx, &triple, tx_id, origin_id, now)?;
+                insert_triple(tx, &triple, tx_id, origin_id, now, false)?;
             }
         }
         demote_superseded(tx, &w.subject, &w.predicate, tx_id)?;
@@ -791,6 +933,10 @@ fn existing_row_to_object(row: &ExistingRow) -> Object {
     }
 }
 
+// @story foundation:UserStory_1797084466314
+// @ac foundation:AcceptanceCriterion_1797084455435
+// @ac foundation:AcceptanceCriterion_1797084455477
+// @ac foundation:AcceptanceCriterion_1797084455510
 /// Insert a single triple into the database
 fn insert_triple(
     tx: &rusqlite::Connection,
@@ -798,6 +944,7 @@ fn insert_triple(
     tx_id: i64,
     origin_id: i64,
     created_at: i64,
+    retracted: bool,
 ) -> rusqlite::Result<()> {
     let int_str;
     let num_str;
@@ -1001,13 +1148,52 @@ fn insert_triple(
 
     let object_type = triple.object.object_type();
 
+    #[cfg(feature = "local-identity")]
+    if let Some(identity) = super::identity::active_identity() {
+        let signed = identity.sign_fact(triple, retracted);
+        return tx
+            .prepare_cached(
+                "INSERT INTO triples (
+                subject, predicate, object, object_value, object_datatype, object_language,
+                object_type, object_number, object_integer, object_boolean,
+                tx, origin_id, retracted, created_at, author_fingerprint, signature,
+                canonicalization_version
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )?
+            .execute(rusqlite::params![
+                &triple.subject,
+                &triple.predicate,
+                object,
+                object_value,
+                object_datatype,
+                object_language,
+                object_type,
+                object_number,
+                object_integer,
+                object_boolean,
+                tx_id,
+                origin_id,
+                retracted as i64,
+                created_at,
+                signed.author_fingerprint,
+                signed.signature,
+                signed.canonicalization_version as i64,
+            ])
+            .map(|_| ());
+    }
+
+    #[cfg(feature = "local-identity")]
+    if has_identity_columns(tx)? {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+
     let result = tx
         .prepare_cached(
             "INSERT INTO triples (
             subject, predicate, object, object_value, object_datatype, object_language,
             object_type, object_number, object_integer, object_boolean,
             tx, origin_id, retracted, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )?
         .execute(rusqlite::params![
             &triple.subject,
@@ -1022,6 +1208,7 @@ fn insert_triple(
             object_boolean,
             tx_id,
             origin_id,
+            retracted as i64,
             created_at,
         ]);
 

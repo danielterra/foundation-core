@@ -21,6 +21,9 @@ serde_json = "1"
 chrono = "0.4"
 lazy_static = "1.4"
 sha2 = "0.10"
+p256 = { version = "0.14", features = ["ecdsa"], optional = true }
+getrandom = { version = "0.4", optional = true }
+fs2 = { version = "0.4", optional = true }
 rhai = { version = "^1", features = ["sync"] }
 tantivy = "0.22"
 dirs = "5.0"
@@ -28,6 +31,12 @@ tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "time"
 
 [features]
 test-helpers = []
+local-identity = ["dep:p256", "dep:getrandom", "dep:fs2"]
 
 [dev-dependencies]
 tempfile = "3.8"
+
+[[bin]]
+name = "migrate_identity_database"
+path = "src/bin/migrate_identity_database.rs"
+required-features = ["local-identity"]

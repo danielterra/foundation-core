@@ -40,3 +40,8 @@ tempfile = "3.8"
 name = "migrate_identity_database"
 path = "src/bin/migrate_identity_database.rs"
 required-features = ["local-identity"]
+
+[[test]]
+name = "identity_migration_cli"
+path = "tests/identity_migration_cli.rs"
+required-features = ["local-identity"]

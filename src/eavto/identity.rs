@@ -165,6 +165,13 @@ pub struct MigrationReport {
     pub already_migrated: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MigrationProgress {
+    pub phase: &'static str,
+    pub processed: Option<u64>,
+    pub total: Option<u64>,
+}
+
 // @story foundation:UserStory_1797084562364
 /// Backfill an explicitly marked temporary fixture. The source database is never replaced.
 pub fn migrate_identity_database(
@@ -172,8 +179,66 @@ pub fn migrate_identity_database(
     fixture_root: &Path,
     identity: &CryptographicIdentity,
 ) -> Result<MigrationReport, IdentityError> {
+    migrate_identity_database_with_progress(db_path, fixture_root, identity, |_| {})
+}
+
+/// Prepare and verify a migration while reporting phase and row progress.
+/// The source fixture is never replaced; callers must explicitly promote the
+/// returned staged database after verifying the migration report.
+pub fn migrate_identity_database_with_progress<F>(
+    db_path: &Path,
+    fixture_root: &Path,
+    identity: &CryptographicIdentity,
+    progress: F,
+) -> Result<MigrationReport, IdentityError>
+where
+    F: FnMut(MigrationProgress),
+{
     validate_fixture_paths(db_path, fixture_root)?;
-    let parent = fixture_root;
+    let backup_dir = db_path.parent().ok_or_else(|| {
+        IdentityError::MigrationValidation("fixture database has no parent directory".into())
+    })?;
+    migrate_identity_database_inner(db_path, backup_dir, None, identity, progress)
+}
+
+/// Prepare and verify an offline installation migration using a private backup
+/// directory outside the database directory. The caller must prove that the
+/// application and every writer are stopped before promotion.
+pub fn migrate_identity_database_offline_with_progress<F>(
+    db_path: &Path,
+    verified_backup: &Path,
+    identity: &CryptographicIdentity,
+    progress: F,
+) -> Result<MigrationReport, IdentityError>
+where
+    F: FnMut(MigrationProgress),
+{
+    validate_offline_migration_paths(db_path, verified_backup)?;
+    let backup_dir = verified_backup.parent().ok_or_else(|| {
+        IdentityError::MigrationValidation("verified backup has no parent directory".into())
+    })?;
+    migrate_identity_database_inner(
+        db_path,
+        backup_dir,
+        Some(verified_backup),
+        identity,
+        progress,
+    )
+}
+
+fn migrate_identity_database_inner<F>(
+    db_path: &Path,
+    backup_dir: &Path,
+    supplied_backup: Option<&Path>,
+    identity: &CryptographicIdentity,
+    mut progress: F,
+) -> Result<MigrationReport, IdentityError>
+where
+    F: FnMut(MigrationProgress),
+{
+    let parent = db_path.parent().ok_or_else(|| {
+        IdentityError::MigrationValidation("migration database has no parent directory".into())
+    })?;
     let nonce = format!(
         "{}.{}.{}",
         std::process::id(),
@@ -183,20 +248,34 @@ pub fn migrate_identity_database(
             .as_nanos(),
         MIGRATION_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
-    let backup_path = parent.join(format!(".foundation-identity-backup-{nonce}.sqlite"));
+    let backup_path = supplied_backup
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| backup_dir.join(format!(".foundation-identity-backup-{nonce}.sqlite")));
     let staging_path = parent.join(format!(".foundation-identity-staging-{nonce}.sqlite"));
 
-    let source = rusqlite::Connection::open(db_path).map_err(IdentityError::Database)?;
-    let baseline = database_snapshot(&source)?;
-    vacuum_into(&source, &backup_path)?;
+    let source = rusqlite::Connection::open_with_flags(
+        db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(IdentityError::Database)?;
+    report_progress(&mut progress, "source_snapshot", None, None);
+    let baseline = database_snapshot_with_progress(&source, &mut progress)?;
+    if supplied_backup.is_none() {
+        report_progress(&mut progress, "backup_create", None, None);
+        vacuum_into(&source, &backup_path)?;
+    } else {
+        report_progress(&mut progress, "backup_verify", None, None);
+    }
 
+    report_progress(&mut progress, "backup_verify", None, None);
     let backup = rusqlite::Connection::open(&backup_path).map_err(IdentityError::Database)?;
-    if database_snapshot(&backup)? != baseline {
+    if database_snapshot_with_progress(&backup, &mut progress)? != baseline {
         return Err(IdentityError::MigrationValidation(
             "backup row counts differ from the source snapshot".into(),
         ));
     }
     drop(backup);
+    report_progress(&mut progress, "staging_copy", None, None);
     copy_new_file(&backup_path, &staging_path)?;
 
     let mut staging = rusqlite::Connection::open(&staging_path).map_err(IdentityError::Database)?;
@@ -210,15 +289,28 @@ pub fn migrate_identity_database(
                     .into(),
             ));
         }
-        let result = database_snapshot(&staging)?;
+        report_progress(&mut progress, "staging_snapshot", None, None);
+        let result = database_snapshot_with_progress(&staging, &mut progress)?;
         verify_migration_attestation(identity, &record)?;
         if result.full_data_hash != record.result_digest {
             return Err(IdentityError::MigrationValidation(
                 "existing migration record does not match fixture content".into(),
             ));
         }
-        verify_signed_database(&staging, identity)?;
-        if database_snapshot(&source)? != baseline {
+        report_progress(
+            &mut progress,
+            "signature_verify",
+            None,
+            Some(baseline.rows as u64),
+        );
+        verify_signed_database_with_progress(
+            &staging,
+            identity,
+            baseline.rows as u64,
+            &mut progress,
+        )?;
+        report_progress(&mut progress, "source_unchanged_verify", None, None);
+        if database_snapshot_with_progress(&source, &mut progress)? != baseline {
             return Err(IdentityError::MigrationValidation(
                 "source fixture changed while it was being inspected".into(),
             ));
@@ -235,15 +327,28 @@ pub fn migrate_identity_database(
     }
 
     let transaction = staging.transaction().map_err(IdentityError::Database)?;
+    report_progress(
+        &mut progress,
+        "fact_migration",
+        None,
+        Some(baseline.rows as u64),
+    );
     let (
         legacy_rows_processed,
         local_signatures_verified_and_preserved,
         foreign_signatures_preserved_unverified,
         local_iris_rewritten,
-    ) = migrate_identity_facts(&transaction, identity)?;
+    ) = migrate_identity_facts(&transaction, identity, baseline.rows as u64, &mut progress)?;
     transaction.commit().map_err(IdentityError::Database)?;
-    verify_signed_database(&staging, identity)?;
-    let result_snapshot = database_snapshot(&staging)?;
+    report_progress(
+        &mut progress,
+        "signature_verify",
+        None,
+        Some(baseline.rows as u64),
+    );
+    verify_signed_database_with_progress(&staging, identity, baseline.rows as u64, &mut progress)?;
+    report_progress(&mut progress, "staging_snapshot", None, None);
+    let result_snapshot = database_snapshot_with_progress(&staging, &mut progress)?;
     if result_snapshot.rows != baseline.rows
         || result_snapshot.tx_head != baseline.tx_head
         || result_snapshot.preserved_data_hash != baseline.preserved_data_hash
@@ -265,13 +370,18 @@ pub fn migrate_identity_database(
     )?;
     drop(staging);
 
-    if database_snapshot(&source)? != baseline {
+    report_progress(&mut progress, "source_unchanged_verify", None, None);
+    if database_snapshot_with_progress(&source, &mut progress)? != baseline {
         return Err(IdentityError::MigrationValidation(
             "source fixture changed during staging; source was left untouched".into(),
         ));
     }
+    report_progress(&mut progress, "staging_sync", None, None);
     sync_file(&staging_path)?;
     sync_directory(parent)?;
+    sync_directory(backup_dir)?;
+
+    report_progress(&mut progress, "staging_ready", Some(1), Some(1));
 
     Ok(MigrationReport {
         legacy_rows_processed,
@@ -282,6 +392,21 @@ pub fn migrate_identity_database(
         staged_database: staging_path,
         already_migrated: false,
     })
+}
+
+fn report_progress<F>(
+    progress: &mut F,
+    phase: &'static str,
+    processed: Option<u64>,
+    total: Option<u64>,
+) where
+    F: FnMut(MigrationProgress),
+{
+    progress(MigrationProgress {
+        phase,
+        processed,
+        total,
+    });
 }
 
 static MIGRATION_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -329,6 +454,65 @@ fn validate_fixture_paths(db_path: &Path, fixture_root: &Path) -> Result<(), Ide
     let marker_meta = fs::symlink_metadata(&marker).map_err(|_| fail())?;
     if marker_meta.file_type().is_symlink() || !marker_meta.is_file() {
         return Err(fail());
+    }
+    Ok(())
+}
+
+fn validate_offline_migration_paths(
+    db_path: &Path,
+    backup_path: &Path,
+) -> Result<(), IdentityError> {
+    let fail = || {
+        IdentityError::MigrationValidation(
+            "offline migration requires a canonical regular database and a separate private backup directory".into(),
+        )
+    };
+    if !db_path.is_absolute() || !backup_path.is_absolute() {
+        return Err(fail());
+    }
+    let canonical_db = db_path.canonicalize().map_err(IdentityError::Io)?;
+    let canonical_backup = backup_path.canonicalize().map_err(IdentityError::Io)?;
+    let backup_dir = backup_path.parent().ok_or_else(fail)?;
+    let canonical_backup_dir = backup_dir.canonicalize().map_err(IdentityError::Io)?;
+    let parent = db_path.parent().ok_or_else(fail)?;
+    let canonical_parent = parent.canonicalize().map_err(IdentityError::Io)?;
+    if canonical_db != db_path
+        || canonical_backup != backup_path
+        || canonical_backup_dir != backup_dir
+        || canonical_parent != parent
+        || !canonical_db.is_file()
+        || !canonical_backup.is_file()
+        || canonical_backup_dir == canonical_parent
+        || canonical_backup_dir.starts_with(&canonical_parent)
+    {
+        return Err(fail());
+    }
+    let db_meta = fs::symlink_metadata(&canonical_db).map_err(IdentityError::Io)?;
+    let backup_meta = fs::symlink_metadata(&canonical_backup).map_err(IdentityError::Io)?;
+    let backup_dir_meta = fs::symlink_metadata(&canonical_backup_dir).map_err(IdentityError::Io)?;
+    if db_meta.file_type().is_symlink()
+        || !db_meta.is_file()
+        || backup_meta.file_type().is_symlink()
+        || !backup_meta.is_file()
+        || backup_dir_meta.file_type().is_symlink()
+        || !backup_dir_meta.is_dir()
+    {
+        return Err(fail());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if db_meta.nlink() != 1 || backup_dir_meta.mode() & 0o077 != 0 {
+            return Err(fail());
+        }
+    }
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let sidecar = PathBuf::from(format!("{}{}", db_path.display(), suffix));
+        if let Ok(metadata) = fs::symlink_metadata(&sidecar) {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(fail());
+            }
+        }
     }
     Ok(())
 }
@@ -516,7 +700,18 @@ struct DatabaseSnapshot {
     preserved_schema_hash: Vec<u8>,
 }
 
+#[cfg(test)]
 fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, IdentityError> {
+    database_snapshot_with_progress(conn, &mut |_| {})
+}
+
+fn database_snapshot_with_progress<F>(
+    conn: &rusqlite::Connection,
+    progress: &mut F,
+) -> Result<DatabaseSnapshot, IdentityError>
+where
+    F: FnMut(MigrationProgress),
+{
     let rows = conn
         .query_row("SELECT COUNT(*) FROM triples", [], |row| row.get(0))
         .map_err(IdentityError::Database)?;
@@ -529,29 +724,6 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
     let mut full_data = Sha256::new();
     let mut preserved_data = Sha256::new();
     let mut preserved_schema = Sha256::new();
-    let identity_columns = [
-        "author_fingerprint",
-        "signature",
-        "canonicalization_version",
-    ]
-    .into_iter()
-    .map(|column| {
-        let exists = conn
-            .query_row(
-                "SELECT COUNT(*) FROM pragma_table_info('triples') WHERE name=?1",
-                [column],
-                |row| row.get::<_, i64>(0),
-            )
-            .map_err(IdentityError::Database)?
-            > 0;
-        Ok::<_, IdentityError>(if exists {
-            column.to_owned()
-        } else {
-            format!("NULL AS {column}")
-        })
-    })
-    .collect::<Result<Vec<_>, _>>()?
-    .join(", ");
     for table in table_names {
         if table == "foundation_identity_migrations" {
             continue;
@@ -559,28 +731,43 @@ fn database_snapshot(conn: &rusqlite::Connection) -> Result<DatabaseSnapshot, Id
         append_hashed_field(&mut full_data, table.as_bytes());
         append_hashed_field(&mut preserved_data, table.as_bytes());
         if table == "triples" {
-            hash_query_rows(conn, "SELECT * FROM triples ORDER BY rowid", &mut full_data)?;
-            hash_query_rows(
+            hash_query_rows_with_progress(
                 conn,
-                &format!(
-                    "SELECT rowid, object_value, object_datatype, object_language, object_type,
+                "SELECT * FROM triples ORDER BY rowid",
+                &mut full_data,
+                "snapshot_rows",
+                Some(rows as u64),
+                progress,
+            )?;
+            hash_query_rows_with_progress(
+                conn,
+                "SELECT rowid, object_value, object_datatype, object_language, object_type,
                         object_number, object_integer, object_boolean, tx, origin_id, retracted,
-                        is_current, created_at, {identity_columns} FROM triples ORDER BY rowid"
-                ),
+                        is_current, created_at, NULL AS author_fingerprint, NULL AS signature,
+                        NULL AS canonicalization_version FROM triples ORDER BY rowid",
                 &mut preserved_data,
+                "snapshot_rows",
+                Some(rows as u64),
+                progress,
             )?;
         } else {
             let quoted = quote_identifier(&table);
             let order_by = table_row_order_by(conn, &table)?;
-            hash_query_rows(
+            hash_query_rows_with_progress(
                 conn,
                 &format!("SELECT * FROM {quoted} ORDER BY {order_by}"),
                 &mut full_data,
+                "snapshot_rows",
+                None,
+                progress,
             )?;
-            hash_query_rows(
+            hash_query_rows_with_progress(
                 conn,
                 &format!("SELECT * FROM {quoted} ORDER BY {order_by}"),
                 &mut preserved_data,
+                "snapshot_rows",
+                None,
+                progress,
             )?;
             let schema_sql: Option<String> = conn
                 .query_row(
@@ -664,15 +851,32 @@ fn quote_identifier(identifier: &str) -> String {
     format!("\"{}\"", identifier.replace('"', "\"\""))
 }
 
+#[cfg(test)]
 fn hash_query_rows(
     conn: &rusqlite::Connection,
     sql: &str,
     output: &mut Sha256,
 ) -> Result<(), IdentityError> {
+    hash_query_rows_with_progress(conn, sql, output, "snapshot_rows", None, &mut |_| {})
+}
+
+fn hash_query_rows_with_progress<F>(
+    conn: &rusqlite::Connection,
+    sql: &str,
+    output: &mut Sha256,
+    phase: &'static str,
+    total: Option<u64>,
+    progress: &mut F,
+) -> Result<(), IdentityError>
+where
+    F: FnMut(MigrationProgress),
+{
     let mut statement = conn.prepare(sql).map_err(IdentityError::Database)?;
     let column_count = statement.column_count();
     let mut rows = statement.query([]).map_err(IdentityError::Database)?;
+    let mut processed = 0u64;
     while let Some(row) = rows.next().map_err(IdentityError::Database)? {
+        processed += 1;
         output.update([0xF0]);
         for index in 0..column_count {
             match row.get_ref(index).map_err(IdentityError::Database)? {
@@ -695,7 +899,11 @@ fn hash_query_rows(
                 }
             }
         }
+        if processed % 10_000 == 0 {
+            report_progress(progress, phase, Some(processed), total);
+        }
     }
+    report_progress(progress, phase, Some(processed), total);
     Ok(())
 }
 
@@ -730,8 +938,11 @@ fn ensure_signature_columns(conn: &rusqlite::Connection) -> Result<(), IdentityE
 fn migrate_identity_facts(
     conn: &rusqlite::Connection,
     identity: &CryptographicIdentity,
+    total_rows: u64,
+    progress: &mut impl FnMut(MigrationProgress),
 ) -> Result<(u64, u64, u64, u64), IdentityError> {
     let mut cursor = 0i64;
+    let mut processed_rows = 0u64;
     let mut legacy_rows_processed = 0u64;
     let mut local_signatures_verified_and_preserved = 0u64;
     let mut foreign_signatures_preserved_unverified = 0u64;
@@ -793,6 +1004,7 @@ fn migrate_identity_facts(
         ) in rows
         {
             cursor = rowid;
+            processed_rows += 1;
             let new_subject = identity.localize_iri(&subject);
             let new_predicate = identity.localize_iri(&predicate);
             let new_object = if object_type == "iri" {
@@ -892,18 +1104,38 @@ fn migrate_identity_facts(
             triple.tx = tx;
             triple.origin_id = origin_id;
             triple.created_at = created_at;
-            if new_subject != subject
-                || new_predicate != predicate
-                || new_object.as_deref() != object.as_deref()
-            {
-                conn.execute(
-                    "UPDATE triples SET subject=?1, predicate=?2, object=?3 WHERE rowid=?4",
-                    rusqlite::params![new_subject, new_predicate, new_object, rowid],
-                )
-                .map_err(IdentityError::Database)?;
+            let signed = identity.sign_fact(&triple, retracted);
+            conn.execute(
+                "UPDATE triples SET subject=?1, predicate=?2, object=?3,
+                    author_fingerprint=?4, signature=?5, canonicalization_version=?6
+                 WHERE rowid=?7",
+                rusqlite::params![
+                    new_subject,
+                    new_predicate,
+                    new_object,
+                    signed.author_fingerprint,
+                    signed.signature,
+                    signed.canonicalization_version as i64,
+                    rowid,
+                ],
+            )
+            .map_err(IdentityError::Database)?;
+            if processed_rows % 5_000 == 0 {
+                report_progress(
+                    progress,
+                    "fact_migration",
+                    Some(processed_rows),
+                    Some(total_rows),
+                );
             }
         }
     }
+    report_progress(
+        progress,
+        "fact_migration",
+        Some(processed_rows),
+        Some(total_rows),
+    );
     Ok((
         legacy_rows_processed,
         local_signatures_verified_and_preserved,
@@ -969,9 +1201,11 @@ fn is_identity_derived_iri(iri: &str) -> bool {
     fingerprint.len() == 40 && fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-fn verify_signed_database(
+fn verify_signed_database_with_progress(
     conn: &rusqlite::Connection,
     identity: &CryptographicIdentity,
+    total_rows: u64,
+    progress: &mut impl FnMut(MigrationProgress),
 ) -> Result<(), IdentityError> {
     let mut stmt = conn.prepare(
         "SELECT rowid, subject, predicate, object, object_value, object_datatype, object_language,
@@ -999,7 +1233,9 @@ fn verify_signed_database(
             ))
         })
         .map_err(IdentityError::Database)?;
+    let mut processed_rows = 0u64;
     for row in rows {
+        processed_rows += 1;
         let (
             rowid,
             subject,
@@ -1055,7 +1291,11 @@ fn verify_signed_database(
             )));
         }
         match (author, signature, version) {
-            (None, None, None) => {}
+            (None, None, None) => {
+                return Err(IdentityError::MigrationValidation(
+                    "unsigned facts remain after migration".into(),
+                ));
+            }
             (Some(author), Some(signature), Some(version)) if author == identity.fingerprint() => {
                 identity.verify_fact(
                     &triple,
@@ -1074,7 +1314,21 @@ fn verify_signed_database(
                 )))
             }
         }
+        if processed_rows % 5_000 == 0 {
+            report_progress(
+                progress,
+                "signature_verify",
+                Some(processed_rows),
+                Some(total_rows),
+            );
+        }
     }
+    report_progress(
+        progress,
+        "signature_verify",
+        Some(processed_rows),
+        Some(total_rows),
+    );
     Ok(())
 }
 

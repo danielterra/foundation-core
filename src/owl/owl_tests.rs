@@ -975,6 +975,131 @@ fn test_search_with_class_iri_returns_only_instances_of_that_class() {
 }
 
 #[test]
+fn test_search_with_empty_filters_browses_class_instances() {
+    let mut conn = setup_test_db();
+    create_class(&mut conn, "test:BrowseClass", "Browse class");
+    create_class(&mut conn, "test:OtherClass", "Other class");
+    create_individual(&mut conn, "test:PopulatedA", "test:BrowseClass", "Alpha");
+    create_individual(&mut conn, "test:PopulatedB", "test:BrowseClass", "Beta");
+    create_individual(&mut conn, "test:OtherInstance", "test:OtherClass", "Other");
+
+    let tokens = Vec::new();
+    let empty_filters: Vec<(String, String, String)> = Vec::new();
+    let (results, total) = search::search(
+        &conn,
+        &tokens,
+        Some("individual"),
+        Some("test:BrowseClass"),
+        Some(&empty_filters),
+        false,
+        100,
+        0,
+    )
+    .unwrap();
+
+    assert_eq!(total, 2);
+    assert_eq!(results.len(), 2);
+    assert!(results.iter().any(|result| result.id == "test:PopulatedA"));
+    assert!(results.iter().any(|result| result.id == "test:PopulatedB"));
+
+    let (without_filters, without_filters_total) = search::search(
+        &conn,
+        &tokens,
+        Some("individual"),
+        Some("test:BrowseClass"),
+        None,
+        false,
+        100,
+        0,
+    )
+    .unwrap();
+    let mut empty_ids: Vec<_> = results.iter().map(|result| result.id.as_str()).collect();
+    let mut omitted_ids: Vec<_> = without_filters
+        .iter()
+        .map(|result| result.id.as_str())
+        .collect();
+    empty_ids.sort_unstable();
+    omitted_ids.sort_unstable();
+    assert_eq!(total, without_filters_total);
+    assert_eq!(empty_ids, omitted_ids);
+}
+
+#[test]
+fn test_search_with_empty_filters_preserves_empty_class_and_unscoped_behavior() {
+    let mut conn = setup_test_db();
+    create_class(&mut conn, "test:EmptyClass", "Empty class");
+
+    let tokens = Vec::new();
+    let empty_filters: Vec<(String, String, String)> = Vec::new();
+    let (class_results, class_total) = search::search(
+        &conn,
+        &tokens,
+        Some("individual"),
+        Some("test:EmptyClass"),
+        Some(&empty_filters),
+        false,
+        100,
+        0,
+    )
+    .unwrap();
+    assert!(class_results.is_empty());
+    assert_eq!(class_total, 0);
+
+    let (unscoped_results, unscoped_total) = search::search(
+        &conn,
+        &tokens,
+        Some("individual"),
+        None,
+        Some(&empty_filters),
+        false,
+        100,
+        0,
+    )
+    .unwrap();
+    assert!(unscoped_results.is_empty());
+    assert_eq!(unscoped_total, 0);
+}
+
+#[test]
+fn test_search_with_nonempty_filters_still_applies_them() {
+    let mut conn = setup_test_db();
+    create_individual(&mut conn, "test:MatchesFilter", "test:FilterClass", "Match");
+    create_individual(&mut conn, "test:DoesNotMatch", "test:FilterClass", "Other");
+    crate::eavto::store::assert_triples(
+        &mut conn,
+        &[crate::eavto::Triple::new(
+            "test:MatchesFilter",
+            "test:flag",
+            crate::eavto::Object::Literal {
+                value: "yes".into(),
+                datatype: Some("xsd:string".into()),
+                language: None,
+            },
+        )],
+        "test",
+    )
+    .unwrap();
+
+    let tokens = Vec::new();
+    let filters = vec![("test:flag".into(), "yes".into(), "=".into())];
+    let (results, total) = search::search(
+        &conn,
+        &tokens,
+        Some("individual"),
+        Some("test:FilterClass"),
+        Some(&filters),
+        false,
+        100,
+        0,
+    )
+    .unwrap();
+
+    assert_eq!(total, 1);
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].id, "test:MatchesFilter");
+}
+
+#[test]
 fn test_search_with_class_iri_and_text_tokens_filters_both() {
     let mut conn = setup_test_db();
     create_individual(

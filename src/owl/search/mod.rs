@@ -215,6 +215,14 @@ pub fn search(
     limit: usize,
     offset: usize,
 ) -> Result<(Vec<SearchResult>, usize)> {
+    // An explicitly empty filter list means the same as no filters for a
+    // class-scoped browse. Keep the existing unscoped behavior unchanged.
+    let filters = if class_iri.is_some() && filters.is_some_and(|filters| filters.is_empty()) {
+        None
+    } else {
+        filters
+    };
+
     if filters.is_some() || include_retracted || class_iri.is_some() {
         search_structured(
             conn,

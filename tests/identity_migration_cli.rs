@@ -1,5 +1,6 @@
 use foundation_core::eavto::identity::{
-    get_or_create_identity, initialize_identity_at, SignedFact,
+    get_or_create_identity, initialize_identity_at,
+    migrate_identity_database_offline_with_progress, SignedFact,
 };
 use foundation_core::eavto::store::{assert_triples, retract_triples};
 use foundation_core::eavto::{Object, Triple};
@@ -285,4 +286,137 @@ fn fixture_migration_logs_progress_commits_restores_and_reopens_with_signed_writ
         )
         .expect("find signed fixture tombstone");
     verify_signed_row(&reopened, tombstone_rowid, &identity);
+}
+
+#[test]
+fn cli_resumes_verified_partial_staging_and_promotes_only_after_attestation() {
+    let fixture = tempfile::tempdir().expect("temporary fixture");
+    let root = fixture.path().canonicalize().expect("canonical fixture");
+    let db_dir = root.join("database");
+    let backup_dir = root.join("private-backup");
+    let identity_dir = root.join("identity");
+    fs::create_dir(&db_dir).unwrap();
+    fs::create_dir(&backup_dir).unwrap();
+    fs::create_dir(&identity_dir).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&backup_dir, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let database = db_dir.join("fixture.sqlite");
+    let backup = backup_dir.join("fixture.sqlite");
+    let log = backup_dir.join("resume.log");
+    {
+        let connection = Connection::open(&database).unwrap();
+        connection.execute_batch(
+            "CREATE TABLE origins(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+             CREATE TABLE transactions(tx INTEGER PRIMARY KEY, origin TEXT NOT NULL, created_at INTEGER NOT NULL);
+             CREATE TABLE triples(
+                 subject TEXT NOT NULL, predicate TEXT NOT NULL, object TEXT, object_value TEXT,
+                 object_datatype TEXT, object_language TEXT, object_type TEXT NOT NULL,
+                 object_number REAL, object_integer INTEGER, object_boolean INTEGER,
+                 tx INTEGER NOT NULL, origin_id INTEGER NOT NULL, retracted INTEGER NOT NULL,
+                 is_current INTEGER NOT NULL, created_at INTEGER NOT NULL
+             );
+             INSERT INTO origins VALUES(1,'synthetic');
+             INSERT INTO transactions VALUES(1,'synthetic',1);
+             INSERT INTO triples(subject,predicate,object_value,object_type,tx,origin_id,
+                 retracted,is_current,created_at)
+             VALUES('foundation:Subject','foundation:value','synthetic','literal',1,1,0,1,1);",
+        ).unwrap();
+        connection
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+            .unwrap();
+    }
+    fs::copy(&database, &backup).unwrap();
+    let backup_bytes = fs::read(&backup).unwrap();
+    let digest = Sha256::digest(&backup_bytes);
+    let digest_hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    fs::write(
+        backup_dir.join("backup-manifest.txt"),
+        format!(
+            "foundation_identity_backup_format=1\nfile=fixture.sqlite size={} sha256={}\nsource_sidecars_captured=0\n",
+            backup_bytes.len(), digest_hex
+        ),
+    ).unwrap();
+    let identity = get_or_create_identity(&identity_dir).unwrap();
+    let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = migrate_identity_database_offline_with_progress(
+            &database,
+            &backup,
+            &identity,
+            |event| {
+                if event.phase == "fact_migration" && event.processed == Some(1) {
+                    panic!("synthetic interruption after committed migration batch");
+                }
+            },
+        );
+    }));
+    assert!(interrupted.is_err());
+    let staging = fs::read_dir(&db_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(".foundation-identity-staging-")
+        })
+        .expect("preserved partial staging file");
+    let source_before_resume = Connection::open(&database).unwrap();
+    assert_eq!(
+        source_before_resume
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('triples') WHERE name='signature'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+        0,
+        "partial staging must not alter the source before promotion"
+    );
+    drop(source_before_resume);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_migrate_identity_database"))
+        .args([
+            "--offline-installation",
+            "--confirm-foundation-stopped",
+            "--db",
+            database.to_str().unwrap(),
+            "--identity-dir",
+            identity_dir.to_str().unwrap(),
+            "--backup-dir",
+            backup_dir.to_str().unwrap(),
+            "--log-file",
+            log.to_str().unwrap(),
+            "--verified-backup",
+            backup.to_str().unwrap(),
+            "--resume-staging",
+            staging.to_str().unwrap(),
+            "--commit",
+            "--heartbeat-seconds",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "resume failed: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let promoted = Connection::open(&database).unwrap();
+    verify_signed_row(&promoted, 1, &identity);
+    assert_eq!(
+        promoted
+            .query_row(
+                "SELECT COUNT(*) FROM foundation_identity_migrations",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+        1,
+    );
+    assert!(log.exists(), "resume emitted durable operation evidence");
 }

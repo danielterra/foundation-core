@@ -1,6 +1,7 @@
 use foundation_core::eavto::identity::{
     get_or_create_identity, migrate_identity_database_offline_with_progress,
-    migrate_identity_database_with_progress, MigrationProgress, MigrationReport,
+    migrate_identity_database_with_progress, resume_identity_database_offline_with_progress,
+    MigrationProgress, MigrationReport,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -65,6 +66,8 @@ struct ProgressState {
     phase: &'static str,
     processed: Option<u64>,
     total: Option<u64>,
+    database_parent: PathBuf,
+    staging_path: Option<PathBuf>,
     finished: bool,
 }
 
@@ -73,7 +76,8 @@ fn emit_progress(state: &Arc<Mutex<ProgressState>>, event: MigrationProgress) {
     state.phase = event.phase;
     state.processed = event.processed;
     state.total = event.total;
-    let elapsed = state.started.elapsed().as_secs();
+    let snapshot = state.clone();
+    let elapsed = snapshot.started.elapsed().as_secs();
     let progress = match (state.processed, state.total) {
         (Some(processed), Some(total)) => format!(" processed={processed} total={total}"),
         (Some(processed), None) => format!(" processed={processed} total=unknown"),
@@ -81,9 +85,28 @@ fn emit_progress(state: &Arc<Mutex<ProgressState>>, event: MigrationProgress) {
     };
     drop(state);
     log_terminal(&format!(
-        "identity_migration event=progress phase={} elapsed_seconds={}{}",
-        event.phase, elapsed, progress
+        "identity_migration event=progress phase={} elapsed_seconds={}{}{}",
+        event.phase,
+        elapsed,
+        progress,
+        disk_metrics(&snapshot)
     ));
+}
+
+fn disk_metrics(state: &ProgressState) -> String {
+    let free = fs2::available_space(&state.database_parent).ok();
+    let wal_bytes = state.staging_path.as_ref().map(|path| {
+        let wal = PathBuf::from(format!("{}-wal", path.display()));
+        std::fs::metadata(wal)
+            .map(|metadata| metadata.len())
+            .unwrap_or(0)
+    });
+    match (free, wal_bytes) {
+        (Some(free), Some(wal)) => format!(" free_bytes={free} staging_wal_bytes={wal}"),
+        (Some(free), None) => format!(" free_bytes={free}"),
+        (None, Some(wal)) => format!(" staging_wal_bytes={wal}"),
+        (None, None) => String::new(),
+    }
 }
 
 fn start_heartbeat(state: Arc<Mutex<ProgressState>>, interval: Duration) -> thread::JoinHandle<()> {
@@ -102,10 +125,11 @@ fn start_heartbeat(state: Arc<Mutex<ProgressState>>, interval: Duration) -> thre
             _ => String::new(),
         };
         log_terminal(&format!(
-            "identity_migration event=heartbeat phase={} elapsed_seconds={}{}",
+            "identity_migration event=heartbeat phase={} elapsed_seconds={}{}{}",
             snapshot.phase,
             snapshot.started.elapsed().as_secs(),
-            progress
+            progress,
+            disk_metrics(&snapshot)
         ));
     })
 }
@@ -117,6 +141,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut identity_dir: Option<PathBuf> = None;
     let mut log_file: Option<PathBuf> = None;
     let mut backup_dir: Option<PathBuf> = None;
+    let mut verified_backup: Option<PathBuf> = None;
+    let mut resume_staging: Option<PathBuf> = None;
     let mut prepare = false;
     let mut commit = false;
     let mut offline_installation = false;
@@ -160,6 +186,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         .ok_or("--backup-dir requires a path")?,
                 )
             }
+            Some("--verified-backup") => {
+                verified_backup = Some(
+                    args.next()
+                        .map(PathBuf::from)
+                        .ok_or("--verified-backup requires a path")?,
+                )
+            }
+            Some("--resume-staging") => {
+                resume_staging = Some(
+                    args.next()
+                        .map(PathBuf::from)
+                        .ok_or("--resume-staging requires a path")?,
+                )
+            }
             Some("--prepare") => prepare = true,
             Some("--commit") => commit = true,
             Some("--offline-installation") => offline_installation = true,
@@ -175,7 +215,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             Some("--help") | Some("-h") => {
-                println!("Fixture: migrate_identity_database --fixture-root <canonical-temp-dir> --db <fixture.sqlite> --identity-dir <fixture-data-dir> --log-file <new-log-file> --prepare [--commit] [--heartbeat-seconds 30]\nOffline installation: migrate_identity_database --offline-installation --confirm-foundation-stopped --db <absolute-db-path> --identity-dir <absolute-identity-dir> --backup-dir <empty-private-dir> --log-file <new-log-file> --commit [--heartbeat-seconds 30]");
+                println!("Fixture: migrate_identity_database --fixture-root <canonical-temp-dir> --db <fixture.sqlite> --identity-dir <fixture-data-dir> --log-file <new-log-file> --prepare [--commit] [--heartbeat-seconds 30]\nOffline installation: migrate_identity_database --offline-installation --confirm-foundation-stopped --db <absolute-db-path> --identity-dir <absolute-identity-dir> --backup-dir <private-dir> --log-file <new-log-file> --commit [--verified-backup <backup.sqlite>] [--resume-staging <staging.sqlite>] [--heartbeat-seconds 30]");
                 return Ok(());
             }
             _ => return Err("unknown argument; pass --help for usage".into()),
@@ -195,6 +235,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             &identity_dir,
             &backup_dir,
             &log_file,
+            verified_backup.as_deref(),
+            resume_staging.as_deref(),
             heartbeat_seconds,
         );
     }
@@ -209,7 +251,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let fixture_root = fixture_root.ok_or("--fixture-root is required")?;
     let identity_dir = identity_dir.ok_or("--identity-dir is required")?;
     let log_file = log_file.ok_or("--log-file is required")?;
-    if backup_dir.is_some() || confirm_foundation_stopped {
+    if backup_dir.is_some()
+        || confirm_foundation_stopped
+        || verified_backup.is_some()
+        || resume_staging.is_some()
+    {
         return Err(
             "--backup-dir and --confirm-foundation-stopped require --offline-installation".into(),
         );
@@ -225,6 +271,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         phase: "starting",
         processed: None,
         total: None,
+        database_parent: database.parent().unwrap().to_path_buf(),
+        staging_path: None,
         finished: false,
     }));
     let heartbeat = start_heartbeat(Arc::clone(&state), Duration::from_secs(heartbeat_seconds));
@@ -267,9 +315,18 @@ fn run_offline_installation(
     identity_dir: &Path,
     backup_dir: &Path,
     log_file: &Path,
+    supplied_verified_backup: Option<&Path>,
+    resume_staging: Option<&Path>,
     heartbeat_seconds: u64,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    validate_offline_cli_paths(database, identity_dir, backup_dir, log_file)?;
+    validate_offline_cli_paths(
+        database,
+        identity_dir,
+        backup_dir,
+        log_file,
+        supplied_verified_backup,
+        resume_staging,
+    )?;
     configure_persistent_log(log_file)?;
     log_terminal("identity_migration event=mode offline_installation");
     ensure_no_process_open_database(database)?;
@@ -293,7 +350,9 @@ fn run_offline_installation(
     };
     #[cfg(not(unix))]
     let same_volume = false;
-    let insufficient = if same_volume {
+    let insufficient = if resume_staging.is_some() {
+        available_staging_space < 10 * 1024 * 1024 * 1024
+    } else if same_volume {
         available_staging_space < required_backup_space.saturating_add(required_staging_space)
     } else {
         available_backup_space < required_backup_space
@@ -301,16 +360,24 @@ fn run_offline_installation(
     };
     if insufficient {
         return Err(format!(
-            "insufficient free space: backup needs {required_backup_space} bytes and staging needs {required_staging_space} bytes"
+            "insufficient free space: backup needs {required_backup_space} bytes and staging needs {required_staging_space} bytes; resume requires at least 10 GiB headroom, and pauses at 8 GiB"
         )
         .into());
     }
-    let (verified_backup, raw_backup_files) = backup_original_database(database, backup_dir)?;
-    log_terminal(&format!(
-        "identity_migration event=raw_backup_verified files={raw_backup_files}"
-    ));
+    let verified_backup = if let Some(path) = supplied_verified_backup {
+        verify_existing_backup(path, backup_dir)?
+    } else {
+        let (path, raw_backup_files) = backup_original_database(database, backup_dir)?;
+        log_terminal(&format!(
+            "identity_migration event=raw_backup_verified files={raw_backup_files}"
+        ));
+        path
+    };
     checkpoint_and_close_database(database)?;
     ensure_no_process_open_database(database)?;
+    if let Some(staging) = resume_staging {
+        ensure_no_process_open_database(staging)?;
+    }
 
     let identity = get_or_create_identity(identity_dir)?;
     log_terminal(&format!(
@@ -322,15 +389,27 @@ fn run_offline_installation(
         phase: "starting",
         processed: None,
         total: None,
+        database_parent: database.parent().unwrap().to_path_buf(),
+        staging_path: resume_staging.map(Path::to_path_buf),
         finished: false,
     }));
     let heartbeat = start_heartbeat(Arc::clone(&state), Duration::from_secs(heartbeat_seconds));
-    let report_result = migrate_identity_database_offline_with_progress(
-        database,
-        &verified_backup,
-        &identity,
-        |event| emit_progress(&state, event),
-    );
+    let report_result = if let Some(staging) = resume_staging {
+        resume_identity_database_offline_with_progress(
+            database,
+            &verified_backup,
+            staging,
+            &identity,
+            |event| emit_progress(&state, event),
+        )
+    } else {
+        migrate_identity_database_offline_with_progress(
+            database,
+            &verified_backup,
+            &identity,
+            |event| emit_progress(&state, event),
+        )
+    };
     state.lock().expect("migration progress lock").finished = true;
     heartbeat
         .join()
@@ -410,6 +489,8 @@ fn validate_offline_cli_paths(
     identity_dir: &Path,
     backup_dir: &Path,
     log_file: &Path,
+    verified_backup: Option<&Path>,
+    resume_staging: Option<&Path>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !database.is_absolute() || !identity_dir.is_absolute() || !backup_dir.is_absolute() {
         return Err("offline installation paths must be absolute".into());
@@ -429,6 +510,24 @@ fn validate_offline_cli_paths(
         return Err("database and identity paths must be canonical regular paths".into());
     }
     let database_parent = database.parent().ok_or("database has no parent")?;
+    if let Some(staging) = resume_staging {
+        let name = staging
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if !staging.is_absolute()
+            || staging.parent() != Some(database_parent)
+            || staging.canonicalize()? != staging
+            || !name.starts_with(".foundation-identity-staging-")
+            || std::fs::symlink_metadata(staging)?.file_type().is_symlink()
+            || !std::fs::symlink_metadata(staging)?.is_file()
+        {
+            return Err(
+                "resume staging must be a canonical regular staging file beside the database"
+                    .into(),
+            );
+        }
+    }
     if backup_dir.starts_with(database_parent) || database_parent.starts_with(backup_dir) {
         return Err("private backup directory must be separate from the database directory".into());
     }
@@ -443,7 +542,7 @@ fn validate_offline_cli_paths(
             return Err("backup directory permissions must be private (0700 or stricter)".into());
         }
     }
-    if std::fs::read_dir(backup_dir)?.next().is_some() {
+    if verified_backup.is_none() && std::fs::read_dir(backup_dir)?.next().is_some() {
         return Err("backup directory must be empty to avoid overwriting prior artifacts".into());
     }
     let log_parent = log_file.parent().ok_or("log file has no parent")?;
@@ -459,6 +558,39 @@ fn validate_offline_cli_paths(
         }
     }
     Ok(())
+}
+
+fn verify_existing_backup(
+    backup: &Path,
+    backup_dir: &Path,
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    if !backup.is_absolute()
+        || backup.parent() != Some(backup_dir)
+        || backup.canonicalize()? != backup
+        || std::fs::symlink_metadata(backup)?.file_type().is_symlink()
+    {
+        return Err(
+            "verified backup must be a canonical regular file in the private backup directory"
+                .into(),
+        );
+    }
+    let manifest_path = backup_dir.join("backup-manifest.txt");
+    let manifest = std::fs::read_to_string(&manifest_path)?;
+    let metadata = std::fs::symlink_metadata(&manifest_path)?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("backup manifest must be a regular file".into());
+    }
+    let expected_name = backup
+        .file_name()
+        .ok_or("backup has no filename")?
+        .to_string_lossy();
+    let digest = hex_digest(&file_sha256(backup)?);
+    let size = std::fs::metadata(backup)?.len();
+    let expected = format!("file={expected_name} size={size} sha256={digest}");
+    if !manifest.lines().any(|line| line == expected) {
+        return Err("verified backup does not match its integrity manifest".into());
+    }
+    Ok(backup.to_path_buf())
 }
 
 fn required_migration_space(database: &Path) -> Result<(u64, u64), Box<dyn std::error::Error>> {

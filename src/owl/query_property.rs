@@ -79,9 +79,6 @@ pub fn validate_query_config(
             )));
         }
 
-        if filter.operator == "exists" || filter.operator == "not_exists" {
-            continue;
-        }
         let prop_exists: bool = conn.query_row(
             "SELECT COUNT(*) > 0 FROM triples_current WHERE subject = ? AND predicate = 'rdf:type'",
             rusqlite::params![filter.property_iri],

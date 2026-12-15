@@ -133,6 +133,10 @@ own `node_modules/material-symbols` and writes the refreshed asset back into a
 local checkout of this crate. See the Foundation repo for usage. This keeps
 foundation-core agnostic to any particular frontend/build tooling.
 
+## Query performance
+
+See the [query performance guidance](docs/query-performance.md) for selective reads, snapshot correctness and profiling.
+
 ## License
 
 AGPL-3.0-only. See [LICENSE](LICENSE).

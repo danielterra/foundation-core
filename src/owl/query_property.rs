@@ -143,6 +143,9 @@ fn is_numeric_str(v: &str) -> bool {
 /// Resolves a raw filter value string. Returns None if it is a self-ref that cannot be resolved
 /// (which means the query should return an empty result set).
 fn resolve_value(conn: &Connection, owner_iri: &str, raw: &str) -> Option<String> {
+    if raw.trim() == "{{self.iri}}" {
+        return Some(owner_iri.to_string());
+    }
     if let Some(prop_ref) = extract_self_ref(raw) {
         resolve_self_value(conn, owner_iri, prop_ref)
     } else {

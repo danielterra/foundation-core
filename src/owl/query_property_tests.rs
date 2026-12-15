@@ -623,3 +623,84 @@ fn evaluate_query_combines_order_by_and_limit_for_top_n() {
         "must return only the most recent payment"
     );
 }
+
+#[test]
+fn self_iri_resolves_owner_and_preserves_property_references() {
+    let mut conn = setup_test_db();
+    setup_payment_schema(&mut conn);
+    insert_iri(
+        &mut conn,
+        "test:message_a",
+        "rdf:type",
+        "foundation:Payment",
+    );
+    insert_iri(
+        &mut conn,
+        "test:message_b",
+        "rdf:type",
+        "foundation:Payment",
+    );
+    insert_iri(
+        &mut conn,
+        "test:message_a",
+        "test:conversation",
+        "test:owner_a",
+    );
+    insert_iri(
+        &mut conn,
+        "test:message_b",
+        "test:conversation",
+        "test:owner_b",
+    );
+    insert_literal(
+        &mut conn,
+        "test:message_a",
+        "foundation:transactionDate",
+        "2026-01-01",
+        "xsd:date",
+    );
+    insert_literal(
+        &mut conn,
+        "test:message_b",
+        "foundation:transactionDate",
+        "2026-01-02",
+        "xsd:date",
+    );
+    insert_iri(
+        &mut conn,
+        "test:owner_a",
+        "test:actual_property",
+        "test:owner_b",
+    );
+    let mut config = QueryConfig {
+        target_class: "foundation:Payment".into(),
+        filters: vec![QueryFilter {
+            property_iri: "test:conversation".into(),
+            operator: "eq".into(),
+            value: Some("{{self.iri}}".into()),
+            value_from: None,
+            value_to: None,
+        }],
+        order_by: vec![QueryOrderBy {
+            property_iri: "foundation:transactionDate".into(),
+            direction: "desc".into(),
+        }],
+        limit: Some(1),
+    };
+    assert_eq!(
+        evaluate_query(&conn, "test:owner_a", &config).unwrap(),
+        vec!["test:message_a"]
+    );
+    assert_eq!(
+        evaluate_query(&conn, "test:owner_b", &config).unwrap(),
+        vec!["test:message_b"]
+    );
+    config.filters[0].value = Some("{{self.test:actual_property}}".into());
+    assert_eq!(
+        evaluate_query(&conn, "test:owner_a", &config).unwrap(),
+        vec!["test:message_b"]
+    );
+    assert!(evaluate_query(&conn, "test:owner_b", &config)
+        .unwrap()
+        .is_empty());
+}

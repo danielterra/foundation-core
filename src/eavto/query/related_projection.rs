@@ -7,7 +7,22 @@ static NEXT_PROJECTION_ID: AtomicU64 = AtomicU64::new(1);
 #[cfg(test)]
 thread_local! { static TEST_ROUTE_LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) }; }
 #[cfg(test)]
-thread_local! { static TEST_ROUTE_EMIT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) }; }
+thread_local! { static TEST_ROUTE_EMIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+fn route_diagnostics_requested(value: Option<&std::ffi::OsStr>) -> bool {
+    value == Some(std::ffi::OsStr::new("1"))
+}
+
+#[cfg(not(test))]
+// Read once per process. Enable with FOUNDATION_QUERY_ROUTE_DIAGNOSTICS=1
+// before startup; changing or removing it takes effect on the next process start.
+fn route_diagnostics_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| route_diagnostics_requested(std::env::var_os("FOUNDATION_QUERY_ROUTE_DIAGNOSTICS").as_deref()))
+}
+
+#[cfg(test)]
+fn route_diagnostics_enabled() -> bool { TEST_ROUTE_EMIT.with(|flag| flag.get()) }
 
 #[cfg(test)]
 mod profile_privacy_tests {
@@ -30,6 +45,7 @@ mod profile_privacy_tests {
         store::assert_triples(&mut conn, &[label("test:secret_child", "test:secret_field", "new")], "fixture").unwrap();
         conn.execute_batch("BEGIN").unwrap();
         TEST_ROUTE_LOG.with(|logs| logs.borrow_mut().clear());
+        TEST_ROUTE_EMIT.with(|flag| flag.set(true));
         let fields = [RelatedProjectionField { key: "field".into(), predicate: "test:secret_field".into() }];
         let rows = get_current_incoming_top_one(&conn, "incoming", "desc", &["test:secret_parent".into()], "test:secret_relation", "test:SecretClass", "test:secret_order", &fields, historical).unwrap();
         assert_eq!(rows.len(), 1);
@@ -44,10 +60,16 @@ mod profile_privacy_tests {
             assert!(!logs[0].contains("new"));
         });
         conn.execute_batch("ROLLBACK").unwrap();
+        TEST_ROUTE_EMIT.with(|flag| flag.set(false));
     }
 
     #[test]
     fn route_instrumentation_ab_same_snapshot() {
+        assert!(!route_diagnostics_enabled());
+        assert!(!route_diagnostics_requested(None));
+        assert!(!route_diagnostics_requested(Some(std::ffi::OsStr::new("0"))));
+        assert!(!route_diagnostics_requested(Some(std::ffi::OsStr::new("true"))));
+        assert!(route_diagnostics_requested(Some(std::ffi::OsStr::new("1"))));
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(include_str!("../../../assets/schema.sql")).unwrap();
         let parents: Vec<String> = (0..20).map(|i| format!("test:parent{i}")).collect();
@@ -67,7 +89,7 @@ mod profile_privacy_tests {
                 TEST_ROUTE_LOG.with(|log| assert_eq!(log.borrow().len(), if enabled { 50 } else { 0 }));
             }
         }
-        TEST_ROUTE_EMIT.with(|flag| flag.set(true));
+        TEST_ROUTE_EMIT.with(|flag| flag.set(false));
         conn.execute_batch("ROLLBACK").unwrap();
     }
 
@@ -1089,12 +1111,16 @@ pub fn get_current_incoming_top_one(
         use rusqlite::OptionalExtension;
         let mut results = Vec::new();
         let mut unique = std::collections::BTreeSet::new();
-        let started = std::time::Instant::now();
+        let diagnostics_enabled = route_diagnostics_enabled();
+        let started = diagnostics_enabled.then(std::time::Instant::now);
+        let mut selection_us = 0u128;
+        let mut hydration_us = 0u128;
         let (generation, reason) = if current == snapshot { crate::eavto::current_relationships::ordered_first_generation(conn,relation,class,ordering)? } else { (None, "snapshot_mismatch") };
         for parent in parents {
             if !unique.insert(parent) {
                 continue;
             }
+            let selection_started = diagnostics_enabled.then(std::time::Instant::now);
             let index = if let Some(generation) = generation {
                 Some(crate::eavto::current_relationships::ordered_first(conn,generation,parent,relation,class,ordering)?)
             } else { None };
@@ -1102,6 +1128,8 @@ pub fn get_current_incoming_top_one(
                 Some(value) => value,
                 None => conn.query_row("SELECT r.subject FROM triples r WHERE r.predicate=?1 AND r.object=?2 AND r.object_type='iri' AND r.retracted=0 AND r.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=r.subject AND x.predicate=r.predicate AND x.tx<=?5) AND EXISTS(SELECT 1 FROM triples t WHERE t.subject=r.subject AND t.predicate='rdf:type' AND t.object=?3 AND t.object_type='iri' AND t.retracted=0 AND t.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=t.subject AND x.predicate=t.predicate AND x.tx<=?5)) AND EXISTS(SELECT 1 FROM triples o WHERE o.subject=r.subject AND o.predicate=?4 AND o.retracted=0 AND o.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=o.subject AND x.predicate=o.predicate AND x.tx<=?5)) ORDER BY (SELECT MIN(COALESCE(o.object_value,CAST(o.object_integer AS TEXT),CAST(o.object_number AS TEXT),o.object)) FROM triples o WHERE o.subject=r.subject AND o.predicate=?4 AND o.retracted=0 AND o.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=o.subject AND x.predicate=o.predicate AND x.tx<=?5)) DESC,r.subject ASC LIMIT 1", rusqlite::params![relation,parent,class,ordering,snapshot], |r|r.get(0)).optional()?,
             };
+            if let Some(start) = selection_started { selection_us += start.elapsed().as_micros(); }
+            let hydration_started = diagnostics_enabled.then(std::time::Instant::now);
             if let Some(subject) = subject {
                 let mut values = BTreeMap::new();
                 for field in fields {
@@ -1119,14 +1147,11 @@ pub fn get_current_incoming_top_one(
                     fields: values,
                 });
             }
+            if let Some(start) = hydration_started { hydration_us += start.elapsed().as_micros(); }
         }
         results.sort_by(|a, b| a.parent_iri.cmp(&b.parent_iri));
-        #[cfg(test)]
-        let should_emit = TEST_ROUTE_EMIT.with(|flag| flag.get());
-        #[cfg(not(test))]
-        let should_emit = true;
-        if should_emit {
-        let message = format!("[EAVTO] incoming_top_one route={} reason={} parents={} elapsed_us={}", if generation.is_some() { "index" } else { "fallback" }, reason, unique.len(), started.elapsed().as_micros());
+        if let Some(started) = started {
+        let message = format!("[EAVTO] incoming_top_one route={} reason={} parents={} elapsed_us={} selection_us={} hydration_us={}", if generation.is_some() { "index" } else { "fallback" }, reason, unique.len(), started.elapsed().as_micros(), selection_us, hydration_us);
         #[cfg(not(test))]
         crate::diagnostics::log_backend("info", &message);
         #[cfg(test)]

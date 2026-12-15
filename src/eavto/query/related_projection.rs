@@ -5,6 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_PROJECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(test)]
+thread_local! { static TEST_ROUTE_LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) }; }
+
+#[cfg(test)]
 mod profile_privacy_tests {
     use super::*;
 
@@ -1058,7 +1061,11 @@ pub fn get_current_incoming_top_one(
             }
         }
         results.sort_by(|a, b| a.parent_iri.cmp(&b.parent_iri));
-        crate::diagnostics::log_backend("info", &format!("[EAVTO] incoming_top_one route={} reason={} parents={} elapsed_us={}", if generation.is_some() { "index" } else { "fallback" }, reason, unique.len(), started.elapsed().as_micros()));
+        let message = format!("[EAVTO] incoming_top_one route={} reason={} parents={} elapsed_us={}", if generation.is_some() { "index" } else { "fallback" }, reason, unique.len(), started.elapsed().as_micros());
+        #[cfg(not(test))]
+        crate::diagnostics::log_backend("info", &message);
+        #[cfg(test)]
+        TEST_ROUTE_LOG.with(|log| log.borrow_mut().push(message));
         Ok(results)
     };
     if conn.is_autocommit() {

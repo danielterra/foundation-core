@@ -992,6 +992,8 @@ pub fn get_related_collection_pages(
 /// Unlike the legacy projection API, relation replacement is resolved globally.
 pub fn get_current_incoming_top_one(
     conn: &Connection,
+    direction: &str,
+    order_direction: &str,
     parents: &[String],
     relation: &str,
     class: &str,
@@ -999,6 +1001,9 @@ pub fn get_current_incoming_top_one(
     fields: &[RelatedProjectionField],
     snapshot: i64,
 ) -> Result<Vec<RelatedProjectionRow>> {
+    if direction != "incoming" || order_direction != "desc" {
+        return Err(invalid_input("only incoming relations ordered desc are supported"));
+    }
     if parents.is_empty()
         || parents.len() > MAX_RELATED_PROJECTION_PARENTS
         || relation.is_empty()
@@ -1021,17 +1026,14 @@ pub fn get_current_incoming_top_one(
         use rusqlite::OptionalExtension;
         let mut results = Vec::new();
         let mut unique = std::collections::BTreeSet::new();
+        let generation = if current == snapshot { crate::eavto::current_relationships::ordered_first_generation(conn,relation,class,ordering)? } else { None };
         for parent in parents {
             if !unique.insert(parent) {
                 continue;
             }
-            let index = if current == snapshot {
-                crate::eavto::current_relationships::ordered_first(
-                    conn, parent, relation, class, ordering,
-                )?
-            } else {
-                None
-            };
+            let index = if let Some(generation) = generation {
+                Some(crate::eavto::current_relationships::ordered_first(conn,generation,parent,relation,class,ordering)?)
+            } else { None };
             let subject: Option<String> = match index {
                 Some(value) => value,
                 None => conn.query_row("SELECT r.subject FROM triples r WHERE r.predicate=?1 AND r.object=?2 AND r.object_type='iri' AND r.retracted=0 AND r.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=r.subject AND x.predicate=r.predicate AND x.tx<=?5) AND EXISTS(SELECT 1 FROM triples t WHERE t.subject=r.subject AND t.predicate='rdf:type' AND t.object=?3 AND t.object_type='iri' AND t.retracted=0 AND t.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=t.subject AND x.predicate=t.predicate AND x.tx<=?5)) AND EXISTS(SELECT 1 FROM triples o WHERE o.subject=r.subject AND o.predicate=?4 AND o.retracted=0 AND o.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=o.subject AND x.predicate=o.predicate AND x.tx<=?5)) ORDER BY (SELECT MIN(COALESCE(o.object_value,CAST(o.object_integer AS TEXT),CAST(o.object_number AS TEXT),o.object)) FROM triples o WHERE o.subject=r.subject AND o.predicate=?4 AND o.retracted=0 AND o.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=o.subject AND x.predicate=o.predicate AND x.tx<=?5)) DESC,r.subject ASC LIMIT 1", rusqlite::params![relation,parent,class,ordering,snapshot], |r|r.get(0)).optional()?,

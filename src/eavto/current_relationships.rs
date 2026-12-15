@@ -649,14 +649,12 @@ pub(crate) fn grouped(
 
 pub(crate) type OrderedPage = (i64, Vec<(String, String)>);
 
-pub(crate) fn ordered_first(
+pub(crate) fn ordered_first_generation(
     conn: &Connection,
-    target: &str,
     relation: &str,
     class: &str,
     ordering: &str,
-) -> rusqlite::Result<Option<Option<String>>> {
-    use rusqlite::OptionalExtension;
+) -> rusqlite::Result<Option<i64>> {
     if conn.is_autocommit() {
         return Ok(None);
     }
@@ -671,8 +669,12 @@ pub(crate) fn ordered_first(
     if !registered {
         return Ok(None);
     }
-    let first = conn.query_row("SELECT subject FROM current_links_ordered INDEXED BY current_links_ordered_cover WHERE generation=?1 AND relation=?2 AND class=?3 AND ordering=?4 AND target=?5 ORDER BY sort DESC,subject ASC LIMIT 1", params![generation,relation,class,ordering,target], |r| r.get(0)).optional()?;
-    Ok(Some(first))
+    Ok(Some(generation))
+}
+
+pub(crate) fn ordered_first(conn: &Connection, generation: i64, target: &str, relation: &str, class: &str, ordering: &str) -> rusqlite::Result<Option<String>> {
+    use rusqlite::OptionalExtension;
+    conn.query_row("SELECT subject FROM current_links_ordered INDEXED BY current_links_ordered_cover WHERE generation=?1 AND relation=?2 AND class=?3 AND ordering=?4 AND target=?5 ORDER BY sort DESC,subject ASC LIMIT 1", params![generation,relation,class,ordering,target], |r| r.get(0)).optional()
 }
 
 pub(crate) fn ordered(
@@ -793,22 +795,24 @@ mod tests {
         finish_build(&mut conn);
         let snap = query::current_snapshot_tx(&conn).unwrap();
         let fields = [query::RelatedProjectionField { key:"preview".into(), predicate:"test:preview".into() }];
-        let result = query::get_current_incoming_top_one(&conn, &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
+        let result = query::get_current_incoming_top_one(&conn, "incoming", "desc", &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
         assert_eq!(result[0].related_entity_iri,"t:one");
+        assert!(query::get_current_incoming_top_one(&conn, "outgoing", "desc", &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).is_err());
+        assert!(query::get_current_incoming_top_one(&conn, "incoming", "asc", &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).is_err());
         store::assert_triples(&mut conn, &record("t:two", "t:parent", "2027-01"), "fixture").unwrap();
         finish_build(&mut conn);
         let snap = query::current_snapshot_tx(&conn).unwrap();
-        let result = query::get_current_incoming_top_one(&conn, &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
+        let result = query::get_current_incoming_top_one(&conn, "incoming", "desc", &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
         assert_eq!(result[0].related_entity_iri,"t:two");
         store::assert_triples(&mut conn, &[iri("t:undated","rdf:type","test:Message"),iri("t:undated","test:parent","t:parent"),iri("t:other","rdf:type","test:Other"),iri("t:other","test:parent","t:parent"),value("t:other","test:date","9999-01")], "fixture").unwrap();
         let snap = query::current_snapshot_tx(&conn).unwrap();
         let fields = [query::RelatedProjectionField { key:"missing".into(), predicate:"test:missing".into() }];
-        let result = query::get_current_incoming_top_one(&conn, &["t:parent".into(),"t:empty".into(),"t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
+        let result = query::get_current_incoming_top_one(&conn, "incoming", "desc", &["t:parent".into(),"t:empty".into(),"t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
         assert_eq!(result.len(),1);
         assert_eq!(result[0].related_entity_iri,"t:two");
         assert!(result[0].fields.is_empty());
         finish_build(&mut conn);
-        let indexed = query::get_current_incoming_top_one(&conn, &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
+        let indexed = query::get_current_incoming_top_one(&conn, "incoming", "desc", &["t:parent".into()], "test:parent", "test:Message", "test:date", &fields, snap).unwrap();
         assert_eq!(indexed[0].related_entity_iri,"t:two");
     }
 
@@ -873,7 +877,7 @@ mod tests {
             let collection = query::get_related_collection_pages(conn,&parents,"test:parent","incoming","test:Message","test:date","desc",&[],&cfields,1,snap).unwrap();
             let a = t.elapsed();
             let api_started = std::time::Instant::now();
-            let api = query::get_current_incoming_top_one(conn,&parents,"test:parent","test:Message","test:date",&pfields,snap).unwrap();
+            let api = query::get_current_incoming_top_one(conn, "incoming", "desc",&parents,"test:parent","test:Message","test:date",&pfields,snap).unwrap();
             eprintln!("EXPLICIT_API parents=20 elapsed_us={}",api_started.elapsed().as_micros());
             for page in &collection { assert!(api.iter().any(|item| item.parent_iri == page.parent_iri && item.related_entity_iri == page.items[0].related_entity_iri)); }
             let indexed_start = std::time::Instant::now();
@@ -945,7 +949,7 @@ mod tests {
             assert_eq!(fallback[0].items[0].related_entity_iri, "test:m00_0999");
             assert_eq!(
                 query::get_current_incoming_top_one(
-                    conn,
+                    conn, "incoming", "desc",
                     &["test:p00".into()],
                     "test:parent",
                     "test:Message",
@@ -1045,7 +1049,7 @@ mod tests {
             assert_ne!(reference[0].related_entity_iri, current_indexed[0].0);
             assert_eq!(
                 query::get_current_incoming_top_one(
-                    conn,
+                    conn, "incoming", "desc",
                     &["test:p00".into()],
                     "test:parent",
                     "test:Message",
@@ -1059,7 +1063,7 @@ mod tests {
             );
             assert_eq!(
                 query::get_current_incoming_top_one(
-                    conn,
+                    conn, "incoming", "desc",
                     &["test:p00".into()],
                     "test:parent",
                     "test:Message",
@@ -1120,16 +1124,16 @@ mod tests {
             .unwrap();
             assert_eq!(indexed[0].0, fallback[0].items[0].related_entity_iri);
             assert_eq!(indexed[0].0, "test:m00_0998");
-            let api = query::get_current_incoming_top_one(conn,&["test:p00".into()],"test:parent","test:Message","test:date",&pfields,after_retract).unwrap();
+            let api = query::get_current_incoming_top_one(conn, "incoming", "desc",&["test:p00".into()],"test:parent","test:Message","test:date",&pfields,after_retract).unwrap();
             assert_eq!(api[0].related_entity_iri,"test:m00_0998");
             Ok(())
         })
         .unwrap();
         conn.execute_batch("DROP INDEX current_links_ordered_cover").unwrap();
-        let absent_index = query::get_current_incoming_top_one(&conn, &["test:p00".into()], "test:parent", "test:Message", "test:date", &pfields, after_retract).unwrap();
+        let absent_index = query::get_current_incoming_top_one(&conn, "incoming", "desc", &["test:p00".into()], "test:parent", "test:Message", "test:date", &pfields, after_retract).unwrap();
         assert_eq!(absent_index[0].related_entity_iri, "test:m00_0998");
         conn.execute_batch("DROP TABLE current_links_manifest").unwrap();
-        let absent_manifest = query::get_current_incoming_top_one(&conn, &["test:p00".into()], "test:parent", "test:Message", "test:date", &pfields, after_retract).unwrap();
+        let absent_manifest = query::get_current_incoming_top_one(&conn, "incoming", "desc", &["test:p00".into()], "test:parent", "test:Message", "test:date", &pfields, after_retract).unwrap();
         assert_eq!(absent_manifest[0].related_entity_iri, "test:m00_0998");
     }
 

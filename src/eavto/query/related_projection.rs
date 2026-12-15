@@ -14,6 +14,39 @@ mod profile_privacy_tests {
     use super::*;
 
     #[test]
+    fn historical_snapshot_reports_fallback_without_identifiers() {
+        use crate::eavto::{store, Object, Triple};
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../assets/schema.sql")).unwrap();
+        let iri = |s: &str, p: &str, o: &str| Triple::new(s, p, Object::Iri(o.into()));
+        let label = |s: &str, p: &str, value: &str| Triple::new(s, p, Object::Literal { value: value.into(), datatype: Some("xsd:string".into()), language: None });
+        store::assert_triples(&mut conn, &[
+            iri("test:secret_child", "rdf:type", "test:SecretClass"),
+            iri("test:secret_child", "test:secret_relation", "test:secret_parent"),
+            label("test:secret_child", "test:secret_order", "2026"),
+            label("test:secret_child", "test:secret_field", "old"),
+        ], "fixture").unwrap();
+        let historical = super::super::current_snapshot_tx(&conn).unwrap();
+        store::assert_triples(&mut conn, &[label("test:secret_child", "test:secret_field", "new")], "fixture").unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        TEST_ROUTE_LOG.with(|logs| logs.borrow_mut().clear());
+        let fields = [RelatedProjectionField { key: "field".into(), predicate: "test:secret_field".into() }];
+        let rows = get_current_incoming_top_one(&conn, "incoming", "desc", &["test:secret_parent".into()], "test:secret_relation", "test:SecretClass", "test:secret_order", &fields, historical).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].related_entity_iri, "test:secret_child");
+        assert_eq!(rows[0].fields["field"].value, "old");
+        TEST_ROUTE_LOG.with(|logs| {
+            let logs = logs.borrow();
+            assert_eq!(logs.len(), 1);
+            assert!(logs[0].contains("route=fallback reason=snapshot_mismatch"));
+            assert!(!logs[0].contains("test:"));
+            assert!(!logs[0].contains("old"));
+            assert!(!logs[0].contains("new"));
+        });
+        conn.execute_batch("ROLLBACK").unwrap();
+    }
+
+    #[test]
     fn route_instrumentation_ab_same_snapshot() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(include_str!("../../../assets/schema.sql")).unwrap();

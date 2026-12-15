@@ -654,22 +654,24 @@ pub(crate) fn ordered_first_generation(
     relation: &str,
     class: &str,
     ordering: &str,
-) -> rusqlite::Result<Option<i64>> {
+) -> rusqlite::Result<(Option<i64>, &'static str)> {
     if conn.is_autocommit() {
-        return Ok(None);
+        return Ok((None, "no_transaction"));
     }
     let available: bool = conn.query_row("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('current_links_manifest','current_links_dirty','current_links_rules','current_links_ordered'))=4 AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='current_links_ordered_cover')", [], |r| r.get(0))?;
     if !available {
-        return Ok(None);
+        return Ok((None, "structure_missing"));
     }
-    let Some(generation) = ready_generation(conn)? else {
-        return Ok(None);
-    };
+    let Some(manifest) = load_manifest(conn)? else { return Ok((None, "manifest_missing")); };
+    if manifest.state != "ready" { return Ok((None, "generation_not_ready")); }
+    if !compatible(conn, &manifest)? { return Ok((None, "generation_incompatible")); }
+    if dirty_exists(conn, manifest.generation)? { return Ok((None, "generation_dirty")); }
+    let generation = manifest.generation;
     let registered: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM current_links_rules WHERE relation=?1 AND class=?2 AND ordering=?3)", params![relation,class,ordering], |r| r.get(0))?;
     if !registered {
-        return Ok(None);
+        return Ok((None, "rule_missing"));
     }
-    Ok(Some(generation))
+    Ok((Some(generation), "index_ready"))
 }
 
 pub(crate) fn ordered_first(conn: &Connection, generation: i64, target: &str, relation: &str, class: &str, ordering: &str) -> rusqlite::Result<Option<String>> {
@@ -784,6 +786,30 @@ mod tests {
             }
         }
         panic!("relationship maintenance made no bounded completion progress");
+    }
+
+    #[test]
+    fn ordered_first_reports_categorical_availability() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../assets/schema.sql")).unwrap();
+        let get = |c: &Connection| ordered_first_generation(c, "test:parent", "test:Message", "test:date").unwrap().1;
+        assert_eq!(get(&conn), "no_transaction");
+        conn.execute_batch("BEGIN").unwrap();
+        assert_eq!(get(&conn), "structure_missing");
+        conn.execute_batch("ROLLBACK").unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        assert_eq!(get(&conn), "manifest_missing");
+        conn.execute_batch("ROLLBACK").unwrap();
+        arm(&conn, &[rule()]).unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        assert_eq!(get(&conn), "generation_not_ready");
+        conn.execute_batch("ROLLBACK").unwrap();
+        finish_build(&mut conn);
+        conn.execute_batch("BEGIN").unwrap();
+        assert_eq!(get(&conn), "index_ready");
+        assert_eq!(ordered_first_generation(&conn, "test:other", "test:Message", "test:date").unwrap().1, "rule_missing");
+        conn.execute_batch("ROLLBACK").unwrap();
     }
 
     #[test]

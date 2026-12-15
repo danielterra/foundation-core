@@ -1026,7 +1026,8 @@ pub fn get_current_incoming_top_one(
         use rusqlite::OptionalExtension;
         let mut results = Vec::new();
         let mut unique = std::collections::BTreeSet::new();
-        let generation = if current == snapshot { crate::eavto::current_relationships::ordered_first_generation(conn,relation,class,ordering)? } else { None };
+        let started = std::time::Instant::now();
+        let (generation, reason) = if current == snapshot { crate::eavto::current_relationships::ordered_first_generation(conn,relation,class,ordering)? } else { (None, "snapshot_mismatch") };
         for parent in parents {
             if !unique.insert(parent) {
                 continue;
@@ -1057,6 +1058,7 @@ pub fn get_current_incoming_top_one(
             }
         }
         results.sort_by(|a, b| a.parent_iri.cmp(&b.parent_iri));
+        crate::diagnostics::log_backend("info", &format!("[EAVTO] incoming_top_one route={} reason={} parents={} elapsed_us={}", if generation.is_some() { "index" } else { "fallback" }, reason, unique.len(), started.elapsed().as_micros()));
         Ok(results)
     };
     if conn.is_autocommit() {

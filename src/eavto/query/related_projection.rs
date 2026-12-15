@@ -988,6 +988,96 @@ pub fn get_related_collection_pages(
     Ok(candidate)
 }
 
+/// Select one incoming relation per parent, ordered descending with subject as ascending tie-breaker.
+/// Unlike the legacy projection API, relation replacement is resolved globally.
+pub fn get_current_incoming_top_one(
+    conn: &Connection,
+    parents: &[String],
+    relation: &str,
+    class: &str,
+    ordering: &str,
+    fields: &[RelatedProjectionField],
+    snapshot: i64,
+) -> Result<Vec<RelatedProjectionRow>> {
+    if parents.is_empty()
+        || parents.len() > MAX_RELATED_PROJECTION_PARENTS
+        || relation.is_empty()
+        || class.is_empty()
+        || ordering.is_empty()
+        || snapshot < 0
+        || fields.is_empty()
+        || fields.len() > MAX_RELATED_PROJECTION_FIELDS
+    {
+        return Err(invalid_input("invalid incoming top-one query"));
+    }
+    let mut keys = std::collections::HashSet::new();
+    if fields
+        .iter()
+        .any(|f| f.key.trim().is_empty() || f.predicate.trim().is_empty() || !keys.insert(&f.key))
+    {
+        return Err(invalid_input("invalid projection fields"));
+    }
+    let run = |conn: &Connection, current: i64| -> Result<Vec<RelatedProjectionRow>> {
+        use rusqlite::OptionalExtension;
+        let mut results = Vec::new();
+        let mut unique = std::collections::BTreeSet::new();
+        for parent in parents {
+            if !unique.insert(parent) {
+                continue;
+            }
+            let index = if current == snapshot {
+                crate::eavto::current_relationships::ordered_first(
+                    conn, parent, relation, class, ordering,
+                )?
+            } else {
+                None
+            };
+            let subject: Option<String> = match index {
+                Some(value) => value,
+                None => conn.query_row("SELECT r.subject FROM triples r WHERE r.predicate=?1 AND r.object=?2 AND r.object_type='iri' AND r.retracted=0 AND r.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=r.subject AND x.predicate=r.predicate AND x.tx<=?5) AND EXISTS(SELECT 1 FROM triples t WHERE t.subject=r.subject AND t.predicate='rdf:type' AND t.object=?3 AND t.object_type='iri' AND t.retracted=0 AND t.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=t.subject AND x.predicate=t.predicate AND x.tx<=?5)) AND EXISTS(SELECT 1 FROM triples o WHERE o.subject=r.subject AND o.predicate=?4 AND o.retracted=0 AND o.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=o.subject AND x.predicate=o.predicate AND x.tx<=?5)) ORDER BY (SELECT MIN(COALESCE(o.object_value,CAST(o.object_integer AS TEXT),CAST(o.object_number AS TEXT),o.object)) FROM triples o WHERE o.subject=r.subject AND o.predicate=?4 AND o.retracted=0 AND o.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=o.subject AND x.predicate=o.predicate AND x.tx<=?5)) DESC,r.subject ASC LIMIT 1", rusqlite::params![relation,parent,class,ordering,snapshot], |r|r.get(0)).optional()?,
+            };
+            if let Some(subject) = subject {
+                let mut values = BTreeMap::new();
+                for field in fields {
+                    let value: Option<(Option<String>,Option<String>)> = conn.query_row("SELECT (SELECT COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT)) FROM triples p WHERE p.subject=?1 AND p.predicate=?2 AND p.object_type='literal' AND p.retracted=0 AND p.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=p.subject AND x.predicate=p.predicate AND x.tx<=?3) ORDER BY COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT)) LIMIT 1),(SELECT p.object_datatype FROM triples p WHERE p.subject=?1 AND p.predicate=?2 AND p.object_type='literal' AND p.retracted=0 AND p.tx=(SELECT MAX(x.tx) FROM triples x WHERE x.subject=p.subject AND x.predicate=p.predicate AND x.tx<=?3) ORDER BY COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT)) LIMIT 1)",rusqlite::params![subject,field.predicate,snapshot],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+                    if let Some((Some(value), datatype)) = value {
+                        values.insert(
+                            field.key.clone(),
+                            RelatedProjectionValue { value, datatype },
+                        );
+                    }
+                }
+                results.push(RelatedProjectionRow {
+                    parent_iri: parent.clone(),
+                    related_entity_iri: subject,
+                    fields: values,
+                });
+            }
+        }
+        results.sort_by(|a, b| a.parent_iri.cmp(&b.parent_iri));
+        Ok(results)
+    };
+    if conn.is_autocommit() {
+        let mut error = None;
+        let result = crate::eavto::snapshot::with_read_snapshot(conn, |conn, current| {
+            match run(conn, current) {
+                Ok(v) => Ok(v),
+                Err(e) => {
+                    error = Some(e);
+                    Err("top_one_failed".into())
+                }
+            }
+        });
+        match result {
+            Ok(v) => Ok(v),
+            Err(e) if e == "top_one_failed" => Err(error.unwrap()),
+            Err(e) => Err(invalid_input(e)),
+        }
+    } else {
+        run(conn, super::current_snapshot_tx(conn)?)
+    }
+}
+
 /// Returns a bounded set of related entities for a bounded parent page. One SQL query
 /// ranks candidates independently per parent, applies `limit_per_parent`, and projects
 /// scalar fields at the same immutable snapshot.

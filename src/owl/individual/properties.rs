@@ -277,19 +277,20 @@ pub fn find_entities_with_property_bounded(
     Ok(rows)
 }
 
-/// Keyset-paginated variant: returns (iri, creation_tx) pairs for entities where
-/// `predicate` = `object`, ordered by creation_tx DESC, limited to `limit`.
-/// `after_tx` is exclusive — only entities whose creation tx is strictly less than
-/// this value are returned. Pass `None` to start from the most recent.
-///
-/// "creation_tx" is the tx of the predicate=object triple itself, which is written
-/// exactly once at creation time (e.g. rdf:type). This makes it a stable, monotonic
-/// cursor suitable for keyset pagination.
+/// Cursor for stable property-result pagination, serialized as `{ "tx": i64, "iri": String }`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct EntityPropertyCursor {
+    pub tx: i64,
+    pub iri: String,
+}
+
+/// Returns `(iri, creation_tx)` pairs where `predicate` = `object`, ordered by
+/// `tx DESC, subject ASC`. Continue with the last returned pair as `after`.
 pub fn find_entities_with_property_keyset(
     conn: &Connection,
     predicate: &str,
     object: &str,
-    after_tx: Option<i64>,
+    after: Option<&EntityPropertyCursor>,
     limit: i64,
 ) -> Result<Vec<(String, i64)>> {
     use rusqlite::types::Value as SqlValue;
@@ -303,11 +304,13 @@ pub fn find_entities_with_property_keyset(
         SqlValue::Text(predicate.to_string()),
         SqlValue::Text(object.to_string()),
     ];
-    if let Some(cursor) = after_tx {
-        sql.push_str(" AND t.tx < ?");
-        params.push(SqlValue::Integer(cursor));
+    if let Some(cursor) = after {
+        sql.push_str(" AND (t.tx < ? OR (t.tx = ? AND t.subject > ?))");
+        params.push(SqlValue::Integer(cursor.tx));
+        params.push(SqlValue::Integer(cursor.tx));
+        params.push(SqlValue::Text(cursor.iri.clone()));
     }
-    sql.push_str(" ORDER BY t.tx DESC LIMIT ?");
+    sql.push_str(" ORDER BY t.tx DESC, t.subject ASC LIMIT ?");
     params.push(SqlValue::Integer(limit));
 
     let mut stmt = conn

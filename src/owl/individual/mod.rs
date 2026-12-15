@@ -27,7 +27,7 @@ pub use properties::{
     find_entities_with_property_keyset, get_all_current_triples, get_all_iri_properties,
     get_all_literal_properties, get_all_property_values, get_iri_property, get_literal_property,
     has_property_iri, has_property_literal, is_instance_of, is_subclass_of,
-    replace_all_property_iris, replace_all_property_literals,
+    replace_all_property_iris, replace_all_property_literals, EntityPropertyCursor,
 };
 pub use records::{
     list_records_page, RecordListItem, RecordListPage, RecordListQuery, RecordStateGroup,

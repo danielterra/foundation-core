@@ -1,7 +1,7 @@
 use super::{
     find_entities_with_predicate, find_entities_with_property_bounded,
     find_entities_with_property_keyset, get_all_current_triples, is_subclass_of,
-    replace_all_property_literals,
+    replace_all_property_literals, EntityPropertyCursor,
 };
 use crate::eavto::test_helpers::setup_test_db;
 use crate::eavto::{store, Object, Triple};
@@ -129,10 +129,14 @@ fn test_find_entities_keyset_cursor_advances_without_repeat_or_skip() {
     let page1 =
         find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", None, 3).unwrap();
     assert_eq!(page1.len(), 3);
-    let cursor = page1.last().unwrap().1;
+    let cursor = EntityPropertyCursor {
+        tx: page1.last().unwrap().1,
+        iri: page1.last().unwrap().0.clone(),
+    };
 
-    let page2 = find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", Some(cursor), 3)
-        .unwrap();
+    let page2 =
+        find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", Some(&cursor), 3)
+            .unwrap();
     assert_eq!(page2.len(), 3);
 
     let p1_subjects: Vec<_> = page1.iter().map(|(s, _)| s.clone()).collect();
@@ -151,19 +155,59 @@ fn test_find_entities_keyset_stability_under_insertion_after_cursor() {
 
     let page1 =
         find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", None, 2).unwrap();
-    let cursor = page1.last().unwrap().1;
+    let cursor = EntityPropertyCursor {
+        tx: page1.last().unwrap().1,
+        iri: page1.last().unwrap().0.clone(),
+    };
 
     // Nova tripla inserida APÓS o cursor — não deve entrar na página 2
     seed_type(&mut conn, "test:SNovo", "test:Item");
 
     let page2 =
-        find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", Some(cursor), 10)
+        find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", Some(&cursor), 10)
             .unwrap();
     let p2_subjects: Vec<_> = page2.iter().map(|(s, _)| s.clone()).collect();
     assert!(
         !p2_subjects.contains(&"test:SNovo".to_string()),
         "entidade inserida após cursor não deve aparecer na página 2"
     );
+}
+
+#[test]
+fn test_find_entities_keyset_paginates_tied_transactions_without_gaps_or_duplicates() {
+    let mut conn = setup_test_db();
+    let tied = [
+        Triple::new("test:TieA", "rdf:type", Object::Iri("test:Item".into())),
+        Triple::new("test:TieB", "rdf:type", Object::Iri("test:Item".into())),
+        Triple::new("test:TieC", "rdf:type", Object::Iri("test:Item".into())),
+    ];
+    store::assert_triples(&mut conn, &tied, "test").unwrap();
+    let page1 =
+        find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", None, 1).unwrap();
+    assert_eq!(page1.len(), 1);
+    let cursor = EntityPropertyCursor {
+        tx: page1[0].1,
+        iri: page1[0].0.clone(),
+    };
+    let page2 =
+        find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", Some(&cursor), 1)
+            .unwrap();
+    assert_eq!(page2.len(), 1);
+    let cursor2 = EntityPropertyCursor {
+        tx: page2[0].1,
+        iri: page2[0].0.clone(),
+    };
+    let page3 =
+        find_entities_with_property_keyset(&conn, "rdf:type", "test:Item", Some(&cursor2), 1)
+            .unwrap();
+    assert_eq!(page3.len(), 1);
+    let all: Vec<_> = page1
+        .into_iter()
+        .chain(page2)
+        .chain(page3)
+        .map(|row| row.0)
+        .collect();
+    assert_eq!(all, vec!["test:TieA", "test:TieB", "test:TieC"]);
 }
 
 // ── find_entities_with_predicate ─────────────────────────────────────────────

@@ -698,8 +698,8 @@ pub use individual::{
     has_property_iri, has_property_literal, is_instance_of, is_subclass_of, is_system_locked,
     list_ai_models_as_of, list_records_page, materialize_individual_shallow,
     replace_all_property_iris, replace_all_property_literals, set_system_locked, touch,
-    validate_allowed_status, AiModelRow, RecordListItem, RecordListPage, RecordListQuery,
-    RecordStateGroup, ShallowValue, LAST_UPDATED_AT,
+    validate_allowed_status, AiModelRow, EntityPropertyCursor, RecordListItem, RecordListPage,
+    RecordListQuery, RecordStateGroup, ShallowValue, LAST_UPDATED_AT,
 };
 
 #[derive(Debug)]

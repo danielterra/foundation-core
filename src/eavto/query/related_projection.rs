@@ -5,6 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_PROJECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(test)]
+thread_local! { pub(super) static FORCE_GENERIC_PROJECTION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+#[cfg(test)]
 thread_local! { static TEST_ROUTE_LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) }; }
 #[cfg(test)]
 thread_local! { static TEST_ROUTE_EMIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
@@ -1236,6 +1239,32 @@ pub fn get_related_projection_page(
         ));
     }
 
+    #[cfg(test)]
+    let force_generic = FORCE_GENERIC_PROJECTION.with(|v| v.get());
+    #[cfg(not(test))]
+    let force_generic = false;
+    if !force_generic
+        && direction == "outgoing"
+        && limit_per_parent == 1
+        && !conn.is_autocommit()
+        && parent_iris
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            == parent_iris.len()
+    {
+        return get_outgoing_top_one(
+            conn,
+            parent_iris,
+            relation_predicate,
+            related_class_iri,
+            order_by_predicate,
+            order_direction,
+            fields,
+            snapshot_tx,
+        );
+    }
+
     let parent_values = (0..parent_iris.len())
         .map(|index| format!("(?{})", index + 1))
         .collect::<Vec<_>>()
@@ -1396,4 +1425,56 @@ fn invalid_input(message: impl Into<String>) -> Box<dyn std::error::Error> {
         std::io::ErrorKind::InvalidInput,
         message.into(),
     ))
+}
+
+fn get_outgoing_top_one(
+    conn: &Connection,
+    parents: &[String],
+    relation: &str,
+    class: &str,
+    order: &str,
+    direction: &str,
+    fields: &[RelatedProjectionField],
+    snapshot: i64,
+) -> Result<Vec<RelatedProjectionRow>> {
+    use rusqlite::OptionalExtension;
+    let direction = if direction == "asc" { "ASC" } else { "DESC" };
+    let sql = format!("SELECT r.object, (SELECT MIN(COALESCE(o.object_value,CAST(o.object_integer AS TEXT),CAST(o.object_number AS TEXT),o.object)) FROM triples o WHERE o.subject=r.object AND o.predicate=?3 AND o.tx=(SELECT MAX(o2.tx) FROM triples o2 WHERE o2.subject=o.subject AND o2.predicate=o.predicate AND o2.tx<=?4) AND o.retracted=0) AS sort FROM triples r WHERE r.subject=?1 AND r.predicate=?2 AND r.tx=(SELECT MAX(r2.tx) FROM triples r2 WHERE r2.subject=r.subject AND r2.predicate=r.predicate AND r2.tx<=?4) AND r.retracted=0 AND r.object_type='iri' AND EXISTS(SELECT 1 FROM triples typ WHERE typ.subject=r.object AND typ.predicate='rdf:type' AND typ.object=?5 AND typ.object_type='iri' AND typ.retracted=0 AND typ.tx=(SELECT MAX(t2.tx) FROM triples t2 WHERE t2.subject=typ.subject AND t2.predicate=typ.predicate AND t2.tx<=?4)) AND EXISTS(SELECT 1 FROM triples o WHERE o.subject=r.object AND o.predicate=?3 AND o.retracted=0 AND o.tx=(SELECT MAX(o2.tx) FROM triples o2 WHERE o2.subject=o.subject AND o2.predicate=o.predicate AND o2.tx<=?4)) ORDER BY sort {direction},r.object ASC LIMIT 1");
+    let mut top = conn.prepare_cached(&sql)?;
+    let mut projection = conn.prepare_cached("SELECT (SELECT COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT)) FROM triples p WHERE p.subject=?1 AND p.predicate=?2 AND p.object_type='literal' AND p.tx=(SELECT MAX(p2.tx) FROM triples p2 WHERE p2.subject=p.subject AND p2.predicate=p.predicate AND p2.tx<=?3) AND p.retracted=0 ORDER BY COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT)) LIMIT 1), (SELECT p.object_datatype FROM triples p WHERE p.subject=?1 AND p.predicate=?2 AND p.object_type='literal' AND p.tx=(SELECT MAX(p2.tx) FROM triples p2 WHERE p2.subject=p.subject AND p2.predicate=p.predicate AND p2.tx<=?3) AND p.retracted=0 ORDER BY COALESCE(p.object_value,CAST(p.object_integer AS TEXT),CAST(p.object_number AS TEXT)) LIMIT 1)")?;
+    let mut result = Vec::new();
+    for parent in parents {
+        let subject: Option<String> = top
+            .query_row(
+                rusqlite::params![parent, relation, order, snapshot, class],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(subject) = subject {
+            let mut values = BTreeMap::new();
+            for field in fields {
+                let (value, datatype): (Option<String>, Option<String>) = projection
+                    .query_row(rusqlite::params![subject, field.predicate, snapshot], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?;
+                if let Some(value) = value {
+                    values.insert(
+                        field.key.clone(),
+                        RelatedProjectionValue { value, datatype },
+                    );
+                }
+            }
+            result.push(RelatedProjectionRow {
+                parent_iri: parent.clone(),
+                related_entity_iri: subject,
+                fields: values,
+            });
+        }
+    }
+    result.sort_by(|a, b| {
+        a.parent_iri
+            .cmp(&b.parent_iri)
+            .then(a.related_entity_iri.cmp(&b.related_entity_iri))
+    });
+    Ok(result)
 }

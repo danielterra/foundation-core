@@ -6,10 +6,37 @@ static NEXT_PROJECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[cfg(test)]
 thread_local! { static TEST_ROUTE_LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) }; }
+#[cfg(test)]
+thread_local! { static TEST_ROUTE_EMIT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) }; }
 
 #[cfg(test)]
 mod profile_privacy_tests {
     use super::*;
+
+    #[test]
+    fn route_instrumentation_ab_same_snapshot() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../assets/schema.sql")).unwrap();
+        let parents: Vec<String> = (0..20).map(|i| format!("test:parent{i}")).collect();
+        let fields = [RelatedProjectionField { key: "value".into(), predicate: "test:value".into() }];
+        conn.execute_batch("BEGIN").unwrap();
+        let mut reference = None;
+        for round in 0..3 {
+            for enabled in [false, true] {
+                TEST_ROUTE_EMIT.with(|flag| flag.set(enabled));
+                TEST_ROUTE_LOG.with(|log| log.borrow_mut().clear());
+                let start = std::time::Instant::now();
+                for _ in 0..50 {
+                    let result = get_current_incoming_top_one(&conn, "incoming", "desc", &parents, "test:relation", "test:Class", "test:order", &fields, 0).unwrap();
+                    if let Some(previous) = &reference { assert_eq!(previous, &result); } else { reference = Some(result); }
+                }
+                eprintln!("route_ab round={round} emit={enabled} calls=50 elapsed_us={}", start.elapsed().as_micros());
+                TEST_ROUTE_LOG.with(|log| assert_eq!(log.borrow().len(), if enabled { 50 } else { 0 }));
+            }
+        }
+        TEST_ROUTE_EMIT.with(|flag| flag.set(true));
+        conn.execute_batch("ROLLBACK").unwrap();
+    }
 
     #[test]
     fn current_projection_restores_connection_state_on_success_and_error() {
@@ -1061,11 +1088,17 @@ pub fn get_current_incoming_top_one(
             }
         }
         results.sort_by(|a, b| a.parent_iri.cmp(&b.parent_iri));
+        #[cfg(test)]
+        let should_emit = TEST_ROUTE_EMIT.with(|flag| flag.get());
+        #[cfg(not(test))]
+        let should_emit = true;
+        if should_emit {
         let message = format!("[EAVTO] incoming_top_one route={} reason={} parents={} elapsed_us={}", if generation.is_some() { "index" } else { "fallback" }, reason, unique.len(), started.elapsed().as_micros());
         #[cfg(not(test))]
         crate::diagnostics::log_backend("info", &message);
         #[cfg(test)]
         TEST_ROUTE_LOG.with(|log| log.borrow_mut().push(message));
+        }
         Ok(results)
     };
     if conn.is_autocommit() {

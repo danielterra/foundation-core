@@ -810,6 +810,15 @@ mod tests {
         assert_eq!(get(&conn), "index_ready");
         assert_eq!(ordered_first_generation(&conn, "test:other", "test:Message", "test:date").unwrap().1, "rule_missing");
         conn.execute_batch("ROLLBACK").unwrap();
+        conn.execute("INSERT INTO current_links_dirty SELECT generation, 1, 'test:child' FROM current_links_manifest", []).unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        assert_eq!(get(&conn), "generation_dirty");
+        conn.execute_batch("ROLLBACK").unwrap();
+        conn.execute("DELETE FROM current_links_dirty", []).unwrap();
+        conn.execute("UPDATE current_links_manifest SET schema_cookie = schema_cookie + 1", []).unwrap();
+        conn.execute_batch("BEGIN").unwrap();
+        assert_eq!(get(&conn), "generation_incompatible");
+        conn.execute_batch("ROLLBACK").unwrap();
     }
 
     #[test]

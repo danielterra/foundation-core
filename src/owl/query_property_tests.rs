@@ -247,6 +247,46 @@ fn validate_accepts_existing_target_class() {
 }
 
 #[test]
+fn validate_rejects_unknown_properties_for_exists_operators() {
+    let mut conn = setup_test_db();
+    setup_payment_schema(&mut conn);
+
+    for operator in ["exists", "not_exists"] {
+        let unknown = QueryConfig {
+            target_class: "foundation:Payment".to_string(),
+            filters: vec![QueryFilter {
+                property_iri: "foundation:missingProperty".to_string(),
+                operator: operator.to_string(),
+                value: None,
+                value_from: None,
+                value_to: None,
+            }],
+            order_by: vec![],
+            limit: None,
+        };
+        assert!(
+            validate_query_config(&conn, &unknown).is_err(),
+            "{operator} must reject an undefined filter property"
+        );
+
+        let known = QueryConfig {
+            filters: vec![QueryFilter {
+                property_iri: "foundation:amount".to_string(),
+                operator: operator.to_string(),
+                value: None,
+                value_from: None,
+                value_to: None,
+            }],
+            ..unknown
+        };
+        assert!(
+            validate_query_config(&conn, &known).is_ok(),
+            "{operator} should accept a defined filter property"
+        );
+    }
+}
+
+#[test]
 fn evaluate_query_returns_all_when_no_filters() {
     let mut conn = setup_test_db();
     setup_payment_schema(&mut conn);

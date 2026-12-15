@@ -787,6 +787,42 @@ mod tests {
     }
 
     #[test]
+    fn latest_index_multivalued_replacement_matches_historical_fallback() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../assets/schema.sql")).unwrap();
+        let mut facts = record("t:child", "t:a", "2027-01");
+        facts.extend(record("t:tie", "t:a", "2027-01"));
+        store::assert_triples(&mut conn, &facts, "fixture").unwrap();
+        arm(&conn, &[rule()]).unwrap();
+        finish_build(&mut conn);
+        let single = query::current_snapshot_tx(&conn).unwrap();
+        store::assert_triples(&mut conn, &[iri("t:child", "test:parent", "t:a"), iri("t:child", "test:parent", "t:b")], "fixture").unwrap();
+        finish_build(&mut conn);
+        let multi = query::current_snapshot_tx(&conn).unwrap();
+        let fields = [query::RelatedProjectionField { key: "preview".into(), predicate: "test:preview".into() }];
+        let parents = ["t:a".into(), "t:b".into()];
+        let read = |conn: &Connection, snapshot| query::get_current_incoming_top_one(conn, "incoming", "desc", &parents, "test:parent", "test:Message", "test:date", &fields, snapshot).unwrap();
+        let indexed = read(&conn, multi);
+        assert_eq!(read(&conn, single).len(), 1);
+        assert_eq!(indexed.len(), 2);
+        assert_eq!(indexed[0].related_entity_iri, "t:child");
+        assert_eq!(indexed[1].related_entity_iri, "t:child");
+        conn.execute("UPDATE current_links_manifest SET state='building' WHERE id=1", []).unwrap();
+        assert_eq!(read(&conn, multi), indexed);
+        conn.execute("UPDATE current_links_manifest SET state='ready' WHERE id=1", []).unwrap();
+        store::assert_triples(&mut conn, &[iri("t:child", "test:parent", "t:b")], "fixture").unwrap();
+        finish_build(&mut conn);
+        let replaced = query::current_snapshot_tx(&conn).unwrap();
+        let after = read(&conn, replaced);
+        assert_eq!(after.len(), 2);
+        assert_eq!(after[0].related_entity_iri, "t:tie");
+        assert_eq!(after[1].related_entity_iri, "t:child");
+        assert_eq!(read(&conn, multi), indexed);
+        conn.execute("UPDATE current_links_manifest SET state='building' WHERE id=1", []).unwrap();
+        assert_eq!(read(&conn, replaced), after);
+    }
+
+    #[test]
     fn latest_index_real_worker_backfill_and_write() {
         let mut conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(include_str!("../../assets/schema.sql")).unwrap();

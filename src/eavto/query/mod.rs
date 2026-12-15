@@ -233,6 +233,86 @@ mod related_projection_tests {
     }
 
     #[test]
+    fn outgoing_top_one_keeps_read_snapshot_during_concurrent_write() {
+        use crate::eavto::snapshot::with_read_snapshot;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("projection-concurrent.sqlite");
+        let mut conn = crate::eavto::initialize_db(&path).unwrap();
+        let iri = |s: &str, p: &str, o: &str| Triple::new(s, p, Object::Iri(o.into()));
+        let literal = |s: &str, p: &str, v: &str| {
+            Triple::new(
+                s,
+                p,
+                Object::Literal {
+                    value: v.into(),
+                    datatype: Some("xsd:string".into()),
+                    language: None,
+                },
+            )
+        };
+        store::assert_triples(
+            &mut conn,
+            &[
+                iri("t:owner", "t:sender", "t:person"),
+                iri("t:person", "rdf:type", "t:Person"),
+                literal("t:person", "t:label", "before"),
+            ],
+            "test",
+        )
+        .unwrap();
+        let fields = [RelatedProjectionField {
+            key: "label".into(),
+            predicate: "t:label".into(),
+        }];
+        with_read_snapshot(&conn, |conn, snapshot| {
+            super::related_projection::FORCE_GENERIC_PROJECTION.with(|v| v.set(true));
+            let before = get_related_projection_page(
+                conn,
+                &["t:owner".into()],
+                "t:sender",
+                "outgoing",
+                "t:Person",
+                "t:label",
+                "asc",
+                &fields,
+                1,
+                snapshot,
+            )
+            .map_err(|e| e.to_string())?;
+            super::related_projection::FORCE_GENERIC_PROJECTION.with(|v| v.set(false));
+            let writer_path = path.clone();
+            std::thread::spawn(move || {
+                let mut writer = rusqlite::Connection::open(writer_path).unwrap();
+                store::assert_triples(
+                    &mut writer,
+                    &[literal("t:person", "t:label", "after")],
+                    "test",
+                )
+                .unwrap();
+            })
+            .join()
+            .unwrap();
+            let after = get_related_projection_page(
+                conn,
+                &["t:owner".into()],
+                "t:sender",
+                "outgoing",
+                "t:Person",
+                "t:label",
+                "asc",
+                &fields,
+                1,
+                snapshot,
+            )
+            .map_err(|e| e.to_string())?;
+            assert_eq!(after, before);
+            assert_eq!(after[0].fields["label"].value, "before");
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
     fn incoming_latest_projection_is_batched_bounded_and_snapshot_scoped() {
         let mut conn = setup_test_db();
         let triples = [

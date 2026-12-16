@@ -1,5 +1,6 @@
 mod action_observations;
 mod bounded_properties;
+mod bounded_literal;
 mod entity_revision;
 mod execution_history;
 mod fact_existence;
@@ -22,6 +23,7 @@ mod union_page;
 
 pub use action_observations::*;
 pub use bounded_properties::*;
+pub use bounded_literal::*;
 pub use entity_revision::*;
 pub use execution_history::*;
 pub use fact_existence::*;

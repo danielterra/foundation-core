@@ -52,10 +52,16 @@ pub struct RecordListQuery<'a> {
 
 const RECORD_CTES: &str = "
 WITH
+parent_candidates AS (
+    SELECT DISTINCT subject FROM triples
+    WHERE predicate = :parent_predicate AND object = :parent_iri
+      AND object_type = 'iri' AND retracted = 0 AND tx <= :snapshot_tx
+),
 latest_type AS (
     SELECT subject, MAX(tx) AS tx
     FROM triples
     WHERE predicate = :type_predicate AND tx <= :snapshot_tx
+      AND (:parent_iri IS NULL OR subject IN (SELECT subject FROM parent_candidates))
     GROUP BY subject
 ),
 creation AS (
@@ -66,6 +72,7 @@ creation AS (
       AND object_type = 'iri'
       AND retracted = 0
       AND tx <= :snapshot_tx
+      AND (:parent_iri IS NULL OR subject IN (SELECT subject FROM parent_candidates))
     GROUP BY subject
 ),
 members AS (
@@ -84,6 +91,7 @@ latest_parent AS (
     SELECT subject, MAX(tx) AS tx
     FROM triples
     WHERE predicate = :parent_predicate AND tx <= :snapshot_tx
+      AND (:parent_iri IS NULL OR subject IN (SELECT subject FROM parent_candidates))
     GROUP BY subject
 ),
 parents AS (
@@ -101,6 +109,7 @@ latest_state AS (
     SELECT subject, MAX(tx) AS tx
     FROM triples
     WHERE predicate = :state_predicate AND tx <= :snapshot_tx
+      AND (:parent_iri IS NULL OR subject IN (SELECT subject FROM parent_candidates))
     GROUP BY subject
 ),
 states AS (
@@ -585,6 +594,27 @@ mod tests {
             }]
         );
         assert_eq!(frozen.state_groups.len(), 1);
+    }
+
+    #[test]
+    fn source_candidate_filter_preserves_moves_retractions_and_snapshots() {
+        let mut conn = setup_test_db();
+        let before = add_record(&mut conn, "test:A", "test:Open");
+        add_record(&mut conn, "test:B", "test:Closed");
+        store::assert_triples(&mut conn, &[
+            Triple::new("test:A", PARENT, Object::Iri("test:OtherRoot".into())),
+        ], "test").unwrap();
+        let current = list_records_page(&conn, query(None, None, 10)).unwrap();
+        assert_eq!(current.items.iter().map(|i| i.iri.as_str()).collect::<Vec<_>>(), vec!["test:B"]);
+        let frozen = list_records_page(&conn, query(Some(before), None, 10)).unwrap();
+        assert_eq!(frozen.items[0].iri, "test:A");
+        assert_eq!(frozen.state_groups, vec![RecordStateGroup { state_iri: Some("test:Open".into()), count: 1 }]);
+        store::retract_triples(&mut conn, &[
+            Triple::new("test:B", PARENT, Object::Iri(ROOT.into())),
+        ], "test").unwrap();
+        let retracted = list_records_page(&conn, query(None, None, 10)).unwrap();
+        assert!(retracted.items.is_empty());
+        assert!(retracted.state_groups.is_empty());
     }
 
     #[test]

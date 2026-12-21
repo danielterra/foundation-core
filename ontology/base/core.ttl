@@ -3673,7 +3673,7 @@ foundation:DataSource foundation:allowedStatus foundation:Status_1781300928524 .
 foundation:DataSource foundation:allowedStatus foundation:Status_1781300928559 .
 foundation:DataSource foundation:hasIcon foundation:icon-material-symbols-name-cloud_download .
 foundation:DataSource rdf:type owl:Class .
-foundation:DataSource rdfs:comment "Configuration for an external data source that is pulled into the ontology via the ELT pipeline. Each DataSource has a connector, credentials, a sync schedule, a target namespace for deterministic IRIs, and references the extract and transform Automations."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:DataSource rdfs:comment "Configuration for a source integrated through the Data Sync pipeline. Each source defines its transport, account-scoped identity where applicable, and transform Automation. External connectors, credentials, and schedules are used only when the selected transport requires them; an integrated-library source can deliver events directly."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:DataSource rdfs:label "Data Source"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:DataSource rdfs:subClassOf foundation:AbstractContinuant .
 foundation:Department foundation:hasIcon foundation:icon-material-symbols-name-domain .
@@ -13440,6 +13440,11 @@ foundation:transformAutomation rdfs:comment "The Automation (CodeTask Rhai) that
 foundation:transformAutomation rdfs:domain foundation:DataSource .
 foundation:transformAutomation rdfs:label "Transform Automation"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:transformAutomation rdfs:range foundation:Automation .
+foundation:transformTriggerMode rdf:type owl:DatatypeProperty .
+foundation:transformTriggerMode rdfs:comment "How a DataSource starts its transform Automation: 'after_event' for each durably staged event (coalesced while a run is active), 'after_extract' for the existing HTTP extract cycle, or 'manual' for explicit runs only."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:transformTriggerMode rdfs:domain foundation:DataSource .
+foundation:transformTriggerMode rdfs:label "Transform Trigger Mode"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:transformTriggerMode rdfs:range xsd:string .
 foundation:transformError rdf:type owl:DatatypeProperty .
 foundation:transformError rdfs:comment "Error message from the last failed transform attempt. Raw payload remains intact."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:transformError rdfs:domain foundation:RawDataRecord .
@@ -13458,7 +13463,7 @@ foundation:transmittedVia rdfs:label "Transmitido Via"^^<http://www.w3.org/2000/
 foundation:transmittedVia rdfs:range foundation:CommunicationMedium .
 foundation:transmittedVia rdfs:seeAlso "\nExample:\n  :msg1 foundation:transmittedVia :foundationChatInterface .\n  :msg2 foundation:transmittedVia :whatsappFamilyGroup .\n  :msg3 foundation:transmittedVia :gmailService .\n  :msg4 foundation:transmittedVia :postalService .\n\nWhere:\n  :foundationChatInterface rdf:type foundation:Application .\n  :whatsappFamilyGroup rdf:type foundation:CommunicationMedium .\n  :gmailService rdf:type foundation:Service .\n  :postalService rdf:type foundation:Service .\n"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:transportKind rdf:type owl:DatatypeProperty .
-foundation:transportKind rdfs:comment "Transport mechanism: 'request' (HTTP pull), 'socket' (WebSocket push). This US implements 'request'."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:transportKind rdfs:comment "Transport mechanism: 'request' (HTTP pull), 'socket' (WebSocket push), or 'integrated_library' (an in-process library connection)."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:transportKind rdfs:domain foundation:DataSource .
 foundation:transportKind rdfs:label "Transport Kind"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:transportKind rdfs:range xsd:string .
@@ -60789,3 +60794,302 @@ xsd:time foundation:lastUpdatedAt "2026-03-04T04:10:31Z"^^<http://www.w3.org/200
 xsd:time rdf:type rdfs:Datatype .
 xsd:time rdfs:comment "The time datatype."^^<http://www.w3.org/2001/XMLSchema#string> .
 xsd:time rdfs:label "time"^^<http://www.w3.org/2001/XMLSchema#string> .
+
+foundation:Automation_1797820381567 rdf:type foundation:Automation .
+foundation:Automation_1797820381567 rdfs:label "Data Sync WhatsApp: tratar evento — candidato" .
+foundation:Automation_1797820381567 foundation:controlClass foundation:DataSyncTransformExecution .
+foundation:Automation_1797820381567 foundation:hasStatus foundation:Pending .
+foundation:Automation_1797820381567 foundation:inputClass foundation:RawDataRecord .
+foundation:automation_StartEvent_1797820405931 rdf:type foundation:automation_StartEvent .
+foundation:automation_StartEvent_1797820405931 rdfs:label "Início" .
+foundation:automation_StartEvent_1797820405931 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_StartEvent_1797820405931 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820405962 rdf:type foundation:automation_CodeTask .
+foundation:automation_CodeTask_1797820405962 rdfs:label "Registrar RAW selecionado" .
+foundation:automation_CodeTask_1797820405962 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_CodeTask_1797820405962 foundation:outputProperty foundation:selectedDataSyncRawRecord .
+foundation:automation_CodeTask_1797820405962 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820405962 foundation:script "ctx_get(\"inputIRIs\")"^^xsd:string .
+foundation:automation_CodeTask_1797820406011 rdf:type foundation:automation_CodeTask .
+foundation:automation_CodeTask_1797820406011 rdfs:label "Normalizar metadados" .
+foundation:automation_CodeTask_1797820406011 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_CodeTask_1797820406011 foundation:outputProperty foundation:dataSyncNormalizedEventMetadata .
+foundation:automation_CodeTask_1797820406011 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820406011 foundation:script "fn str(v) { if v == () { return \"\"; } v.to_string() }\nfn jid(v) {\n    if v == () { return \"\"; }\n    if v.type_of() == \"string\" { return v; }\n    if v[\"user\"] != () && v[\"server\"] != () { return v[\"user\"].to_string() + \"@\" + v[\"server\"].to_string(); }\n    \"\"\n}\nfn payload_kind(m) {\n    if m[\"conversation\"] != () { return \"text\"; }\n    if m[\"extended_text_message\"] != () { return \"text\"; }\n    if m[\"image_message\"] != () { return \"image\"; }\n    if m[\"video_message\"] != () { return \"video\"; }\n    if m[\"ptv_message\"] != () { return \"video\"; }\n    if m[\"audio_sticker_message\"] != () { return \"mixed\"; }\n    if m[\"audio_message\"] != () { return \"audio\"; }\n    if m[\"document_message\"] != () { return \"file\"; }\n    if m[\"lottie_sticker_message\"] != () || m[\"sticker_message\"] != () { return \"image\"; }\n    if m[\"reaction_message\"] != () { return \"reaction\"; }\n    if m[\"protocol_message\"] != () { return \"protocol\"; }\n    if m[\"poll_creation_message\"] != () || m[\"poll_update_message\"] != () { return \"poll\"; }\n    \"\"\n}\nlet raw_iri = ctx_get(\"inputIRIs\");\n    let inspected = parse_json(mcp(\"datasync_inspect_raw\", to_json(#{\"raw_record_iri\":raw_iri})));\n    if !inspected[\"success\"] { throw inspected[\"error\"]; }\n    let raw = inspected[\"result\"];\n    let ds = str(raw[\"data_source_iri\"]);\n    if ds == \"\" { throw \"RawDataRecord DataSource is missing\"; }\n    let source_ref = str(raw[\"raw_source_ref\"]);\n    let envelope = parse_json(str(raw[\"raw_payload\"]));\n    let chat = \"\";\n    let peer_key = \"\";\n    let event_id = \"\";\n    let from_me = false;\n    let sender_key = \"\";\n    let display = \"\";\n    let msg = ();\n    let timestamp = 0;\n    let is_status = source_ref == \"whatsapp-history-status\";\n    if source_ref == \"whatsapp-live\" {\n        let info = envelope[\"info\"];\n        chat = jid(info[\"source\"][\"chat\"]);\n        sender_key = jid(info[\"source\"][\"sender\"]);\n        from_me = info[\"source\"][\"is_from_me\"] == true;\n        event_id = str(info[\"id\"]);\n        display = str(info[\"push_name\"]);\n        msg = envelope[\"message\"];\n        if info[\"timestamp\"] != () { timestamp = info[\"timestamp\"].to_int() * 1000; }\n    } else if source_ref == \"whatsapp-history-message\" {\n        let history = envelope[\"history_message\"];\n        let web = history[\"message\"];\n        let key = web[\"key\"];\n        chat = jid(key[\"remote_jid\"]);\n        sender_key = jid(key[\"participant\"]);\n        if sender_key == \"\" { sender_key = chat; }\n        from_me = key[\"from_me\"] == true;\n        event_id = str(key[\"id\"]);\n        display = str(history[\"push_name\"]);\n        if chat == \"\" { chat = jid(envelope[\"conversation\"][\"id\"]); }\n        msg = web[\"message\"];\n        if web[\"message_timestamp\"] != () { timestamp = web[\"message_timestamp\"].to_int() * 1000; }\n    } else if is_status {\n        let status = envelope[\"status\"];\n        let key = status[\"key\"];\n        chat = \"whatsapp-status\";\n        sender_key = jid(key[\"participant\"]);\n        if sender_key == \"\" { sender_key = jid(key[\"remote_jid\"]); }\n        from_me = key[\"from_me\"] == true;\n        event_id = str(key[\"id\"]);\n        display = str(status[\"push_name\"]);\n        msg = status[\"message\"];\n        if status[\"message_timestamp\"] != () { timestamp = status[\"message_timestamp\"].to_int() * 1000; }\n    } else {\n        return to_json(#{\"raw\":raw_iri,\"source\":ds,\"kind\":\"unsupported\",\"reason\":\"unsupported:event_source_ref\"});\n    }\n    if msg == () { return to_json(#{\"raw\":raw_iri,\"source\":ds,\"kind\":\"unsupported\",\"reason\":\"unsupported:message_payload_missing\"}); }\n    let kind = payload_kind(msg);\n    if chat == \"\" || event_id == \"\" || kind == \"\" || sender_key == \"\" {\n        return to_json(#{\"raw\":raw_iri,\"source\":ds,\"kind\":\"unsupported\",\"reason\":\"unsupported:incomplete_message_identity_or_type\"});\n    }\nreturn to_json(#{\"raw\":raw_iri,\"source\":ds,\"source_ref\":source_ref,\"kind\":kind,\"chat\":chat,\"event_id\":event_id,\"from_me\":from_me,\"sender\":sender_key,\"timestamp\":timestamp,\"is_status\":is_status});\n\n"^^xsd:string .
+foundation:automation_CodeTask_1797820406075 rdf:type foundation:automation_CodeTask .
+foundation:automation_CodeTask_1797820406075 rdfs:label "Classificar evento" .
+foundation:automation_CodeTask_1797820406075 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_CodeTask_1797820406075 foundation:outputProperty foundation:dataSyncEventKind .
+foundation:automation_CodeTask_1797820406075 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820406075 foundation:script "let encoded = owl_get_one(ctx_get(\"self\"), \"foundation:dataSyncNormalizedEventMetadata\");\nif encoded == \"\" { throw \"Data Sync normalized metadata is missing\"; }\nlet meta = parse_json(encoded);\nlet kind = meta[\"kind\"];\nif kind == () || kind == \"\" { throw \"Data Sync normalized event kind is missing\"; }\nif kind == \"protocol\" || kind == \"reaction\" { return kind; }\nif kind == \"text\" || kind == \"image\" || kind == \"video\" || kind == \"audio\" || kind == \"file\" || kind == \"mixed\" { return \"message\"; }\nreturn \"unsupported\";\n\n"^^xsd:string .
+foundation:automation_Gateway_1797820406138 rdf:type foundation:automation_Gateway .
+foundation:automation_Gateway_1797820406138 rdfs:label "Direcionar por categoria" .
+foundation:automation_Gateway_1797820406138 foundation:defaultFlow foundation:automation_SequenceFlow_1797820422625 .
+foundation:automation_Gateway_1797820406138 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_Gateway_1797820406138 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820406169 rdf:type foundation:automation_CodeTask .
+foundation:automation_CodeTask_1797820406169 rdfs:label "Materializar mensagem ou mídia" .
+foundation:automation_CodeTask_1797820406169 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_CodeTask_1797820406169 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820406169 foundation:script "fn str(v) { if v == () { return \"\"; } v.to_string() }\nfn message_text(m) {\n    if m[\"conversation\"] != () { return m[\"conversation\"]; }\n    if m[\"extended_text_message\"] != () && m[\"extended_text_message\"][\"text\"] != () { return m[\"extended_text_message\"][\"text\"]; }\n    if m[\"image_message\"] != () && m[\"image_message\"][\"caption\"] != () { return m[\"image_message\"][\"caption\"]; }\n    if m[\"video_message\"] != () && m[\"video_message\"][\"caption\"] != () { return m[\"video_message\"][\"caption\"]; }\n    if m[\"document_message\"] != () && m[\"document_message\"][\"caption\"] != () { return m[\"document_message\"][\"caption\"]; }\n    \"\"\n}\nfn person_iri(ds, key) { \"foundation:DataSyncPerson_\" + sha256_hex(ds + \"|\" + key) }\nfn person_entity(ds, key, display, role) {\n    let iri = person_iri(ds, key);\n    let name = display;\n    if name == \"\" { name = role; }\n    #{\"class_iri\":\"foundation:Person\", \"external_id\":\"participant|\" + key, \"target_iri\":iri,\n      \"properties\":#{\"label\":name, \"foundation:name\":name, \"foundation:hasStatus\":\"foundation:Status_1797789231006\"}}\n}\nfn message_external_id(ds, chat, id, actor, from_me) {\n    \"message|\" + sha256_hex(ds) + \"|\" + chat + \"|\" + id + \"|\" + actor + \"|\" + from_me.to_string()\n}\nfn account_person_key() { \"whatsapp-account\" }\nfn report_raw_error(ds, raw_iri, reason) {\n    let result = parse_json(mcp(\"datasync_mark_raw_error\", to_json(#{\"data_source_iri\":ds,\"raw_record_iri\":raw_iri,\"reason\":reason})));\n    if !result[\"success\"] { throw result[\"error\"]; }\n}\nlet control = ctx_get(\"self\");\nlet encoded = owl_get_one(control, \"foundation:dataSyncNormalizedEventMetadata\");\nif encoded == \"\" { throw \"Data Sync normalized metadata is missing\"; }\nlet meta = parse_json(encoded);\nlet raw_iri = str(meta[\"raw\"]);\nlet ds = str(meta[\"source\"]);\nlet source_ref = str(meta[\"source_ref\"]);\nlet kind = str(meta[\"kind\"]);\nlet chat = str(meta[\"chat\"]);\nlet event_id = str(meta[\"event_id\"]);\nlet from_me = meta[\"from_me\"] == true;\nlet sender_key = str(meta[\"sender\"]);\nlet timestamp = meta[\"timestamp\"];\nlet is_status = meta[\"is_status\"] == true;\nif raw_iri == \"\" || ds == \"\" || chat == \"\" || event_id == \"\" || sender_key == \"\" { throw \"Data Sync normalized message identity is incomplete\"; }\nif kind != \"text\" && kind != \"image\" && kind != \"video\" && kind != \"audio\" && kind != \"file\" && kind != \"mixed\" { throw \"Data Sync message handler received an unsupported kind\"; }\nlet inspected = parse_json(mcp(\"datasync_inspect_raw\", to_json(#{\"raw_record_iri\":raw_iri})));\nif !inspected[\"success\"] { throw inspected[\"error\"]; }\nlet raw = inspected[\"result\"];\nif str(raw[\"data_source_iri\"]) != ds { throw \"RawDataRecord DataSource does not match normalized metadata\"; }\nlet envelope = parse_json(str(raw[\"raw_payload\"]));\nlet msg = ();\nlet display = \"\";\nif source_ref == \"whatsapp-live\" { msg = envelope[\"message\"]; display = str(envelope[\"info\"][\"push_name\"]); }\nelse if source_ref == \"whatsapp-history-message\" { msg = envelope[\"history_message\"][\"message\"][\"message\"]; display = str(envelope[\"history_message\"][\"push_name\"]); }\nelse if source_ref == \"whatsapp-history-status\" { msg = envelope[\"status\"][\"message\"]; display = str(envelope[\"status\"][\"push_name\"]); }\nelse { throw \"Data Sync normalized source is unsupported\"; }\nif msg == () { report_raw_error(ds, raw_iri, \"unsupported:message_payload_missing\"); return raw_iri; }\nlet account_key = account_person_key();\nlet account_iri = person_iri(ds, account_key);\nlet actor_key = if from_me { account_key } else { sender_key };\nlet group_chat = chat.ends_with(\"@g.us\");\nlet peer_key = if is_status || group_chat { sender_key } else if from_me { chat } else { sender_key };\nlet peer_iri = person_iri(ds, peer_key);\nlet content = message_text(msg);\n    let file_iris = [];\n    let needs_media = kind == \"image\" || kind == \"video\" || kind == \"audio\" || kind == \"file\" || kind == \"mixed\";\n    let media_error = \"\";\n    if needs_media {\n        let media = parse_json(mcp(\"datasync_materialize_attachment\", to_json(#{\"data_source_iri\":ds,\"raw_record_iri\":raw_iri})));\n        if !media[\"success\"] { media_error = str(media[\"error\"]); }\n        else { file_iris = media[\"result\"][\"file_iris\"]; if file_iris.len() == 0 { media_error = \"media_file_iri_missing\"; } }\n    }\n    let conversation_external = \"conversation|\" + sha256_hex(ds) + \"|\" + chat;\n    let conversation_iri = \"foundation:Conversation_\" + sha256_hex(ds + \"|\" + chat);\n    let sender_iri = if from_me { account_iri } else { person_iri(ds, sender_key) };\n    let receiver_iri = if from_me { peer_iri } else { account_iri };\n    if timestamp <= 0 {\n        report_raw_error(ds, raw_iri, \"unsupported:message_timestamp_missing\");\n        return raw_iri;\n    }\n    let people = [person_entity(ds, account_key, \"Conta WhatsApp\", \"Conta WhatsApp\")];\n    if !from_me {\n        people.push(person_entity(ds, sender_key, display, \"Participante WhatsApp\"));\n    } else if !group_chat && !is_status {\n        people.push(person_entity(ds, peer_key, \"\", \"Contato WhatsApp\"));\n    }\n    let message_external = message_external_id(ds, chat, event_id, actor_key, from_me);\n    let message_type = if is_status { \"status\" } else { kind };\n    let message_status = if media_error == \"\" { \"foundation:Completed\" } else { \"foundation:Pending\" };\n    let message_props = #{\"label\":content,\"foundation:hasStatus\":message_status,\n        \"foundation:sender\":#{\"@iri\":sender_iri},\n        \"foundation:messageType\":message_type,\n        \"foundation:partOfConversation\":#{\"@entity\":#{\"class_iri\":\"foundation:Conversation\",\"external_id\":conversation_external}},\n        \"foundation:modifiedAt\":#{\"@value\":timestamp,\"@type\":\"xsd:dateTime\"}};\n    if is_status {\n        if !from_me { message_props[\"foundation:receiver\"] = #{\"@iri\":account_iri}; }\n    } else if !group_chat || !from_me {\n        message_props[\"foundation:receiver\"] = #{\"@iri\":receiver_iri};\n    }\n    if content != \"\" { message_props[\"foundation:content\"] = content; }\n    if timestamp > 0 { message_props[\"foundation:sentAt\"] = #{\"@value\":timestamp,\"@type\":\"xsd:dateTime\"}; }\n    if file_iris.len() > 0 {\n        let attachments = [];\n        for file_iri in file_iris { attachments.push(#{\"@iri\":file_iri}); }\n        message_props[\"foundation:attachments\"] = attachments;\n    }\n    let participants = [#{\"@iri\":account_iri}];\n    if !from_me || (!group_chat && !is_status) { participants.push(#{\"@iri\":peer_iri}); }\n    let conversation_label = if is_status { \"WhatsApp Status\" } else if group_chat { chat } else { display };\n    let conversation_props = #{\"label\":conversation_label,\"foundation:hasStatus\":\"foundation:Status_1773183515321\",\n        \"foundation:hasParticipant\":participants};\n    if !group_chat && !is_status {\n        conversation_props[\"foundation:conversationDirectPeer\"] = #{\"@iri\":peer_iri};\n    }\n    let conversation_entity = #{\"class_iri\":\"foundation:Conversation\",\"external_id\":conversation_external,\"properties\":conversation_props};\n    if !group_chat && !is_status {\n        conversation_entity[\"resolve_unique\"] = #{\"property_iri\":\"foundation:conversationDirectPeer\",\"value\":#{\"@iri\":peer_iri},\n            \"create_iri\":\"foundation:Conversation_\" + sha256_hex(peer_iri),\"require_single_value\":true};\n    }\n    let entities = people;\n    entities.push(conversation_entity);\n    entities.push(#{\"class_iri\":\"foundation:Message\",\"external_id\":message_external,\"properties\":message_props});\n    let upsert_args = #{\"data_source_iri\":ds,\"raw_record_iri\":raw_iri,\"entities\":entities};\n    if media_error != \"\" { upsert_args[\"complete_raw\"] = false; }\n    let result = parse_json(mcp(\"datasync_upsert_item\", to_json(upsert_args)));\n    if !result[\"success\"] { throw result[\"error\"]; }\n    if media_error != \"\" { report_raw_error(ds, raw_iri, \"deferred_dependency:\" + media_error); }\nreturn raw_iri;\n\n"^^xsd:string .
+foundation:automation_CodeTask_1797820406219 rdf:type foundation:automation_CodeTask .
+foundation:automation_CodeTask_1797820406219 rdfs:label "Materializar reação" .
+foundation:automation_CodeTask_1797820406219 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_CodeTask_1797820406219 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820406219 foundation:script "fn jid(v) {\n    if v == () { return \"\"; }\n    if v.type_of() == \"string\" { return v; }\n    if v[\"user\"] != () && v[\"server\"] != () { return v[\"user\"].to_string() + \"@\" + v[\"server\"].to_string(); }\n    \"\"\n}\nfn str(v) { if v == () { return \"\"; } v.to_string() }\nfn message_text(m) {\n    if m[\"conversation\"] != () { return m[\"conversation\"]; }\n    if m[\"extended_text_message\"] != () && m[\"extended_text_message\"][\"text\"] != () { return m[\"extended_text_message\"][\"text\"]; }\n    if m[\"image_message\"] != () && m[\"image_message\"][\"caption\"] != () { return m[\"image_message\"][\"caption\"]; }\n    if m[\"video_message\"] != () && m[\"video_message\"][\"caption\"] != () { return m[\"video_message\"][\"caption\"]; }\n    if m[\"document_message\"] != () && m[\"document_message\"][\"caption\"] != () { return m[\"document_message\"][\"caption\"]; }\n    \"\"\n}\nfn person_iri(ds, key) { \"foundation:DataSyncPerson_\" + sha256_hex(ds + \"|\" + key) }\nfn person_entity(ds, key, display, role) {\n    let iri = person_iri(ds, key);\n    let name = display;\n    if name == \"\" { name = role; }\n    #{\"class_iri\":\"foundation:Person\", \"external_id\":\"participant|\" + key, \"target_iri\":iri,\n      \"properties\":#{\"label\":name, \"foundation:name\":name, \"foundation:hasStatus\":\"foundation:Status_1797789231006\"}}\n}\nfn message_external_id(ds, chat, id, actor, from_me) {\n    \"message|\" + sha256_hex(ds) + \"|\" + chat + \"|\" + id + \"|\" + actor + \"|\" + from_me.to_string()\n}\nfn account_person_key() { \"whatsapp-account\" }\nfn report_raw_error(ds, raw_iri, reason) {\n    let result = parse_json(mcp(\"datasync_mark_raw_error\", to_json(#{\"data_source_iri\":ds,\"raw_record_iri\":raw_iri,\"reason\":reason})));\n    if !result[\"success\"] { throw result[\"error\"]; }\n}\nlet control = ctx_get(\"self\");\nlet encoded = owl_get_one(control, \"foundation:dataSyncNormalizedEventMetadata\");\nif encoded == \"\" { throw \"Data Sync normalized metadata is missing\"; }\nlet meta = parse_json(encoded);\nlet raw_iri = str(meta[\"raw\"]);\nlet ds = str(meta[\"source\"]);\nlet source_ref = str(meta[\"source_ref\"]);\nlet kind = str(meta[\"kind\"]);\nlet chat = str(meta[\"chat\"]);\nlet event_id = str(meta[\"event_id\"]);\nlet from_me = meta[\"from_me\"] == true;\nlet sender_key = str(meta[\"sender\"]);\nlet timestamp = meta[\"timestamp\"];\nlet is_status = meta[\"is_status\"] == true;\nif raw_iri == \"\" || ds == \"\" || chat == \"\" || event_id == \"\" || sender_key == \"\" { throw \"Data Sync normalized message identity is incomplete\"; }\nif kind != \"reaction\" { throw \"Data Sync reaction handler received an unsupported kind\"; }\nlet inspected = parse_json(mcp(\"datasync_inspect_raw\", to_json(#{\"raw_record_iri\":raw_iri})));\nif !inspected[\"success\"] { throw inspected[\"error\"]; }\nlet raw = inspected[\"result\"];\nif str(raw[\"data_source_iri\"]) != ds { throw \"RawDataRecord DataSource does not match normalized metadata\"; }\nlet envelope = parse_json(str(raw[\"raw_payload\"]));\nlet msg = ();\nlet display = \"\";\nif source_ref == \"whatsapp-live\" { msg = envelope[\"message\"]; display = str(envelope[\"info\"][\"push_name\"]); }\nelse if source_ref == \"whatsapp-history-message\" { msg = envelope[\"history_message\"][\"message\"][\"message\"]; display = str(envelope[\"history_message\"][\"push_name\"]); }\nelse if source_ref == \"whatsapp-history-status\" { msg = envelope[\"status\"][\"message\"]; display = str(envelope[\"status\"][\"push_name\"]); }\nelse { throw \"Data Sync normalized source is unsupported\"; }\nif msg == () { report_raw_error(ds, raw_iri, \"unsupported:message_payload_missing\"); return raw_iri; }\nlet account_key = account_person_key();\nlet account_iri = person_iri(ds, account_key);\nlet actor_key = if from_me { account_key } else { sender_key };\nlet group_chat = chat.ends_with(\"@g.us\");\nlet peer_key = if is_status || group_chat { sender_key } else if from_me { chat } else { sender_key };\nlet peer_iri = person_iri(ds, peer_key);\nlet content = message_text(msg);\n\nlet actor_iri = person_iri(ds, actor_key);\n        let reaction = msg[\"reaction_message\"];\n        let target_key = reaction[\"key\"];\n        let target_chat = jid(target_key[\"remote_jid\"]);\n        let target_id = str(target_key[\"id\"]);\n        let target_sender = jid(target_key[\"participant\"]);\n        if target_sender == \"\" && !target_chat.ends_with(\"@g.us\") { target_sender = target_chat; }\n        let target_from_me = target_key[\"from_me\"] == true;\n        if target_chat == \"\" || target_id == \"\" || target_sender == \"\" {\n            report_raw_error(ds, raw_iri, \"unsupported:reaction_target_identity_incomplete\");\n            return raw_iri;\n        }\n        let target_actor = if target_from_me { account_key } else { target_sender };\n        let target_external = message_external_id(ds, target_chat, target_id, target_actor, target_from_me);\n        let lookup = parse_json(mcp(\"datasync_lookup_sync_target\", to_json(#{\"data_source_iri\":ds,\"external_id\":target_external})));\n        if !lookup[\"success\"] { throw lookup[\"error\"]; }\n        if lookup[\"result\"][\"found\"] != true {\n            report_raw_error(ds, raw_iri, \"deferred_dependency:reaction_target_not_imported\");\n            return raw_iri;\n        }\n        let emoji = str(reaction[\"text\"]);\n        let reaction_external = \"reaction|\" + target_external + \"|\" + actor_key;\n        let reaction_props = #{\"label\":emoji,\"foundation:hasStatus\":\"foundation:Status_1773183515321\",\n            \"foundation:reactionMessage\":#{\"@iri\":lookup[\"result\"][\"entity_iri\"]},\n            \"foundation:reactionActor\":#{\"@iri\":actor_iri},\"foundation:reactionEmoji\":emoji,\n            \"foundation:reactionActive\":emoji != \"\"};\n        if reaction[\"sender_timestamp_ms\"] != () { reaction_props[\"foundation:reactionStateObservedAt\"] = #{\"@value\":reaction[\"sender_timestamp_ms\"],\"@type\":\"xsd:dateTime\"}; }\n        let entities = [person_entity(ds, actor_key, display, \"Participante WhatsApp\"), #{\"class_iri\":\"foundation:MessageReaction\",\"external_id\":reaction_external,\"properties\":reaction_props}];\n        let result = parse_json(mcp(\"datasync_upsert_item\", to_json(#{\"data_source_iri\":ds,\"raw_record_iri\":raw_iri,\"entities\":entities})));\n        if !result[\"success\"] { throw result[\"error\"]; }\n        \n        return raw_iri;\nreturn raw_iri;\n\n"^^xsd:string .
+foundation:automation_CodeTask_1797820406261 rdf:type foundation:automation_CodeTask .
+foundation:automation_CodeTask_1797820406261 rdfs:label "Processar protocolo" .
+foundation:automation_CodeTask_1797820406261 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_CodeTask_1797820406261 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820406261 foundation:script "fn jid(v) {\n    if v == () { return \"\"; }\n    if v.type_of() == \"string\" { return v; }\n    if v[\"user\"] != () && v[\"server\"] != () { return v[\"user\"].to_string() + \"@\" + v[\"server\"].to_string(); }\n    \"\"\n}\nfn str(v) { if v == () { return \"\"; } v.to_string() }\nfn message_text(m) {\n    if m[\"conversation\"] != () { return m[\"conversation\"]; }\n    if m[\"extended_text_message\"] != () && m[\"extended_text_message\"][\"text\"] != () { return m[\"extended_text_message\"][\"text\"]; }\n    if m[\"image_message\"] != () && m[\"image_message\"][\"caption\"] != () { return m[\"image_message\"][\"caption\"]; }\n    if m[\"video_message\"] != () && m[\"video_message\"][\"caption\"] != () { return m[\"video_message\"][\"caption\"]; }\n    if m[\"document_message\"] != () && m[\"document_message\"][\"caption\"] != () { return m[\"document_message\"][\"caption\"]; }\n    \"\"\n}\nfn person_iri(ds, key) { \"foundation:DataSyncPerson_\" + sha256_hex(ds + \"|\" + key) }\nfn person_entity(ds, key, display, role) {\n    let iri = person_iri(ds, key);\n    let name = display;\n    if name == \"\" { name = role; }\n    #{\"class_iri\":\"foundation:Person\", \"external_id\":\"participant|\" + key, \"target_iri\":iri,\n      \"properties\":#{\"label\":name, \"foundation:name\":name, \"foundation:hasStatus\":\"foundation:Status_1797789231006\"}}\n}\nfn message_external_id(ds, chat, id, actor, from_me) {\n    \"message|\" + sha256_hex(ds) + \"|\" + chat + \"|\" + id + \"|\" + actor + \"|\" + from_me.to_string()\n}\nfn account_person_key() { \"whatsapp-account\" }\nfn report_raw_error(ds, raw_iri, reason) {\n    let result = parse_json(mcp(\"datasync_mark_raw_error\", to_json(#{\"data_source_iri\":ds,\"raw_record_iri\":raw_iri,\"reason\":reason})));\n    if !result[\"success\"] { throw result[\"error\"]; }\n}\nlet control = ctx_get(\"self\");\nlet encoded = owl_get_one(control, \"foundation:dataSyncNormalizedEventMetadata\");\nif encoded == \"\" { throw \"Data Sync normalized metadata is missing\"; }\nlet meta = parse_json(encoded);\nlet raw_iri = str(meta[\"raw\"]);\nlet ds = str(meta[\"source\"]);\nlet source_ref = str(meta[\"source_ref\"]);\nlet kind = str(meta[\"kind\"]);\nlet chat = str(meta[\"chat\"]);\nlet event_id = str(meta[\"event_id\"]);\nlet from_me = meta[\"from_me\"] == true;\nlet sender_key = str(meta[\"sender\"]);\nlet timestamp = meta[\"timestamp\"];\nlet is_status = meta[\"is_status\"] == true;\nif raw_iri == \"\" || ds == \"\" || chat == \"\" || event_id == \"\" || sender_key == \"\" { throw \"Data Sync normalized message identity is incomplete\"; }\nif kind != \"protocol\" { throw \"Data Sync protocol handler received an unsupported kind\"; }\nlet inspected = parse_json(mcp(\"datasync_inspect_raw\", to_json(#{\"raw_record_iri\":raw_iri})));\nif !inspected[\"success\"] { throw inspected[\"error\"]; }\nlet raw = inspected[\"result\"];\nif str(raw[\"data_source_iri\"]) != ds { throw \"RawDataRecord DataSource does not match normalized metadata\"; }\nlet envelope = parse_json(str(raw[\"raw_payload\"]));\nlet msg = ();\nlet display = \"\";\nif source_ref == \"whatsapp-live\" { msg = envelope[\"message\"]; display = str(envelope[\"info\"][\"push_name\"]); }\nelse if source_ref == \"whatsapp-history-message\" { msg = envelope[\"history_message\"][\"message\"][\"message\"]; display = str(envelope[\"history_message\"][\"push_name\"]); }\nelse if source_ref == \"whatsapp-history-status\" { msg = envelope[\"status\"][\"message\"]; display = str(envelope[\"status\"][\"push_name\"]); }\nelse { throw \"Data Sync normalized source is unsupported\"; }\nif msg == () { report_raw_error(ds, raw_iri, \"unsupported:message_payload_missing\"); return raw_iri; }\nlet account_key = account_person_key();\nlet account_iri = person_iri(ds, account_key);\nlet actor_key = if from_me { account_key } else { sender_key };\nlet group_chat = chat.ends_with(\"@g.us\");\nlet peer_key = if is_status || group_chat { sender_key } else if from_me { chat } else { sender_key };\nlet peer_iri = person_iri(ds, peer_key);\nlet content = message_text(msg);\n\nlet actor_iri = person_iri(ds, actor_key);\n        let protocol = msg[\"protocol_message\"];\n        let target_key = protocol[\"key\"];\n        if target_key == () { report_raw_error(ds, raw_iri, \"unsupported:protocol_target_key_missing\"); return raw_iri; }\n        let target_chat = jid(target_key[\"remote_jid\"]);\n        let target_id = str(target_key[\"id\"]);\n        let target_sender = jid(target_key[\"participant\"]);\n        if target_sender == \"\" { target_sender = target_chat; }\n        let target_from_me = target_key[\"from_me\"] == true;\n        let target_actor = if target_from_me { account_key } else { target_sender };\n        let target_external = message_external_id(ds, target_chat, target_id, target_actor, target_from_me);\n        let lookup = parse_json(mcp(\"datasync_lookup_sync_target\", to_json(#{\"data_source_iri\":ds,\"external_id\":target_external})));\n        if !lookup[\"success\"] { throw lookup[\"error\"]; }\n        if lookup[\"result\"][\"found\"] != true {\n            report_raw_error(ds, raw_iri, \"deferred_dependency:message_target_not_imported\");\n            return raw_iri;\n        }\n        let target_iri = lookup[\"result\"][\"entity_iri\"];\n        let protocol_type = str(protocol[\"type\"]);\n        if protocol_type == \"MESSAGE_EDIT\" || protocol_type == \"14\" {\n            let edited_content = message_text(protocol[\"edited_message\"]);\n            if edited_content == \"\" { report_raw_error(ds, raw_iri, \"unsupported:empty_message_edit\"); return raw_iri; }\n            let edited_at = protocol[\"timestamp_ms\"];\n            let update_properties = #{\"label\":edited_content,\"foundation:content\":edited_content,\n                \"foundation:modifiedAt\":#{\"@value\":edited_at,\"@type\":\"xsd:dateTime\"}};\n            let update_entity = #{\n                \"class_iri\":\"foundation:Message\",\"external_id\":target_external,\"target_iri\":target_iri,\n                \"properties\":update_properties,\n                \"replace_properties\":[\"label\",\"foundation:content\",\"foundation:modifiedAt\"],\n                \"only_if_newer\":#{\"property\":\"foundation:modifiedAt\",\"value\":edited_at}};\n            let update = #{\"data_source_iri\":ds,\"raw_record_iri\":raw_iri,\"entities\":[update_entity]};\n            let result = parse_json(mcp(\"datasync_upsert_item\", to_json(update)));\n            if !result[\"success\"] { throw result[\"error\"]; }\n            \n            return raw_iri;\n        }\n        report_raw_error(ds, raw_iri, \"unsupported:message_revoke_state_not_in_generic_schema\");\n        return raw_iri;\nreturn raw_iri;\n\n"^^xsd:string .
+foundation:automation_CodeTask_1797820406306 rdf:type foundation:automation_CodeTask .
+foundation:automation_CodeTask_1797820406306 rdfs:label "Registrar evento não suportado" .
+foundation:automation_CodeTask_1797820406306 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_CodeTask_1797820406306 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_CodeTask_1797820406306 foundation:script "let encoded = owl_get_one(ctx_get(\"self\"), \"foundation:dataSyncNormalizedEventMetadata\");\nif encoded == \"\" { throw \"Data Sync normalized metadata is missing\"; }\nlet meta = parse_json(encoded);\nlet raw = meta[\"raw\"];\nlet ds = meta[\"source\"];\nif raw == () || raw == \"\" || ds == () || ds == \"\" { throw \"Data Sync normalized RAW identity is missing\"; }\nlet kind = meta[\"kind\"];\nlet routed_kind = owl_get_one(ctx_get(\"self\"), \"foundation:dataSyncEventKind\");\nif routed_kind != \"unsupported\" { throw \"Data Sync event category is missing or inconsistent\"; }\nif kind != \"unsupported\" && kind != \"poll\" { throw \"Data Sync unsupported route does not match normalized event\"; }\nlet reason = meta[\"reason\"];\nif kind == \"poll\" { reason = \"unsupported:poll_options_not_representable_in_generic_message_schema\"; }\nelse if reason == () || reason == \"\" { reason = \"unsupported:event_type_unhandled\"; }\nlet result = parse_json(mcp(\"datasync_mark_raw_error\", to_json(#{\"data_source_iri\":ds,\"raw_record_iri\":raw,\"reason\":reason})));\nif !result[\"success\"] { throw result[\"error\"]; }\nreturn raw;\n\n"^^xsd:string .
+foundation:automation_EndEvent_1797820406349 rdf:type foundation:automation_EndEvent .
+foundation:automation_EndEvent_1797820406349 rdfs:label "Fim" .
+foundation:automation_EndEvent_1797820406349 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_EndEvent_1797820406349 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422329 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422329 rdfs:label "Fluxo ie1" .
+foundation:automation_SequenceFlow_1797820422329 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422329 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422329 foundation:sourceRef foundation:automation_StartEvent_1797820405931 .
+foundation:automation_SequenceFlow_1797820422329 foundation:targetRef foundation:automation_CodeTask_1797820405962 .
+foundation:automation_SequenceFlow_1797820422358 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422358 rdfs:label "Fluxo ie2" .
+foundation:automation_SequenceFlow_1797820422358 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422358 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422358 foundation:sourceRef foundation:automation_CodeTask_1797820405962 .
+foundation:automation_SequenceFlow_1797820422358 foundation:targetRef foundation:automation_CodeTask_1797820406011 .
+foundation:automation_SequenceFlow_1797820422387 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422387 rdfs:label "Fluxo ie3" .
+foundation:automation_SequenceFlow_1797820422387 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422387 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422387 foundation:sourceRef foundation:automation_CodeTask_1797820406011 .
+foundation:automation_SequenceFlow_1797820422387 foundation:targetRef foundation:automation_CodeTask_1797820406075 .
+foundation:automation_SequenceFlow_1797820422423 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422423 rdfs:label "Fluxo ie4" .
+foundation:automation_SequenceFlow_1797820422423 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422423 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422423 foundation:sourceRef foundation:automation_CodeTask_1797820406075 .
+foundation:automation_SequenceFlow_1797820422423 foundation:targetRef foundation:automation_Gateway_1797820406138 .
+foundation:automation_SequenceFlow_1797820422459 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422459 rdfs:label "Fluxo ie5" .
+foundation:automation_SequenceFlow_1797820422459 foundation:conditionExpression "self.dataSyncEventKind == 'message'"^^xsd:string .
+foundation:automation_SequenceFlow_1797820422459 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422459 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422459 foundation:sourceRef foundation:automation_Gateway_1797820406138 .
+foundation:automation_SequenceFlow_1797820422459 foundation:targetRef foundation:automation_CodeTask_1797820406169 .
+foundation:automation_SequenceFlow_1797820422518 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422518 rdfs:label "Fluxo ie6" .
+foundation:automation_SequenceFlow_1797820422518 foundation:conditionExpression "self.dataSyncEventKind == 'reaction'"^^xsd:string .
+foundation:automation_SequenceFlow_1797820422518 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422518 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422518 foundation:sourceRef foundation:automation_Gateway_1797820406138 .
+foundation:automation_SequenceFlow_1797820422518 foundation:targetRef foundation:automation_CodeTask_1797820406219 .
+foundation:automation_SequenceFlow_1797820422575 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422575 rdfs:label "Fluxo ie7" .
+foundation:automation_SequenceFlow_1797820422575 foundation:conditionExpression "self.dataSyncEventKind == 'protocol'"^^xsd:string .
+foundation:automation_SequenceFlow_1797820422575 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422575 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422575 foundation:sourceRef foundation:automation_Gateway_1797820406138 .
+foundation:automation_SequenceFlow_1797820422575 foundation:targetRef foundation:automation_CodeTask_1797820406261 .
+foundation:automation_SequenceFlow_1797820422625 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422625 rdfs:label "Fluxo ie8" .
+foundation:automation_SequenceFlow_1797820422625 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422625 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422625 foundation:sourceRef foundation:automation_Gateway_1797820406138 .
+foundation:automation_SequenceFlow_1797820422625 foundation:targetRef foundation:automation_CodeTask_1797820406306 .
+foundation:automation_SequenceFlow_1797820422666 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422666 rdfs:label "Fluxo ie9" .
+foundation:automation_SequenceFlow_1797820422666 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422666 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422666 foundation:sourceRef foundation:automation_CodeTask_1797820406169 .
+foundation:automation_SequenceFlow_1797820422666 foundation:targetRef foundation:automation_EndEvent_1797820406349 .
+foundation:automation_SequenceFlow_1797820422695 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422695 rdfs:label "Fluxo ie10" .
+foundation:automation_SequenceFlow_1797820422695 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422695 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422695 foundation:sourceRef foundation:automation_CodeTask_1797820406219 .
+foundation:automation_SequenceFlow_1797820422695 foundation:targetRef foundation:automation_EndEvent_1797820406349 .
+foundation:automation_SequenceFlow_1797820422741 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422741 rdfs:label "Fluxo ie11" .
+foundation:automation_SequenceFlow_1797820422741 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422741 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422741 foundation:sourceRef foundation:automation_CodeTask_1797820406261 .
+foundation:automation_SequenceFlow_1797820422741 foundation:targetRef foundation:automation_EndEvent_1797820406349 .
+foundation:automation_SequenceFlow_1797820422779 rdf:type foundation:automation_SequenceFlow .
+foundation:automation_SequenceFlow_1797820422779 rdfs:label "Fluxo ie12" .
+foundation:automation_SequenceFlow_1797820422779 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:automation_SequenceFlow_1797820422779 foundation:partOfProcess foundation:Automation_1797820381567 .
+foundation:automation_SequenceFlow_1797820422779 foundation:sourceRef foundation:automation_CodeTask_1797820406306 .
+foundation:automation_SequenceFlow_1797820422779 foundation:targetRef foundation:automation_EndEvent_1797820406349 .
+foundation:conversationDirectPeer rdf:type owl:ObjectProperty .
+foundation:conversationDirectPeer rdfs:label "Direct Conversation Peer" .
+foundation:conversationDirectPeer rdfs:comment "The confirmed other participant of a direct conversation. One canonical direct conversation may group messages across channels and accounts for this peer; group conversations do not use this property as their identity." .
+foundation:conversationDirectPeer rdfs:domain foundation:Conversation .
+foundation:conversationDirectPeer rdfs:range foundation:AgentCapacity .
+foundation:reactionActive rdf:type owl:DatatypeProperty .
+foundation:reactionActive rdfs:label "Reaction Active" .
+foundation:reactionActive rdfs:comment "Whether the latest confirmed reaction is currently active. False records a confirmed removal." .
+foundation:reactionActive rdfs:domain foundation:MessageReaction .
+foundation:reactionActive rdfs:range xsd:boolean .
+foundation:reactionActor rdf:type owl:ObjectProperty .
+foundation:reactionActor rdfs:label "Reaction Actor" .
+foundation:reactionActor rdfs:comment "The confirmed participant who made the reaction." .
+foundation:reactionActor rdfs:domain foundation:MessageReaction .
+foundation:reactionActor rdfs:range foundation:AgentCapacity .
+foundation:reactionEmoji rdf:type owl:DatatypeProperty .
+foundation:reactionEmoji rdfs:label "Reaction Emoji" .
+foundation:reactionEmoji rdfs:comment "The emoji value of this reaction." .
+foundation:reactionEmoji rdfs:domain foundation:MessageReaction .
+foundation:reactionEmoji rdfs:range xsd:string .
+foundation:reactionMessage rdf:type owl:ObjectProperty .
+foundation:reactionMessage rdfs:label "Reaction Message" .
+foundation:reactionMessage rdfs:comment "The message receiving this current reaction." .
+foundation:reactionMessage rdfs:domain foundation:MessageReaction .
+foundation:reactionMessage rdfs:range foundation:Message .
+foundation:reactionStateObservedAt rdf:type owl:DatatypeProperty .
+foundation:reactionStateObservedAt rdfs:label "Reaction State Observed At" .
+foundation:reactionStateObservedAt rdfs:comment "Source timestamp of the confirmed reaction state, when supplied and trustworthy; absent when unknown." .
+foundation:reactionStateObservedAt rdfs:domain foundation:MessageReaction .
+foundation:reactionStateObservedAt rdfs:range xsd:dateTime .
+foundation:selectedDataSyncRawRecord rdf:type owl:ObjectProperty .
+foundation:selectedDataSyncRawRecord rdfs:label "Selected Data Sync RAW Record" .
+foundation:selectedDataSyncRawRecord rdfs:comment "Compact RawDataRecord references selected for one bounded transformation run; never stores payload content." .
+foundation:selectedDataSyncRawRecord rdfs:domain foundation:DataSyncTransformExecution .
+foundation:selectedDataSyncRawRecord rdfs:range foundation:RawDataRecord .
+foundation:dataSyncEventKind rdf:type owl:DatatypeProperty .
+foundation:dataSyncEventKind rdfs:label "Data Sync Event Kind" .
+foundation:dataSyncEventKind rdfs:comment "Normalized routing category for the single RawDataRecord currently handled by a Data Sync transformation execution." .
+foundation:dataSyncEventKind rdfs:domain foundation:DataSyncTransformExecution .
+foundation:dataSyncEventKind rdfs:range xsd:string .
+foundation:dataSyncNormalizedEventMetadata rdf:type owl:DatatypeProperty .
+foundation:dataSyncNormalizedEventMetadata rdfs:label "Data Sync Normalized Event Metadata" .
+foundation:dataSyncNormalizedEventMetadata rdfs:comment "Structured routing metadata for one staged event in this execution: RAW reference, category, confirmed source identities and source timestamp. Excludes message text and media content." .
+foundation:dataSyncNormalizedEventMetadata rdfs:domain foundation:DataSyncTransformExecution .
+foundation:dataSyncNormalizedEventMetadata rdfs:range xsd:string .
+foundation:DataSyncTransformExecution rdf:type owl:Class .
+foundation:DataSyncTransformExecution rdfs:label "Data Sync Transform Execution" .
+foundation:DataSyncTransformExecution rdfs:comment "Run context for bounded Data Sync transformation automations. Stores only references to staged RawDataRecords between deterministic visible nodes; payload content remains in RawDataRecord. Terminal imported entities are recorded through inherited ingestionProducedEntity." .
+foundation:DataSyncTransformExecution rdfs:subClassOf foundation:AutomationExecutionControl .
+foundation:DataSyncTransformExecution foundation:allowedStatus foundation:InProgress .
+foundation:DataSyncTransformExecution foundation:allowedStatus foundation:Completed .
+foundation:DataSyncTransformExecution foundation:allowedStatus foundation:Status_1772993026091 .
+foundation:DataSyncTransformExecution foundation:allowedStatus foundation:Status_1772570972069 .
+foundation:MessageReaction rdf:type owl:Class .
+foundation:MessageReaction rdfs:label "Message Reaction" .
+foundation:MessageReaction rdfs:comment "The known current state of a participant's reaction to a message, independent of its channel. Historical observations alone do not establish that a reaction remains active." .
+foundation:MessageReaction rdfs:subClassOf foundation:AbstractContinuant .
+foundation:MessageReaction foundation:allowedStatus foundation:Status_1773183515321 .
+foundation:Status_1773183515321 rdf:type foundation:Status .
+foundation:Status_1773183515321 rdfs:label "Ativo" .
+foundation:Status_1797789231006 rdf:type foundation:Status .
+foundation:Status_1797789231006 rdfs:label "Não informado" .
+foundation:Status_1772993026091 rdf:type foundation:Status .
+foundation:Status_1772993026091 rdfs:label "Falhou" .
+foundation:Status_1772570972069 rdf:type foundation:Status .
+foundation:Status_1772570972069 rdfs:label "Cancelado" .
+
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Automation_1797820381567 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_StartEvent_1797820405931 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_CodeTask_1797820405962 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_CodeTask_1797820406011 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_CodeTask_1797820406075 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_Gateway_1797820406138 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_CodeTask_1797820406169 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_CodeTask_1797820406219 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_CodeTask_1797820406261 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_CodeTask_1797820406306 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_EndEvent_1797820406349 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422329 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422358 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422387 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422423 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422459 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422518 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422575 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422625 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422666 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422695 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422741 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:automation_SequenceFlow_1797820422779 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1773183515321 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1797789231006 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1772993026091 .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:Status_1772570972069 .
+
+# Status metadata observed in Foundation MCP
+foundation:Status_1773183515321 foundation:color "#4CAF50"^^foundation:HexColor .
+foundation:Status_1772993026091 foundation:color "#F44336"^^xsd:string .
+foundation:Status_1772993026091 rdfs:comment "Execução encerrada com erro." .
+foundation:Status_1772570972069 foundation:color "#F44336"^^foundation:HexColor .
+foundation:Status_1797789231006 rdfs:comment "Neutral status for a Person whose current life status has not been verified; it is not a claim that the person is alive or deceased." .
+
+foundation:WidgetType_DataSyncManager rdf:type foundation:WidgetType .
+foundation:WidgetType_DataSyncManager rdfs:label "Data Sync Manager"^^xsd:string .
+foundation:WidgetType_DataSyncManager foundation:hasIcon foundation:icon-material-symbols-name-sync_alt .
+foundation:WidgetType_DataSyncManager foundation:hasStatus foundation:Status_1773183515321 .
+foundation:WidgetType_DataSyncManager foundation:widgetTypeId "datasync_manager"^^xsd:string .
+foundation:WidgetType_DataSyncManager foundation:widgetSupportedClass "foundation:DataSource"^^xsd:string .
+foundation:WidgetType_DataSyncManager foundation:widgetDefaultWidth "920"^^xsd:decimal .
+foundation:WidgetType_DataSyncManager foundation:widgetDefaultWidthRole "5/6"^^xsd:string .
+foundation:WidgetType_DataSyncManager foundation:widgetDefaultHeight "640"^^xsd:decimal .
+foundation:WidgetType_DataSyncManager foundation:widgetUsageNote "Use to review DataSources and their staged records. Open with widget_type datasync_manager."^^xsd:string .
+foundation:DataSource foundation:defaultWidgetType "datasync_manager"^^xsd:string .
+
+# Restriction facts read from active ontology; review-only draft.
+_:restriction_2b8b020db62fdbfd rdf:type owl:Restriction .
+_:restriction_2b8b020db62fdbfd owl:onProperty foundation:hasStatus .
+_:restriction_2b8b020db62fdbfd owl:minCardinality "1"^^xsd:integer .
+_:restriction_3a4f3333a1279065 rdf:type owl:Restriction .
+_:restriction_3a4f3333a1279065 owl:onProperty foundation:hasStatus .
+_:restriction_3a4f3333a1279065 owl:minCardinality "1"^^xsd:integer .
+
+# DataSource account provenance contract (ontology definition only).
+foundation:sourceAccountIdentifier rdf:type owl:DatatypeProperty .
+foundation:sourceAccountIdentifier rdfs:label "Source Account Identifier" .
+foundation:sourceAccountIdentifier rdfs:comment "Stable account identifier supplied by the authenticated source connection. This identifies the account, not a credential or token. Keep values local to each DataSource; do not include account values in the base ontology." .
+foundation:sourceAccountIdentifier rdfs:domain foundation:DataSource .
+foundation:sourceAccountIdentifier rdfs:range xsd:string .
+foundation:DataSource rdfs:subClassOf _:restriction_37d1b34b4b75e973 .
+_:restriction_37d1b34b4b75e973 rdf:type owl:Restriction .
+_:restriction_37d1b34b4b75e973 owl:onProperty foundation:sourceAccountIdentifier .
+_:restriction_37d1b34b4b75e973 owl:maxCardinality "1"^^xsd:integer .
+# Canonical per-item Data Sync transform, registered as a reusable product automation.
+foundation:DataSyncCheckpoint rdf:type owl:Class .
+foundation:DataSyncCheckpoint rdfs:label "Data Sync Checkpoint"^^xsd:string .
+foundation:DataSyncCheckpoint rdfs:comment "Durable progress of one opaque partition of one DataSource. The source-defined cursor advances only after the corresponding source items are durably staged. This record tracks partition progress, not an individual event."^^xsd:string .
+foundation:DataSyncCheckpoint rdfs:subClassOf foundation:AbstractContinuant .
+foundation:DataSyncCheckpoint foundation:allowedStatus foundation:Status_1773183515321 .
+foundation:belongsToDataSource rdfs:domain foundation:DataSyncCheckpoint .
+foundation:checkpointPartitionKey rdf:type owl:DatatypeProperty .
+foundation:checkpointPartitionKey rdfs:label "Checkpoint Partition Key"^^xsd:string .
+foundation:checkpointPartitionKey rdfs:domain foundation:DataSyncCheckpoint .
+foundation:checkpointPartitionKey rdfs:range xsd:string .
+foundation:checkpointCursor rdf:type owl:DatatypeProperty .
+foundation:checkpointCursor rdfs:label "Checkpoint Cursor"^^xsd:string .
+foundation:checkpointCursor rdfs:domain foundation:DataSyncCheckpoint .
+foundation:checkpointCursor rdfs:range xsd:string .
+foundation:rawNextRetryAt rdf:type owl:DatatypeProperty .
+foundation:rawNextRetryAt rdfs:label "Raw Next Retry At"^^xsd:string .
+foundation:rawNextRetryAt rdfs:comment "Earliest time a pending raw record may be retried after a transient transformation failure. Absence means immediately eligible. Persisted so retry eligibility survives restart."^^xsd:string .
+foundation:rawNextRetryAt rdfs:domain foundation:RawDataRecord .
+foundation:rawNextRetryAt rdfs:range xsd:dateTime .
+
+# Portable Data Sync WidgetTypes; instances, account values, and credentials are not seeded.
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:WidgetType_DataSyncManager .
+foundation:CoreOntologyRegistry foundation:includesIndividual foundation:WidgetType_1781314229535 .
+foundation:WidgetType_1781314229535 rdf:type foundation:WidgetType .
+foundation:WidgetType_1781314229535 rdfs:label "Raw Data Inspector"^^xsd:string .
+foundation:WidgetType_1781314229535 rdfs:comment "Widget for inspecting staged RawDataRecords and transformation failures for a selected DataSource."^^xsd:string .
+foundation:WidgetType_1781314229535 foundation:hasIcon foundation:icon-material-symbols-name-manage_search .
+foundation:WidgetType_1781314229535 foundation:hasStatus foundation:Status_1773183515321 .
+foundation:WidgetType_1781314229535 foundation:widgetTypeId "datasync_raw_inspector"^^xsd:string .
+foundation:WidgetType_1781314229535 foundation:widgetSupportedClass "foundation:DataSource"^^xsd:string .
+foundation:WidgetType_1781314229535 foundation:widgetDefaultWidth "900"^^xsd:decimal .
+foundation:WidgetType_1781314229535 foundation:widgetDefaultWidthRole "5/6"^^xsd:string .
+foundation:WidgetType_1781314229535 foundation:widgetDefaultHeight "560"^^xsd:decimal .
+foundation:WidgetType_1781314229535 foundation:widgetUsageNote "Inspect RAW records for a DataSource with widget_type datasync_raw_inspector."^^xsd:string .

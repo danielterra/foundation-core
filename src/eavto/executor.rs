@@ -5,14 +5,9 @@
 //
 // Architecture:
 // - Single writer thread with sequential queue for writes
-// - Read pool of N pre-warmed persistent connections (N = clamp(2× logical cores,
-//   min 8, max 16)) — avoids the WAL scan overhead on every call (SQLite must scan
-//   the entire WAL to build a read snapshot when opening a new connection; with a
-//   large WAL this dominates read latency)
-// - Admission control: read() acquires a semaphore permit (capacity = N) BEFORE
-//   spawn_blocking, so at most N reads are in flight at any time. Callers queue
-//   instead of opening unbounded temporary connections, which would cause WAL
-//   oversubscription and read-mark buildup
+// - Each read opens a connection inside spawn_blocking and drops it when complete.
+//   Reads are not serialized or capped by this executor; SQLite/WAL and the OS
+//   govern the underlying concurrency.
 // - WAL checkpoints run on one coalescing maintenance worker with a separate
 //   connection; they never occupy the prioritized writer queue or drain readers
 // - WAL mode allows concurrent reads and writes at the SQLite file level
@@ -27,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{mpsc, oneshot, watch};
 
 const WAL_PASSIVE_INTERVAL: u32 = 50;
 const WAL_IDLE_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
@@ -49,21 +44,9 @@ fn rollback_unsafe_writer(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// Warn when a read caller waits this long for a semaphore permit — indicates
-/// sustained overload or a permit leak.
-const PERMIT_WARN_SECS: u64 = 1;
-
-fn compute_pool_size() -> usize {
-    let cores = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4);
-    (cores * 2).clamp(8, 16)
-}
-
 /// Executor for database operations.
-/// Writes are sequential (single writer thread). Reads reuse a pool of
-/// pre-warmed persistent connections; admission is controlled by a semaphore
-/// so at most N reads are in flight concurrently.
+/// Writes are sequential (single writer thread). Each read opens and closes its
+/// own SQLite connection, with no application-level read pool or admission cap.
 pub struct DbExecutor {
     write_tx: mpsc::UnboundedSender<WriteTask>,
     db_path: PathBuf,
@@ -75,19 +58,6 @@ pub struct DbExecutor {
             Vec<WrittenTriple>,
         )>,
     >,
-    read_pool: Arc<Mutex<Vec<Connection>>>,
-    /// Limits concurrent reads to pool capacity — callers wait here instead of
-    /// opening unbounded temporary connections.
-    read_semaphore: Arc<Semaphore>,
-    /// Pre-warmed pool capacity (= semaphore permits = N).
-    read_pool_cap: usize,
-    /// Dedicated read connection for background reactors (e.g. query_worker).
-    /// Held outside the shared pool and semaphore so reactor reads never compete
-    /// with foreground reads for permits, preventing pool starvation on bulk writes.
-    /// The Mutex is the single-at-a-time guard; the worker is sequential so there
-    /// is no real contention — the lock just upholds the "one reader per connection"
-    /// SQLite invariant.
-    unmetered_conn: Arc<Mutex<Connection>>,
     pending_writes: Arc<std::sync::atomic::AtomicUsize>,
     next_write_sequence: Arc<std::sync::atomic::AtomicU64>,
     write_submission_lock: Arc<Mutex<()>>,
@@ -908,10 +878,10 @@ fn write_log_message(
     )
 }
 
-fn open_pool_connection(db_path: &PathBuf) -> Option<Connection> {
-    let conn = Connection::open(db_path).ok()?;
-    conn.busy_timeout(std::time::Duration::from_secs(30)).ok()?;
-    Some(conn)
+fn open_read_connection(db_path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(db_path)?;
+    conn.busy_timeout(std::time::Duration::from_secs(30))?;
+    Ok(conn)
 }
 
 impl DbExecutor {
@@ -962,7 +932,7 @@ impl DbExecutor {
     }
 
     /// Create a new executor. The given `conn` becomes the dedicated write connection.
-    /// `db_path` is used by the read pool to open persistent connections at startup.
+    /// `db_path` is used to open a fresh connection for each read.
     pub fn new(conn: Connection, db_path: PathBuf) -> Self {
         Self::new_with_notify(conn, db_path, None)
     }
@@ -1004,46 +974,6 @@ impl DbExecutor {
         let next_write_sequence = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let write_submission_lock = Arc::new(Mutex::new(()));
         let write_queue_selection_lock = write_submission_lock.clone();
-
-        let pool_cap = compute_pool_size();
-        let read_semaphore = Arc::new(Semaphore::new(pool_cap));
-
-        // Pre-warm the pool with N persistent connections so the first burst of
-        // reads does not pay the WAL-scan cost of opening fresh connections.
-        let read_pool = Arc::new(Mutex::new(Vec::<Connection>::with_capacity(pool_cap)));
-        {
-            let mut guard = read_pool.lock().unwrap_or_else(|e| e.into_inner());
-            let mut opened = 0usize;
-            for _ in 0..pool_cap {
-                match open_pool_connection(&db_path) {
-                    Some(c) => {
-                        guard.push(c);
-                        opened += 1;
-                    }
-                    None => {
-                        crate::diagnostics::log_backend(
-                            "warn",
-                            "[DB] Pre-warm: failed to open a connection, continuing with fewer",
-                        );
-                    }
-                }
-            }
-            crate::diagnostics::log_backend(
-                "info",
-                &format!("[DB] Read pool ready: cap={} warmed={}", pool_cap, opened),
-            );
-        }
-
-        // Open a dedicated read connection for background reactors (query_worker).
-        // Kept outside the shared pool and semaphore so reactor reads never starve
-        // foreground callers. PRAGMA query_only prevents accidental writes through
-        // this connection; busy_timeout is already set by open_pool_connection.
-        let unmetered_conn: Arc<Mutex<Connection>> = {
-            let conn = open_pool_connection(&db_path)
-                .expect("[DB] Failed to open dedicated unmetered read connection — cannot start");
-            let _ = conn.execute_batch("PRAGMA query_only = ON;");
-            Arc::new(Mutex::new(conn))
-        };
 
         let checkpoint_worker_for_writer = wal_checkpoint_worker.clone();
 
@@ -1180,10 +1110,6 @@ impl DbExecutor {
             write_tx,
             db_path,
             notify_tx,
-            read_pool,
-            read_semaphore,
-            read_pool_cap: pool_cap,
-            unmetered_conn,
             pending_writes,
             next_write_sequence,
             write_submission_lock,
@@ -1200,12 +1126,7 @@ impl DbExecutor {
         Self::new(conn, PathBuf::from(":memory:"))
     }
 
-    /// Execute a read operation using a pooled connection.
-    ///
-    /// Acquires a semaphore permit before spawning the blocking task so at most
-    /// N reads are in flight concurrently. If the pool is empty (e.g. right after
-    /// a checkpoint drain) a new connection is opened — the semaphore ensures this
-    /// is bounded.
+    /// Execute a read operation using a connection opened for this call.
     #[track_caller]
     pub fn read<F, R>(
         &self,
@@ -1219,100 +1140,54 @@ impl DbExecutor {
         let source_file = source.file();
         let source_line = source.line();
         let path = self.db_path.clone();
-        let pool = self.read_pool.clone();
-        let cap = self.read_pool_cap;
-        let semaphore = self.read_semaphore.clone();
         let checkpoint_worker = self.wal_checkpoint_worker.clone();
 
         async move {
             let wal_activity = checkpoint_worker
                 .as_ref()
                 .map(|worker| worker.activity.enter());
-            // Acquire permit before spawn_blocking. This is the admission gate: if all
-            // N connections are in use, the caller suspends here rather than opening an
-            // extra connection that would inflate WAL read-marks and cause oversubscription.
-            let t0 = std::time::Instant::now();
-            let permit: OwnedSemaphorePermit =
-                semaphore.acquire_owned().await.map_err(|e| e.to_string())?;
-            let wait = t0.elapsed();
-
             let spawn_submitted_at = std::time::Instant::now();
             tokio::task::spawn_blocking(move || {
-            let _wal_activity = wal_activity;
-            let spawn_wait = spawn_submitted_at.elapsed();
-            // Permit lives inside spawn_blocking so it is released only after the
-            // connection is back in the pool, keeping the invariant: permit held ↔
-            // connection in use.
-            let _permit = permit;
+                let _wal_activity = wal_activity;
+                let spawn_wait = spawn_submitted_at.elapsed();
+                let conn = open_read_connection(&path).map_err(|e| e.to_string())?;
 
-            let conn = match pool.lock().map(|mut g| g.pop()).unwrap_or(None) {
-                Some(c) => c,
-                None => {
-                    // Pool was drained by a checkpoint. Open a fresh connection — bounded
-                    // by the semaphore, so this cannot cause unbounded oversubscription.
-                    let c = Connection::open(&path).map_err(|e| e.to_string())?;
-                    c.busy_timeout(std::time::Duration::from_secs(30))
-                        .map_err(|e| e.to_string())?;
-                    c
+                let initial_query_only: bool = conn
+                    .query_row("PRAGMA query_only", [], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+
+                let operation_started_at = std::time::Instant::now();
+                let result = operation(&conn);
+                let operation_duration = operation_started_at.elapsed();
+
+                let query_only_after: bool = conn
+                    .query_row("PRAGMA query_only", [], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                if !conn.is_autocommit() || query_only_after != initial_query_only {
+                    return Err("read connection left in an unsafe state; discarded".to_string());
                 }
-            };
 
-            let initial_query_only: bool = conn.query_row("PRAGMA query_only", [], |row| row.get(0)).map_err(|e| e.to_string())?;
-
-            let operation_started_at = std::time::Instant::now();
-            let result = operation(&conn);
-            let operation_duration = operation_started_at.elapsed();
-
-            // Release WAL read mark before returning to pool so idle connections
-            // do not block TRUNCATE checkpoints and grow the WAL.
-            let query_only_after: bool = conn.query_row("PRAGMA query_only", [], |row| row.get(0)).map_err(|e| e.to_string())?;
-            if !conn.is_autocommit() || query_only_after != initial_query_only {
-                return Err("read connection left in an unsafe state; discarded".to_string());
-            }
-            conn.execute_batch("BEGIN DEFERRED; COMMIT;").map_err(|e| format!("read connection cleanup failed; discarded: {e}"))?;
-            if let Ok(mut guard) = pool.lock() {
-                if guard.len() < cap {
-                    guard.push(conn);
+                if spawn_wait.as_secs() >= 1 || operation_duration.as_secs() >= 1 {
+                    crate::diagnostics::log_backend(
+                        "warn",
+                        &format!(
+                            "[DB_EXECUTOR] slow read spawn_wait_ms={} operation_ms={} source={}:{}",
+                            spawn_wait.as_millis(),
+                            operation_duration.as_millis(),
+                            source_file,
+                            source_line
+                        ),
+                    );
                 }
-                // Silently drop if pool is at capacity (can happen transiently after
-                // a checkpoint re-opens connections beyond the original warmed set).
-            }
 
-            if wait.as_secs() >= PERMIT_WARN_SECS
-                || spawn_wait.as_secs() >= PERMIT_WARN_SECS
-                || operation_duration.as_secs() >= PERMIT_WARN_SECS
-            {
-                crate::diagnostics::log_backend(
-                    "warn",
-                    &format!(
-                        "[DB_EXECUTOR] slow read semaphore_wait_ms={} spawn_wait_ms={} operation_ms={} source={}:{}",
-                        wait.as_millis(),
-                        spawn_wait.as_millis(),
-                        operation_duration.as_millis(),
-                        source_file,
-                        source_line
-                    ),
-                );
-            }
-
-            result
-        })
-        .await
-        .map_err(|e| e.to_string())?
+                result
+            })
+            .await
+            .map_err(|e| e.to_string())?
         }
     }
 
-    /// Execute a read operation using the dedicated unmetered connection.
-    ///
-    /// Unlike `read()`, this method does NOT acquire a semaphore permit and does NOT
-    /// use the shared pool. It is intended for background reactors (e.g. query_worker)
-    /// that must not compete with foreground reads for pool permits. The Mutex ensures
-    /// only one unmetered read runs at a time, matching the sequential nature of the
-    /// query_worker loop.
-    ///
-    /// WAL read-mark release (BEGIN DEFERRED; COMMIT;) is performed after each operation
-    /// to prevent the persistent connection from pinning a WAL snapshot and blocking
-    /// TRUNCATE checkpoints.
+    /// Execute a background read with a connection opened for this call.
     #[track_caller]
     pub fn read_unmetered<F, R>(
         &self,
@@ -1325,40 +1200,39 @@ impl DbExecutor {
         let source = std::panic::Location::caller();
         let source_file = source.file();
         let source_line = source.line();
-        let conn_arc = self.unmetered_conn.clone();
+        let path = self.db_path.clone();
         let checkpoint_worker = self.wal_checkpoint_worker.clone();
 
         async move {
             let wal_activity = checkpoint_worker
                 .as_ref()
                 .map(|worker| worker.activity.enter());
+            let spawn_submitted_at = std::time::Instant::now();
             tokio::task::spawn_blocking(move || {
-            let _wal_activity = wal_activity;
-            let lock_wait_started_at = std::time::Instant::now();
-            let guard = conn_arc.lock().map_err(|e| e.to_string())?;
-            let lock_wait = lock_wait_started_at.elapsed();
-            let operation_started_at = std::time::Instant::now();
-            let result = operation(&*guard);
-            let operation_duration = operation_started_at.elapsed();
-            let _ = guard.execute_batch("BEGIN DEFERRED; COMMIT;");
-            if lock_wait.as_secs() >= PERMIT_WARN_SECS
-                || operation_duration.as_secs() >= PERMIT_WARN_SECS
-            {
-                crate::diagnostics::log_backend(
-                    "warn",
-                    &format!(
-                        "[DB_EXECUTOR] slow unmetered read lock_wait_ms={} operation_ms={} source={}:{}",
-                        lock_wait.as_millis(),
-                        operation_duration.as_millis(),
-                        source_file,
-                        source_line
-                    ),
-                );
-            }
-            result
-        })
-        .await
-        .map_err(|e| e.to_string())?
+                let _wal_activity = wal_activity;
+                let spawn_wait = spawn_submitted_at.elapsed();
+                let conn = open_read_connection(&path).map_err(|e| e.to_string())?;
+                conn.execute_batch("PRAGMA query_only = ON;")
+                    .map_err(|e| e.to_string())?;
+                let operation_started_at = std::time::Instant::now();
+                let result = operation(&conn);
+                let operation_duration = operation_started_at.elapsed();
+                if spawn_wait.as_secs() >= 1 || operation_duration.as_secs() >= 1 {
+                    crate::diagnostics::log_backend(
+                        "warn",
+                        &format!(
+                            "[DB_EXECUTOR] slow background read spawn_wait_ms={} operation_ms={} source={}:{}",
+                            spawn_wait.as_millis(),
+                            operation_duration.as_millis(),
+                            source_file,
+                            source_line
+                        ),
+                    );
+                }
+                result
+            })
+            .await
+            .map_err(|e| e.to_string())?
         }
     }
 
@@ -1445,10 +1319,6 @@ impl Clone for DbExecutor {
             write_tx: self.write_tx.clone(),
             db_path: self.db_path.clone(),
             notify_tx: self.notify_tx.clone(),
-            read_pool: self.read_pool.clone(),
-            read_semaphore: self.read_semaphore.clone(),
-            read_pool_cap: self.read_pool_cap,
-            unmetered_conn: self.unmetered_conn.clone(),
             pending_writes: self.pending_writes.clone(),
             next_write_sequence: self.next_write_sequence.clone(),
             write_submission_lock: self.write_submission_lock.clone(),
@@ -1470,7 +1340,7 @@ fn take_next_write(pending: &mut BTreeMap<(u8, u64), WriteTask>) -> Option<Write
 mod priority_queue_tests {
     use rusqlite::types::Type::Null;
 
-use super::*;
+    use super::*;
 
     fn task(priority: u8, sequence: u64) -> WriteTask {
         let (result_tx, _result_rx) = oneshot::channel();
@@ -1651,9 +1521,11 @@ use super::*;
             shutdown_returned_tx.send(()).unwrap();
         });
 
-        assert!(shutdown_returned_rx
-            .recv_timeout(std::time::Duration::from_millis(50))
-            .is_err());
+        assert!(
+            shutdown_returned_rx
+                .recv_timeout(std::time::Duration::from_millis(50))
+                .is_err()
+        );
         release_checkpoint_tx.send(()).unwrap();
         shutdown_returned_rx
             .recv_timeout(std::time::Duration::from_secs(2))
@@ -1679,62 +1551,83 @@ use super::*;
     }
 
     #[tokio::test]
-    async fn snapshot_pool_reuse_and_unsafe_connection_discard() {
+    async fn read_opens_fresh_connections_and_discards_unsafe_state() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("snapshot-pool.sqlite");
+        let path = directory.path().join("fresh-read.sqlite");
         let conn = create_wal_fixture(&path);
         conn.execute_batch(
             "CREATE TABLE triples(tx INTEGER NOT NULL); INSERT INTO triples VALUES(1);",
         )
         .unwrap();
         let executor = DbExecutor::new(conn, path.clone());
-        {
-            let mut pool = executor.read_pool.lock().unwrap();
-            pool.clear();
-            let reader = Connection::open(&path).unwrap();
-            reader.execute_batch("PRAGMA query_only=ON").unwrap();
-            pool.push(reader);
-        }
+        assert!(
+            executor
+                .read(
+                    |conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| Err(
+                        "injected".into()
+                    ))
+                )
+                .await
+                .is_err()
+        );
+        assert!(
+            executor
+                .read(|conn| {
+                    conn.execute_batch("CREATE TEMP TABLE connection_local (id INTEGER)")
+                        .map_err(|e| e.to_string())
+                })
+                .await
+                .is_ok()
+        );
+        assert!(
+            executor
+                .read(|conn| {
+                    conn.query_row("SELECT COUNT(*) FROM connection_local", [], |row| {
+                        row.get::<_, i64>(0)
+                    })
+                    .map_err(|e| e.to_string())
+                })
+                .await
+                .is_err()
+        );
         assert!(executor
-            .read(
-                |conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| Err(
-                    "injected".into()
-                ))
-            )
-            .await
-            .is_err());
-        assert!(executor
-            .read(|conn| {
-                let only: bool = conn
-                    .query_row("PRAGMA query_only", [], |row| row.get(0))
-                    .map_err(|e| e.to_string())?;
-                Ok(conn.is_autocommit() && only)
+            .read_unmetered(|conn| {
+                conn.query_row("PRAGMA query_only", [], |row| row.get::<_, bool>(0))
+                    .map_err(|e| e.to_string())
             })
             .await
             .unwrap());
-        assert!(executor
-            .read(
-                |conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| panic!(
-                    "injected"
-                ))
-            )
-            .await
-            .is_err());
-        assert!(executor
-            .read(|conn| Ok(conn.is_autocommit()))
-            .await
-            .unwrap());
-        assert!(executor
-            .read(|conn| {
-                conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
-                Ok(())
-            })
-            .await
-            .is_err());
-        assert!(executor
-            .read(|conn| Ok(conn.is_autocommit()))
-            .await
-            .unwrap());
+        assert!(
+            executor
+                .read(
+                    |conn| super::super::snapshot::with_read_snapshot::<()>(conn, |_, _| panic!(
+                        "injected"
+                    ))
+                )
+                .await
+                .is_err()
+        );
+        assert!(
+            executor
+                .read(|conn| Ok(conn.is_autocommit()))
+                .await
+                .unwrap()
+        );
+        assert!(
+            executor
+                .read(|conn| {
+                    conn.execute_batch("BEGIN").map_err(|e| e.to_string())?;
+                    Ok(())
+                })
+                .await
+                .is_err()
+        );
+        assert!(
+            executor
+                .read(|conn| Ok(conn.is_autocommit()))
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]

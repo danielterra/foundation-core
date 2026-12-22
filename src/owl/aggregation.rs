@@ -25,6 +25,7 @@ pub enum AggregationFunc {
 #[derive(Debug, Clone)]
 pub struct AggregationCall {
     pub func: AggregationFunc,
+    pub temporal: Option<super::temporal_aggregation::TemporalAggregationSpec>,
     pub source_prop: String,
     pub sub_prop: Option<String>,
     /// Optional JSON filter applied to each distinct related individual by COUNT.
@@ -62,6 +63,14 @@ fn func_from_name(name: &str) -> Option<AggregationFunc> {
 pub fn parse_aggregation_call(s: &str) -> Result<AggregationCall, String> {
     let s = s.trim();
 
+    // @story foundation:UserStory_1797955838984
+    // @ac foundation:AcceptanceCriterion_1797955881481
+    if s.starts_with('{') {
+        let spec = super::temporal_aggregation::TemporalAggregationSpec::parse(s)?;
+        let mut call = parse_aggregation_call(&spec.expression)?;
+        call.temporal = Some(spec);
+        return Ok(call);
+    }
     let paren_pos = s
         .find('(')
         .ok_or_else(|| format!("Sintaxe de agregação inválida: '(' esperado em '{}'", s))?;
@@ -177,6 +186,7 @@ pub fn parse_aggregation_call(s: &str) -> Result<AggregationCall, String> {
 
     Ok(AggregationCall {
         func,
+        temporal: None,
         source_prop,
         sub_prop,
         filters,
@@ -236,6 +246,17 @@ pub fn validate_aggregation_references(
     validate_iri_format(&call.source_prop, "Propriedade de origem")?;
     validate_iri_exists(conn, &call.source_prop, "Propriedade de origem")?;
 
+    if let Some(spec) = &call.temporal {
+        validate_iri_format(&spec.timestamp_property, "Temporal timestamp")?;
+        let timestamp = crate::owl::Property::get(conn, &spec.timestamp_property)?;
+        if !timestamp.is_some_and(|p| p.property_type == crate::owl::PropertyType::DatatypeProperty && p.ranges == ["xsd:dateTime"]) {
+            return Err(crate::owl::OwlError::ValidationError("timestampProperty must be an xsd:dateTime property".into()));
+        }
+        let source = crate::owl::Property::get(conn, &call.source_prop)?;
+        if !source.is_some_and(|p| p.property_type == crate::owl::PropertyType::ObjectProperty) {
+            return Err(crate::owl::OwlError::ValidationError("Temporal aggregation requires an object relationship".into()));
+        }
+    }
     for filter in &call.filters {
         validate_iri_format(&filter.property_iri, "Propriedade do filtro")?;
         validate_iri_exists(conn, &filter.property_iri, "Propriedade do filtro")?;
@@ -324,7 +345,7 @@ pub fn validate_aggregation_references(
 ///
 /// - If the instance type matches the domain → forward navigation (subject = instance)
 /// - Otherwise → inverse navigation (object = instance)
-fn is_inverse_navigation(conn: &Connection, instance_iri: &str, source_prop: &str) -> bool {
+pub(super) fn is_inverse_navigation(conn: &Connection, instance_iri: &str, source_prop: &str) -> bool {
     let domain: Option<String> = conn
         .query_row(
             "SELECT object FROM triples \
@@ -485,6 +506,10 @@ fn evaluate_aggregation_at(
     let call = parse_aggregation_call(formula.trim())
         .map_err(|e| format!("Fórmula de agregação inválida '{}': {}", formula, e))?;
 
+    if call.temporal.is_some() {
+        // Temporal series are only computed by the incremental materializer.
+        return Err("Read temporal aggregates from the materialized rdf:JSON property".into());
+    }
     let inverse = is_inverse_navigation(conn, instance_iri, &call.source_prop);
 
     if call.func == AggregationFunc::Count {
@@ -876,7 +901,7 @@ fn aggregation_row_matches(row: &rusqlite::Row<'_>, expected: &str) -> rusqlite:
     Ok(row.get::<_, Option<String>>(4)?.as_deref() == Some(expected))
 }
 
-fn aggregation_filter_result(filter: &AggregationFilter, present: bool, matched: bool) -> bool {
+pub(super) fn aggregation_filter_result(filter: &AggregationFilter, present: bool, matched: bool) -> bool {
     match filter.operator.as_str() {
         "exists" => present,
         "not_exists" => !present,
@@ -886,7 +911,7 @@ fn aggregation_filter_result(filter: &AggregationFilter, present: bool, matched:
     }
 }
 
-fn aggregation_object_matches(object: &crate::eavto::Object, expected: &str) -> bool {
+pub(super) fn aggregation_object_matches(object: &crate::eavto::Object, expected: &str) -> bool {
     match object {
         crate::eavto::Object::Iri(value) | crate::eavto::Object::Blank(value) => value == expected,
         crate::eavto::Object::Literal { value, .. } => value == expected,

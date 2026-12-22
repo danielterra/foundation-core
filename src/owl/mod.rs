@@ -1,4 +1,5 @@
 pub mod aggregation;
+pub mod temporal_aggregation;
 pub mod cardinality;
 mod class;
 pub mod expr;

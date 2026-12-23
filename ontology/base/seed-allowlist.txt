@@ -5971,6 +5971,7 @@ vocabulary-iri xsd:anySimpleType
 vocabulary-iri xsd:duration
 vocabulary-iri xsd:nonNegativeInteger
 subject foundation:Automation_1797820381567
+subject foundation:Automation_1797789106594
 subject foundation:DataSyncTransformExecution
 subject foundation:MessageReaction
 subject foundation:Status_1772570972069
@@ -5999,6 +6000,13 @@ subject foundation:automation_SequenceFlow_1797820422695
 subject foundation:automation_SequenceFlow_1797820422741
 subject foundation:automation_SequenceFlow_1797820422779
 subject foundation:automation_StartEvent_1797820405931
+subject foundation:automation_StartEvent_1797970154026
+subject foundation:automation_CodeTask_1797970164301
+subject foundation:automation_CodeTask_1797970164433
+subject foundation:automation_EndEvent_1797970164538
+subject foundation:automation_SequenceFlow_1797970177433
+subject foundation:automation_SequenceFlow_1797970177618
+subject foundation:automation_SequenceFlow_1797970177712
 subject foundation:conversationDirectPeer
 subject foundation:dataSyncEventKind
 subject foundation:dataSyncNormalizedEventMetadata

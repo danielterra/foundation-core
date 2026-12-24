@@ -113,7 +113,6 @@ subject foundation:DigitalMeeting
 subject foundation:DigitalThing
 subject foundation:DomainLabel
 subject foundation:EducationRecord
-subject foundation:Email
 subject foundation:EmailAddress
 subject foundation:EmailBatchResetRun
 subject foundation:EmailBatchTriageRun
@@ -190,8 +189,6 @@ subject foundation:HTTPRequest
 subject foundation:HTTPResponse
 subject foundation:HexColor
 subject foundation:HighPriority
-subject foundation:IMAPAccount
-subject foundation:IMAPSyncLog
 subject foundation:Icon
 subject foundation:IconLibrary
 subject foundation:IdentificationDocument
@@ -779,13 +776,6 @@ subject foundation:educationType
 subject foundation:elasticModulusEc0
 subject foundation:email
 subject foundation:emailAddress
-subject foundation:emailBody
-subject foundation:emailBodyHtml
-subject foundation:emailFrom
-subject foundation:emailHasAttachment
-subject foundation:emailMessageId
-subject foundation:emailSubject
-subject foundation:emailTo
 subject foundation:emailType
 subject foundation:emailsToTriage
 subject foundation:employee
@@ -987,11 +977,6 @@ subject foundation:httpUrl
 subject foundation:iban
 subject foundation:iconKey
 subject foundation:identifier
-subject foundation:imapHost
-subject foundation:imapMonitoredFolders
-subject foundation:imapPort
-subject foundation:imapUseTLS
-subject foundation:imapUsername
 subject foundation:impact
 subject foundation:implementationPlan
 subject foundation:implementedBy
@@ -1000,7 +985,6 @@ subject foundation:implementsFeature
 subject foundation:importErrorLog
 subject foundation:importNubankAutomation
 subject foundation:importOutcome
-subject foundation:importedFromAccount
 subject foundation:importedPayments
 subject foundation:improvementHypothesis
 subject foundation:inColumn
@@ -1073,7 +1057,6 @@ subject foundation:landlord
 subject foundation:landmark
 subject foundation:languageName
 subject foundation:lastConnectionError
-subject foundation:lastConnectionErrorAt
 subject foundation:lastImported
 subject foundation:lastModified
 subject foundation:lastRunAt
@@ -1502,13 +1485,8 @@ subject foundation:supportedBy
 subject foundation:supportsCompression
 subject foundation:swiftCode
 subject foundation:syncDirection
-subject foundation:syncEmailsImported
-subject foundation:syncErrorMessage
-subject foundation:syncForAccount
-subject foundation:syncInterval
 subject foundation:syncNamespace
 subject foundation:syncSchedule
-subject foundation:syncStartedAt
 subject foundation:syncStatus
 subject foundation:takesMedication
 subject foundation:targetConcept
@@ -4727,7 +4705,6 @@ vocabulary-iri foundation:icon-material-symbols-name-account_balance
 vocabulary-iri foundation:icon-material-symbols-name-account_balance_wallet
 vocabulary-iri foundation:icon-material-symbols-name-account_tree
 vocabulary-iri foundation:icon-material-symbols-name-add_circle
-vocabulary-iri foundation:icon-material-symbols-name-alternate_email
 vocabulary-iri foundation:icon-material-symbols-name-analytics
 vocabulary-iri foundation:icon-material-symbols-name-anchor
 vocabulary-iri foundation:icon-material-symbols-name-api
@@ -4813,7 +4790,6 @@ vocabulary-iri foundation:icon-material-symbols-name-groups
 vocabulary-iri foundation:icon-material-symbols-name-handshake
 vocabulary-iri foundation:icon-material-symbols-name-handyman
 vocabulary-iri foundation:icon-material-symbols-name-help
-vocabulary-iri foundation:icon-material-symbols-name-history
 vocabulary-iri foundation:icon-material-symbols-name-history_toggle_off
 vocabulary-iri foundation:icon-material-symbols-name-home
 vocabulary-iri foundation:icon-material-symbols-name-home_work
@@ -5953,7 +5929,6 @@ vocabulary-iri skos:broader
 vocabulary-iri skos:notation
 vocabulary-iri unit:BRL
 vocabulary-iri unit:Byte
-vocabulary-iri unit:COUNT
 vocabulary-iri unit:Count
 vocabulary-iri unit:Day
 vocabulary-iri unit:Dimensionless
@@ -5961,7 +5936,6 @@ vocabulary-iri unit:Hour
 vocabulary-iri unit:INCH
 vocabulary-iri unit:MS
 vocabulary-iri unit:MilliSecond
-vocabulary-iri unit:MinuteTime
 vocabulary-iri unit:Number
 vocabulary-iri unit:PX
 vocabulary-iri unit:Second

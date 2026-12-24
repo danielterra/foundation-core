@@ -3720,13 +3720,6 @@ foundation:EducationRecord rdf:type owl:Class .
 foundation:EducationRecord rdfs:comment "Um programa educacional que uma pessoa cursou (escola, faculdade, curso)"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:EducationRecord rdfs:label "Registro de Educação"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:EducationRecord rdfs:subClassOf foundation:AbstractContinuant .
-foundation:Email foundation:defaultWidgetType "email_viewer"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:Email foundation:hasIcon foundation:icon-material-symbols-name-mark_email_unread .
-foundation:Email foundation:lastUpdatedAt "2026-06-02T18:46:12.906678600+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
-foundation:Email rdf:type owl:Class .
-foundation:Email rdfs:comment "Mensagem de email importada via IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:Email rdfs:label "Email"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:Email rdfs:subClassOf foundation:AbstractContinuant .
 foundation:EmailAddress foundation:hasIcon foundation:icon-material-symbols-name-email .
 foundation:EmailAddress foundation:lastUpdatedAt "2026-03-04T04:10:28Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:EmailAddress rdf:type owl:Class .
@@ -4385,16 +4378,6 @@ foundation:HexColor rdf:type owl:Class .
 foundation:HighPriority foundation:lastUpdatedAt "2026-03-04T04:10:29Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:HighPriority rdf:type foundation:TaskPriority .
 foundation:HighPriority rdfs:label "High Priority"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:IMAPAccount foundation:hasIcon foundation:icon-material-symbols-name-alternate_email .
-foundation:IMAPAccount rdf:type owl:Class .
-foundation:IMAPAccount rdfs:comment "Configuração de conta IMAP usada para sincronização de emails."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:IMAPAccount rdfs:label "IMAP Account"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:IMAPAccount rdfs:subClassOf foundation:AbstractContinuant .
-foundation:IMAPSyncLog foundation:hasIcon foundation:icon-material-symbols-name-history .
-foundation:IMAPSyncLog rdf:type owl:Class .
-foundation:IMAPSyncLog rdfs:comment "Registro de uma execução de sincronização IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:IMAPSyncLog rdfs:label "Histórico de Sincronização IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:IMAPSyncLog rdfs:subClassOf foundation:AbstractContinuant .
 foundation:Icon foundation:hasIcon foundation:icon-material-symbols-name-star .
 foundation:Icon foundation:isSystemLocked "false"^^<http://www.w3.org/2001/XMLSchema#boolean> .
 foundation:Icon foundation:lastUpdatedAt "2026-03-05T17:58:28Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
@@ -8144,7 +8127,7 @@ foundation:derivedFromEmail rdf:type owl:ObjectProperty .
 foundation:derivedFromEmail rdfs:comment "Links an AI-extracted entity back to the source email."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:derivedFromEmail rdfs:domain owl:Thing .
 foundation:derivedFromEmail rdfs:label "Derived From Email"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:derivedFromEmail rdfs:range foundation:Email .
+foundation:derivedFromEmail rdfs:range foundation:Message .
 foundation:designPremises foundation:lastUpdatedAt "2026-04-10T03:24:31.255568+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:designPremises rdf:type owl:DatatypeProperty .
 foundation:designPremises rdfs:comment "Key design premises and constraints that must be respected in this screen."^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -8314,35 +8297,6 @@ foundation:emailAddress rdfs:comment "The complete email address"^^<http://www.w
 foundation:emailAddress rdfs:domain foundation:EmailAddress .
 foundation:emailAddress rdfs:label "Endereço de E-mail"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:emailAddress rdfs:range xsd:string .
-foundation:emailBody rdf:type owl:DatatypeProperty .
-foundation:emailBody rdfs:domain foundation:Email .
-foundation:emailBody rdfs:label "Corpo"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailBody rdfs:range xsd:string .
-foundation:emailBodyHtml rdf:type owl:DatatypeProperty .
-foundation:emailBodyHtml rdfs:comment "Versão HTML (text/html) do corpo do email, preservada na importação IMAP. Renderizada com sanitização no inspector. Complementa foundation:emailBody (text/plain)."^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailBodyHtml rdfs:domain foundation:Email .
-foundation:emailBodyHtml rdfs:label "Corpo HTML"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailBodyHtml rdfs:range rdf:HTML .
-foundation:emailFrom rdf:type owl:ObjectProperty .
-foundation:emailFrom rdfs:domain foundation:Email .
-foundation:emailFrom rdfs:label "Remetente"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailFrom rdfs:range foundation:EmailAddress .
-foundation:emailHasAttachment rdf:type owl:ObjectProperty .
-foundation:emailHasAttachment rdfs:domain foundation:Email .
-foundation:emailHasAttachment rdfs:label "Anexos"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailHasAttachment rdfs:range owl:Thing .
-foundation:emailMessageId rdf:type owl:DatatypeProperty .
-foundation:emailMessageId rdfs:domain foundation:Email .
-foundation:emailMessageId rdfs:label "Message-ID"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailMessageId rdfs:range xsd:string .
-foundation:emailSubject rdf:type owl:DatatypeProperty .
-foundation:emailSubject rdfs:domain foundation:Email .
-foundation:emailSubject rdfs:label "Assunto"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailSubject rdfs:range xsd:string .
-foundation:emailTo rdf:type owl:ObjectProperty .
-foundation:emailTo rdfs:domain foundation:Email .
-foundation:emailTo rdfs:label "Destinatários"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailTo rdfs:range foundation:EmailAddress .
 foundation:emailType foundation:lastUpdatedAt "2026-04-10T03:24:34.554994+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:emailType rdf:type owl:DatatypeProperty .
 foundation:emailType rdfs:comment "Type or category of the email address"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -8354,7 +8308,7 @@ foundation:emailsToTriage rdf:type owl:ObjectProperty .
 foundation:emailsToTriage rdfs:comment "Coleção de emails (referências) que o lote vai triar. Preenchida pelo nó 'Buscar não lidos' via outputProperty; iterada pelo SubProcess multi-instância (loopCollection)."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:emailsToTriage rdfs:domain foundation:EmailBatchTriageRun .
 foundation:emailsToTriage rdfs:label "Emails do lote a triar"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:emailsToTriage rdfs:range foundation:Email .
+foundation:emailsToTriage rdfs:range foundation:Message .
 foundation:employee rdf:type owl:ObjectProperty .
 foundation:employee rdfs:comment "A pessoa (funcionário) vinculada a este contrato de trabalho."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:employee rdfs:domain foundation:EmploymentContract .
@@ -8622,7 +8576,7 @@ foundation:extractionEmail rdf:type owl:ObjectProperty .
 foundation:extractionEmail rdfs:comment "The email from which this entity was extracted."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:extractionEmail rdfs:domain foundation:PendingExtraction .
 foundation:extractionEmail rdfs:label "Source Email"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:extractionEmail rdfs:range foundation:Email .
+foundation:extractionEmail rdfs:range foundation:Message .
 foundation:extractionPayload rdf:type owl:DatatypeProperty .
 foundation:extractionPayload rdfs:comment "JSON payload with the extracted entity data as returned by the AI."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:extractionPayload rdfs:domain foundation:PendingExtraction .
@@ -9094,7 +9048,6 @@ foundation:hasCredential foundation:lastUpdatedAt "2026-03-17T04:47:19Z"^^<http:
 foundation:hasCredential rdf:type owl:ObjectProperty .
 foundation:hasCredential rdfs:comment "Links a connector to its stored credential."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:hasCredential rdfs:domain foundation:ExternalServiceConnector .
-foundation:hasCredential rdfs:domain foundation:IMAPAccount .
 foundation:hasCredential rdfs:label "Tem Credencial"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:hasDependency foundation:lastUpdatedAt "2026-04-10T03:24:59.616303+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:hasDependency rdf:type owl:ObjectProperty .
@@ -9132,7 +9085,7 @@ foundation:hasEmail rdf:type owl:ObjectProperty .
 foundation:hasEmail rdfs:comment "Email addresses for contacting this agent"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:hasEmail rdfs:domain foundation:AgentCapacity .
 foundation:hasEmail rdfs:label "Tem E-mail"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
-foundation:hasEmail rdfs:range foundation:Email .
+foundation:hasEmail rdfs:range foundation:EmailAddress .
 foundation:hasEmail rdfs:seeAlso "\nExample:\n  :daniel foundation:hasEmail :email1 .\n  :daniel foundation:hasEmail :email2 .\n"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:hasEmailAddress foundation:lastUpdatedAt "2026-04-10T03:25:00.408772+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:hasEmailAddress rdf:type owl:ObjectProperty .
@@ -9311,7 +9264,7 @@ foundation:hasPreferredEmail rdf:type owl:ObjectProperty .
 foundation:hasPreferredEmail rdfs:comment "Primary email address for contacting this agent (maximum one)"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:hasPreferredEmail rdfs:domain foundation:AgentCapacity .
 foundation:hasPreferredEmail rdfs:label "Tem E-mail Preferido"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
-foundation:hasPreferredEmail rdfs:range foundation:Email .
+foundation:hasPreferredEmail rdfs:range foundation:EmailAddress .
 foundation:hasPreferredEmail rdfs:seeAlso "\nExample:\n  :daniel foundation:hasPreferredEmail :email1 .\n\nNote: owl:FunctionalProperty ensures maximum ONE preferred email.\n"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:hasPreferredEmail rdfs:subPropertyOf foundation:hasEmail .
 foundation:hasProcessor foundation:isSystemLocked "false"^^<http://www.w3.org/2001/XMLSchema#boolean> .
@@ -9350,7 +9303,7 @@ foundation:hasResolvedEmail rdf:type owl:ObjectProperty .
 foundation:hasResolvedEmail rdfs:comment "Propriedade para resolução de template de email. Liga um item de resolução de template ao email resolvido."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:hasResolvedEmail rdfs:domain foundation:EmailTemplateResolutionItem .
 foundation:hasResolvedEmail rdfs:label "Has Resolved Email"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:hasResolvedEmail rdfs:range foundation:Email .
+foundation:hasResolvedEmail rdfs:range foundation:Message .
 foundation:hasResponse foundation:isSystemLocked "false"^^<http://www.w3.org/2001/XMLSchema#boolean> .
 foundation:hasResponse foundation:lastUpdatedAt "2026-04-10T03:25:05.572519+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:hasResponse rdf:type owl:ObjectProperty .
@@ -9597,31 +9550,6 @@ foundation:identifier rdfs:comment "Unique identifier for this entity (exactly o
 foundation:identifier rdfs:domain owl:Thing .
 foundation:identifier rdfs:label "Identificador"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:identifier rdfs:range xsd:string .
-foundation:imapHost rdf:type owl:DatatypeProperty .
-foundation:imapHost rdfs:comment "Hostname ou IP do servidor IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapHost rdfs:domain foundation:IMAPAccount .
-foundation:imapHost rdfs:label "Servidor IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapHost rdfs:range xsd:string .
-foundation:imapMonitoredFolders rdf:type owl:DatatypeProperty .
-foundation:imapMonitoredFolders rdfs:domain foundation:IMAPAccount .
-foundation:imapMonitoredFolders rdfs:label "Pastas Monitoradas"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapMonitoredFolders rdfs:range xsd:string .
-foundation:imapPort qudt:hasUnit unit:Count .
-foundation:imapPort rdf:type owl:DatatypeProperty .
-foundation:imapPort rdfs:comment "Porta TCP do servidor IMAP (padrão: 993 com TLS)"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapPort rdfs:domain foundation:IMAPAccount .
-foundation:imapPort rdfs:label "Porta IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapPort rdfs:range xsd:integer .
-foundation:imapUseTLS rdf:type owl:DatatypeProperty .
-foundation:imapUseTLS rdfs:comment "Se verdadeiro, usa TLS/SSL na conexão IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapUseTLS rdfs:domain foundation:IMAPAccount .
-foundation:imapUseTLS rdfs:label "Usar TLS"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapUseTLS rdfs:range xsd:boolean .
-foundation:imapUsername rdf:type owl:DatatypeProperty .
-foundation:imapUsername rdfs:comment "Nome de usuário para autenticação IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapUsername rdfs:domain foundation:IMAPAccount .
-foundation:imapUsername rdfs:label "Usuário IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:imapUsername rdfs:range xsd:string .
 foundation:impact rdf:type owl:DatatypeProperty .
 foundation:impact rdfs:comment "Impacto do problema"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:impact rdfs:domain foundation:Bug .
@@ -9665,10 +9593,6 @@ foundation:importOutcome rdfs:comment "Resumo do resultado de uma corrida de imp
 foundation:importOutcome rdfs:domain foundation:BankStatementImportRequest .
 foundation:importOutcome rdfs:label "Resultado da importação"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:importOutcome rdfs:range xsd:string .
-foundation:importedFromAccount rdf:type owl:ObjectProperty .
-foundation:importedFromAccount rdfs:domain foundation:Email .
-foundation:importedFromAccount rdfs:label "Conta de Origem"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:importedFromAccount rdfs:range foundation:IMAPAccount .
 foundation:importedPayments rdf:type owl:ObjectProperty .
 foundation:importedPayments rdfs:comment "Payments criados pela importação deste extrato."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:importedPayments rdfs:domain foundation:BankStatementImportRequest .
@@ -10117,11 +10041,6 @@ foundation:lastConnectionError rdfs:comment "Human-readable error from the last 
 foundation:lastConnectionError rdfs:domain foundation:DataSource .
 foundation:lastConnectionError rdfs:label "Last Connection Error"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:lastConnectionError rdfs:range xsd:string .
-foundation:lastConnectionErrorAt rdf:type owl:DatatypeProperty .
-foundation:lastConnectionErrorAt rdfs:comment "Timestamp do último erro de conexão IMAP"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:lastConnectionErrorAt rdfs:domain foundation:IMAPAccount .
-foundation:lastConnectionErrorAt rdfs:label "Data do Último Erro"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:lastConnectionErrorAt rdfs:range xsd:dateTime .
 foundation:lastImported foundation:lastUpdatedAt "2026-04-10T03:25:32.635834+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:lastImported rdf:type owl:DatatypeProperty .
 foundation:lastImported rdfs:comment "Timestamp when this file was last imported into the database"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -11556,7 +11475,7 @@ foundation:proceed rdf:type owl:ObjectProperty .
 foundation:proceed rdfs:comment "Propriedade para resolução de email na triagem. Liga uma execução de triagem de item ao email resolvido."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:proceed rdfs:domain foundation:EmailTriageItemRun .
 foundation:proceed rdfs:label "Proceed"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:proceed rdfs:range foundation:Email .
+foundation:proceed rdfs:range foundation:Message .
 foundation:processDetails foundation:lastUpdatedAt "2026-04-10T03:26:24.933382+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:processDetails rdf:type owl:DatatypeProperty .
 foundation:processDetails rdfs:comment "Serialized details of a MetaProcess — label, comment, status, and other metadata."^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -12862,25 +12781,6 @@ foundation:syncDirection rdfs:comment "Direction of sync: 'in', 'out', or 'bidir
 foundation:syncDirection rdfs:domain foundation:DataSource .
 foundation:syncDirection rdfs:label "Sync Direction"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:syncDirection rdfs:range xsd:string .
-foundation:syncEmailsImported qudt:hasUnit unit:COUNT .
-foundation:syncEmailsImported rdf:type owl:DatatypeProperty .
-foundation:syncEmailsImported rdfs:domain foundation:IMAPSyncLog .
-foundation:syncEmailsImported rdfs:label "Emails Importados"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:syncEmailsImported rdfs:range xsd:integer .
-foundation:syncErrorMessage rdf:type owl:DatatypeProperty .
-foundation:syncErrorMessage rdfs:domain foundation:IMAPSyncLog .
-foundation:syncErrorMessage rdfs:label "Mensagem de Erro"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:syncErrorMessage rdfs:range xsd:string .
-foundation:syncForAccount rdf:type owl:ObjectProperty .
-foundation:syncForAccount rdfs:domain foundation:IMAPSyncLog .
-foundation:syncForAccount rdfs:label "Conta de Email"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:syncForAccount rdfs:range foundation:IMAPAccount .
-foundation:syncInterval qudt:hasUnit unit:MinuteTime .
-foundation:syncInterval rdf:type owl:DatatypeProperty .
-foundation:syncInterval rdfs:comment "Intervalo de polling em minutos quando IMAP IDLE não é suportado"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:syncInterval rdfs:domain foundation:IMAPAccount .
-foundation:syncInterval rdfs:label "Intervalo de Sincronização"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:syncInterval rdfs:range xsd:integer .
 foundation:syncNamespace rdf:type owl:DatatypeProperty .
 foundation:syncNamespace rdfs:comment "Namespace prefix used to build deterministic IRIs for synced entities (e.g. 'github')."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:syncNamespace rdfs:domain foundation:DataSource .
@@ -12891,10 +12791,6 @@ foundation:syncSchedule rdfs:comment "Cron expression controlling how often the 
 foundation:syncSchedule rdfs:domain foundation:DataSource .
 foundation:syncSchedule rdfs:label "Sync Schedule"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:syncSchedule rdfs:range xsd:string .
-foundation:syncStartedAt rdf:type owl:DatatypeProperty .
-foundation:syncStartedAt rdfs:domain foundation:IMAPSyncLog .
-foundation:syncStartedAt rdfs:label "Iniciada em"^^<http://www.w3.org/2001/XMLSchema#string> .
-foundation:syncStartedAt rdfs:range xsd:dateTime .
 foundation:syncStatus rdf:type owl:ObjectProperty .
 foundation:syncStatus rdfs:comment "Current sync status: Synced, Pending, Error, or Conflict."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:syncStatus rdfs:domain foundation:SyncRecord .

@@ -736,8 +736,20 @@ fn changed_index_subjects(
         .get()
         .map(|policy| policy.annotation_predicate.as_str());
     let mut statement = conn.prepare_cached(
-        "SELECT subject FROM triples WHERE tx > ?1 AND tx <= ?2
+        "WITH RECURSIVE changed_classes(iri) AS (
+             SELECT subject FROM triples
+             WHERE predicate = 'rdfs:subClassOf' AND tx > ?1 AND tx <= ?2
+             UNION
+             SELECT child.subject FROM triples child JOIN changed_classes parent
+               ON child.predicate = 'rdfs:subClassOf' AND child.object = parent.iri
+             WHERE child.is_current = 1 AND child.retracted = 0
+         )
+         SELECT subject FROM triples WHERE tx > ?1 AND tx <= ?2
            AND (?4 IS NULL OR subject > ?4)
+         UNION
+         SELECT member.subject FROM triples member JOIN changed_classes class ON member.object = class.iri
+         WHERE member.predicate = 'rdf:type' AND member.is_current = 1 AND member.retracted = 0
+           AND (?4 IS NULL OR member.subject > ?4)
          UNION
          SELECT value.subject FROM triples value
          WHERE value.is_current = 1 AND value.retracted = 0 AND (?4 IS NULL OR value.subject > ?4)
@@ -850,48 +862,34 @@ fn get_access_count(conn: &Connection, iri: &str) -> u64 {
 }
 
 fn get_class_iris(conn: &Connection, subject: &str) -> Vec<String> {
-    let direct: Option<String> = conn
-        .query_row(
-            "SELECT object FROM triples
-         WHERE subject = ?1 AND is_current = 1 AND retracted = 0 AND predicate = 'rdf:type'
-           AND object NOT LIKE 'owl:%'
-           AND object NOT LIKE 'rdf:%'
-           AND object NOT LIKE 'rdfs:%'
-         LIMIT 1",
-            [subject],
-            |row| row.get(0),
-        )
-        .ok();
-
-    let Some(root) = direct else { return vec![] };
-
     conn.prepare(
         "WITH RECURSIVE ancestors(iri) AS (
-             SELECT ?1
-             UNION ALL
-             SELECT t.object FROM triples t
-             JOIN ancestors a ON t.subject = a.iri
-             WHERE t.predicate = 'rdfs:subClassOf' AND t.is_current = 1 AND t.retracted = 0
-               AND t.object NOT LIKE 'owl:%'
-               AND t.object NOT LIKE 'rdf:%'
-               AND t.object NOT LIKE 'rdfs:%'
-         )
-         SELECT DISTINCT iri FROM ancestors",
+             SELECT object FROM triples
+             WHERE subject = ?1 AND is_current = 1 AND retracted = 0
+               AND predicate = 'rdf:type' AND object_type = 'iri'
+               AND object NOT LIKE 'owl:%' AND object NOT LIKE 'rdf:%'
+               AND object NOT LIKE 'rdfs:%'
+             UNION
+             SELECT t.object FROM triples t JOIN ancestors a ON t.subject = a.iri
+             WHERE t.predicate = 'rdfs:subClassOf' AND t.is_current = 1
+               AND t.retracted = 0 AND t.object_type = 'iri'
+         ) SELECT iri FROM ancestors",
     )
     .ok()
     .and_then(|mut stmt| {
-        stmt.query_map([&root], |row| row.get(0))
+        stmt.query_map([subject], |row| row.get(0))
             .ok()
             .map(|iter| iter.filter_map(|r| r.ok()).collect())
     })
-    .unwrap_or_else(|| vec![root])
+    .unwrap_or_default()
 }
 
 pub fn init(index_dir: &Path, conn: &Connection) {
-    let safe_index_dir = INDEX_EXCLUSION_POLICY
-        .get()
-        .map(|policy| index_dir.join(format!("redacted-{}", policy.version)));
-    let index_dir = safe_index_dir.as_deref().unwrap_or(index_dir);
+    let safe_index_dir = INDEX_EXCLUSION_POLICY.get().map_or_else(
+        || index_dir.join("all-types-v2"),
+        |policy| index_dir.join(format!("redacted-{}-all-types-v2", policy.version)),
+    );
+    let index_dir = safe_index_dir.as_path();
     let _ = INDEX_WATERMARK_PATH.set(index_dir.join("foundation-indexed-tx"));
     if published_search().is_some() {
         return;
@@ -1128,7 +1126,7 @@ fn do_full_rebuild(
     log_backend("info", "[SEARCH] Full rebuild starting...");
 
     let mut stmt = conn.prepare(
-        "SELECT DISTINCT subject FROM triples WHERE is_current = 1 AND retracted = 0 AND predicate = 'rdfs:label'",
+        "SELECT DISTINCT subject FROM triples WHERE is_current = 1 AND retracted = 0 AND predicate IN ('rdfs:label', 'rdf:type')",
     )?;
     let labeled: Vec<String> = stmt
         .query_map([], |row| row.get(0))?
@@ -1393,10 +1391,11 @@ fn build_document(
     };
 
     if label.is_empty() {
-        if content_text.is_empty() {
-            return Ok(None);
-        }
-        label = content_text.chars().take(80).collect();
+        label = if content_text.is_empty() {
+            subject.to_string()
+        } else {
+            content_text.chars().take(80).collect()
+        };
     }
 
     let access_count = get_access_count(conn, subject);
@@ -1515,9 +1514,14 @@ pub fn search(query: &str, class_iri: Option<&str>, limit: usize) -> Vec<String>
 
 /// Capture and query one published generation. `None` means no generation is available yet.
 pub fn search_published(query: &str, limit: usize) -> Option<Vec<String>> {
+    search_published_by_class(query, None, limit)
+}
+
+/// Search the published generation with an optional ontology class filter.
+pub fn search_published_by_class(query: &str, class_iri: Option<&str>, limit: usize) -> Option<Vec<String>> {
     let view = published_search()?;
     Some(
-        search_published_view(&view, query, None, limit)
+        search_published_view(&view, query, class_iri, limit)
             .into_iter()
             .map(|(iri, _)| iri)
             .collect(),
@@ -1785,6 +1789,60 @@ mod tests {
     use super::{lock_search_index, reindex_queue, track_access, PendingReindex, SEARCH_INDEX};
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn indexes_every_type_and_ancestor_without_looping_on_cycles() {
+        use crate::eavto::{Object, Triple};
+        let mut conn = crate::eavto::test_helpers::setup_test_db();
+        crate::eavto::store::assert_triples(
+            &mut conn,
+            &[
+                Triple::new("test:item", "rdf:type", Object::Iri("test:A".into())),
+                Triple::new("test:item", "rdf:type", Object::Iri("test:B".into())),
+                Triple::new("test:A", "rdfs:subClassOf", Object::Iri("test:Parent".into())),
+                Triple::new("test:Parent", "rdfs:subClassOf", Object::Iri("test:A".into())),
+            ],
+            "test",
+        ).unwrap();
+        let classes: std::collections::HashSet<_> = super::get_class_iris(&conn, "test:item").into_iter().collect();
+        assert_eq!(classes, ["test:A", "test:B", "test:Parent"].into_iter().map(str::to_owned).collect());
+    }
+
+    #[test]
+    fn hierarchy_change_reindexes_existing_descendant_instances() {
+        use crate::eavto::{Object, Triple};
+        let mut conn = crate::eavto::test_helpers::setup_test_db();
+        crate::eavto::store::assert_triples(&mut conn, &[
+            Triple::new("test:leaf", "rdfs:subClassOf", Object::Iri("test:child".into())),
+            Triple::new("test:item", "rdf:type", Object::Iri("test:leaf".into())),
+        ], "test").unwrap();
+        let before: i64 = conn.query_row("SELECT MAX(tx) FROM triples", [], |row| row.get(0)).unwrap();
+        crate::eavto::store::assert_triples(&mut conn, &[
+            Triple::new("test:child", "rdfs:subClassOf", Object::Iri("test:parent".into())),
+        ], "test").unwrap();
+        let after: i64 = conn.query_row("SELECT MAX(tx) FROM triples", [], |row| row.get(0)).unwrap();
+        let subjects = super::changed_index_subjects(&conn, before, after, None).unwrap();
+        assert!(subjects.contains(&"test:item".to_string()));
+    }
+
+    #[test]
+    fn class_filtered_search_finds_secondary_type_and_subclass() {
+        use crate::eavto::{Object, Triple};
+        let mut conn = crate::eavto::test_helpers::setup_test_db();
+        super::ensure_access_table(&conn).unwrap();
+        crate::eavto::store::assert_triples(&mut conn, &[
+            Triple::new("test:item", "rdf:type", Object::Iri("test:Other".into())),
+            Triple::new("test:item", "rdf:type", Object::Iri("test:Child".into())),
+            Triple::new("test:Child", "rdfs:subClassOf", Object::Iri("test:Parent".into())),
+            Triple::new("test:item", "rdfs:label", Object::Literal { value: "uniqueapple".into(), datatype: None, language: None }),
+        ], "test").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (index, _) = super::do_init(dir.path(), &conn).unwrap();
+        let found = super::search_published_view(&index.published_view(), "uniqueapple", Some("test:Parent"), 10);
+        assert!(found.iter().any(|(iri, _)| iri == "test:item"));
+        let absent = super::search_published_view(&index.published_view(), "uniqueapple", Some("test:Unrelated"), 10);
+        assert!(absent.is_empty());
+    }
 
     #[test]
     fn poisoned_search_mutex_can_be_recovered_for_replay() {

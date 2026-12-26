@@ -1,3 +1,4 @@
+mod recovery;
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,6 +26,7 @@ const COMPLETED_PENALTY: f32 = 0.2;
 const ACCESS_BOOST_WEIGHT: f32 = 0.3;
 
 struct SearchIndex {
+    generation: String,
     index: Index,
     writer: IndexWriter,
     reader: IndexReader,
@@ -144,6 +146,7 @@ pub mod test_helpers {
 }
 
 static INDEX_WATERMARK_PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
+static INDEX_GENERATION: OnceLock<String> = OnceLock::new();
 static INDEX_EXCLUSION_POLICY: OnceLock<IndexExclusionPolicy> = OnceLock::new();
 static INDEX_INITIALIZING: AtomicBool = AtomicBool::new(false);
 
@@ -446,6 +449,7 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
             }
         };
         let mut startup_recovery_done = false;
+        let mut source_boundary_checked = false;
         let mut search_init_retry_delay = SEARCH_INIT_RETRY_INITIAL;
         loop {
             if !startup_recovery_done {
@@ -539,6 +543,52 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
                             ),
                         );
                         queue.changed.notified().await;
+                        continue;
+                    }
+                }
+            }
+
+            if !source_boundary_checked {
+                if let Some(watermark) = read_index_watermark_option() {
+                    let max_tx = read_index_source(&source, |conn| {
+                        conn.query_row("SELECT COALESCE(MAX(tx),0) FROM triples", [], |r| r.get::<_,i64>(0))
+                            .map_err(|e| e.to_string())
+                    }).await;
+                    match max_tx {
+                        Ok(max_tx) if max_tx < watermark => {
+                            let invalidate = async {
+                                let path = recovery_path()?;
+                                blocking_recovery(move || recovery::invalidate(&path)).await?;
+                                let marker = INDEX_WATERMARK_PATH.get().ok_or("search index path is not initialized")?.clone();
+                                blocking_recovery(move || write_marker_atomically(&marker, b"invalid-source-boundary")).await
+                            }.await;
+                            if let Err(error) = invalidate {
+                                log_backend("warn", &format!("[SEARCH] Could not invalidate restored source checkpoint: {error}"));
+                                tokio::time::sleep(Duration::from_secs(2)).await;
+                                continue;
+                            }
+                            log_backend("warn", "[SEARCH] Source transaction precedes index checkpoint; reconciling published index");
+                        }
+                        Ok(_) => {}
+                        Err(error) => {
+                            log_backend("warn", &format!("[SEARCH] Source boundary check failed: {error}"));
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                            continue;
+                        }
+                    }
+                }
+                source_boundary_checked = true;
+            }
+
+            if read_index_watermark_option().is_none() {
+                let Some(fields) = published_search().map(|view| view.fields) else { continue };
+                let mut timings = IndexCycleTimings::default();
+                match publish_recovery_window(&source, fields, None, None, &mut timings).await {
+                    Ok(tx) => log_backend("info", &format!(
+                        "[SEARCH] Initial index coverage recovered: tx={tx} subjects={}", timings.subjects)),
+                    Err(error) => {
+                        log_backend("warn", &format!("[SEARCH] Index coverage recovery failed: {error}"));
+                        tokio::time::sleep(Duration::from_secs(2)).await;
                         continue;
                     }
                 }
@@ -677,43 +727,69 @@ async fn publish_index_work(
     let mut lower = watermark;
     let target = work.target_tx;
     while lower < target {
-        let scan_started = std::time::Instant::now();
-        let upper = read_index_source(source, move |conn| {
-            next_index_watermark(conn, lower, target).map_err(|error| error.to_string())
-        })
-        .await?;
-        timings.scan_ms += scan_started.elapsed().as_millis();
-
-        // A transaction remains whole even when it exceeds the normal discovery budget.
-        // Its subjects still stream in keyset pages while the upper bound stays fixed.
-        let mut after = None;
-        loop {
-            let scan_started = std::time::Instant::now();
-            let cursor = after.clone();
-            let mut page = read_index_source(source, move |conn| {
-                changed_index_subjects(conn, lower, upper, cursor.as_deref())
-                    .map_err(|error| error.to_string())
-            })
-            .await?;
-            timings.scan_ms += scan_started.elapsed().as_millis();
-            let Some(last) = page.last() else { break };
-            after = Some(last.clone());
-            let has_more = page.len() == REINDEX_DISCOVERY_PAGE_SIZE;
-            page.retain(|subject| !work.explicit_subjects.contains(subject));
-            for chunk in page.chunks(REINDEX_CHUNK_SIZE) {
-                publish_index_chunk(source, *fields, chunk.to_vec(), timings).await?;
-            }
-            if !has_more {
-                break;
-            }
-        }
-
-        tokio::task::spawn_blocking(move || write_index_watermark(upper))
-            .await
-            .map_err(|error| error.to_string())??;
-        lower = upper;
+        lower = publish_recovery_window(source, *fields, Some(lower), Some(target), timings).await?;
     }
     Ok(())
+}
+
+fn recovery_path() -> Result<std::path::PathBuf, String> {
+    INDEX_WATERMARK_PATH.get()
+        .map(|path| path.with_file_name("foundation-index-recovery.sqlite"))
+        .ok_or_else(|| "search index path is not initialized".into())
+}
+
+async fn blocking_recovery<T: Send + 'static>(
+    operation: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(operation).await.map_err(|error| error.to_string())?
+}
+
+async fn publish_recovery_window(
+    source: &Arc<Mutex<Connection>>,
+    fields: SearchFields,
+    from: Option<i64>,
+    target: Option<i64>,
+    timings: &mut IndexCycleTimings,
+) -> Result<i64, String> {
+    let path = recovery_path()?;
+    let generation = INDEX_GENERATION.get().ok_or("search generation is not initialized")?.clone();
+    let annotation = INDEX_EXCLUSION_POLICY.get().map(|p| p.annotation_predicate.clone());
+    let index_opstamp = published_search().ok_or("search view is not initialized")?.index.load_metas()
+        .map_err(|e| e.to_string())?.opstamp;
+    let init_path = path.clone();
+    let upper = read_index_source(source, move |conn|
+        recovery::ensure(&init_path, conn, &generation, from, target, annotation.as_deref(), index_opstamp)
+    ).await?;
+    loop {
+        let stage_path = path.clone();
+        let stage = blocking_recovery(move || recovery::stage(&stage_path)).await?;
+        match stage {
+            0 | 1 => {
+                let scan_path = path.clone();
+                let started = std::time::Instant::now();
+                read_index_source(source, move |conn| recovery::scan_page(&scan_path, conn)).await?;
+                timings.scan_ms += started.elapsed().as_millis();
+            }
+            2 => {
+                let view = published_search().ok_or("search view is not initialized")?;
+                let add_path = path.clone();
+                blocking_recovery(move || recovery::add_published(&add_path, &view)).await?;
+            }
+            3 => {
+                let batch_path = path.clone();
+                let subjects = blocking_recovery(move || recovery::batch(&batch_path)).await?;
+                if subjects.is_empty() { break; }
+                publish_index_chunk(source, fields, subjects.clone(), timings).await?;
+                let ack_path = path.clone();
+                let opstamp = published_search().ok_or("search view is not initialized")?.index.load_metas()
+                    .map_err(|e| e.to_string())?.opstamp;
+                blocking_recovery(move || recovery::acknowledge(&ack_path, &subjects, opstamp)).await?;
+            }
+            _ => return Err("invalid search recovery stage".into()),
+        }
+    }
+    blocking_recovery(move || write_index_watermark(upper)).await?;
+    Ok(upper)
 }
 
 fn next_index_watermark(conn: &Connection, lower: i64, target: i64) -> rusqlite::Result<i64> {
@@ -726,6 +802,7 @@ fn next_index_watermark(conn: &Connection, lower: i64, target: i64) -> rusqlite:
     )
 }
 
+#[cfg(test)]
 fn changed_index_subjects(
     conn: &Connection,
     from_tx: i64,
@@ -823,32 +900,65 @@ fn requeue_work(queue: &ReindexQueue, work: PendingReindex) {
     queue.changed.notify_one();
 }
 
+fn commit_with_generation(writer: &mut IndexWriter, generation: &str) -> tantivy::Result<()> {
+    let mut commit = writer.prepare_commit()?;
+    commit.set_payload(generation);
+    commit.commit()?;
+    Ok(())
+}
+
 fn read_index_watermark() -> i64 {
-    INDEX_WATERMARK_PATH
-        .get()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|value| value.trim().parse::<i64>().ok())
-        .unwrap_or(0)
+    read_index_watermark_option().unwrap_or(0)
+}
+
+fn parse_index_watermark(contents: &str, generation: &str, meta: &tantivy::IndexMeta) -> Option<i64> {
+    let mut parts = contents.split_whitespace();
+    let stored_generation = parts.next()?;
+    let tx = parts.next()?.parse::<i64>().ok()?;
+    let committed_opstamp = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() || stored_generation != generation || tx < 0
+        || meta.opstamp < committed_opstamp || meta.payload.as_deref() != Some(generation) {
+        return None;
+    }
+    Some(tx)
+}
+
+fn read_index_watermark_option() -> Option<i64> {
+    let generation = INDEX_GENERATION.get()?;
+    let contents = std::fs::read_to_string(INDEX_WATERMARK_PATH.get()?).ok()?;
+    let meta = published_search()?.index.load_metas().ok()?;
+    parse_index_watermark(&contents, generation, &meta)
 }
 
 fn write_index_watermark(tx: i64) -> Result<(), String> {
-    let path = INDEX_WATERMARK_PATH
-        .get()
-        .ok_or_else(|| "search index path is not initialized".to_string())?;
-    write_index_watermark_at(path, tx)
+    if tx < 0 { return Err("invalid search index watermark".into()); }
+    let path = INDEX_WATERMARK_PATH.get().ok_or("search index path is not initialized")?;
+    let generation = INDEX_GENERATION.get().ok_or("search index generation is not initialized")?;
+    let meta = published_search().ok_or("search view is not initialized")?.index.load_metas()
+        .map_err(|error| error.to_string())?;
+    if meta.payload.as_deref() != Some(generation.as_str()) {
+        return Err("search index generation changed".into());
+    }
+    write_marker_atomically(path, format!("{generation} {tx} {}", meta.opstamp).as_bytes())
 }
 
+fn write_marker_atomically(path: &Path, contents: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension("tmp");
+    let mut file = std::fs::OpenOptions::new().create(true).truncate(true).write(true)
+        .open(&tmp).map_err(|error| error.to_string())?;
+    file.write_all(contents).and_then(|_| file.sync_all()).map_err(|error| error.to_string())?;
+    drop(file);
+    std::fs::rename(&tmp, path).map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        std::fs::File::open(parent).and_then(|dir| dir.sync_all()).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
 fn write_index_watermark_at(path: &Path, tx: i64) -> Result<(), String> {
-    let mut marker = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .open(path)
-        .map_err(|error| error.to_string())?;
-    marker
-        .write_all(tx.to_string().as_bytes())
-        .map_err(|error| error.to_string())?;
-    marker.sync_all().map_err(|error| error.to_string())
+    write_marker_atomically(path, tx.to_string().as_bytes())
 }
 
 fn get_access_count(conn: &Connection, iri: &str) -> u64 {
@@ -935,6 +1045,7 @@ fn initialize_search_index(index_dir: &Path, conn: &Connection) -> Result<bool, 
         retryable_resource: is_retryable_resource_error(error.as_ref()),
         message: format!("after {}ms: {error}", t0.elapsed().as_millis()),
     })?;
+    let _ = INDEX_GENERATION.set(idx.generation.clone());
     let view = idx.published_view();
     let mut writer = lock_search_index();
     *writer = Some(idx);
@@ -1062,7 +1173,15 @@ fn try_open_index(
         ),
     );
 
+    let previous_generation = index.load_metas()?.payload
+        .filter(|payload| payload.starts_with("foundation-generation-v1:"));
+    let generation = match previous_generation.as_deref() {
+        Some(payload) => payload.to_string(),
+        _ => format!("foundation-generation-v1:{}:{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()),
+    };
     let mut idx = SearchIndex {
+        generation,
         index,
         writer,
         reader,
@@ -1093,6 +1212,12 @@ fn try_open_index(
         None
     };
 
+    // Preserve a generation in the index metadata. A copied or replaced
+    // index must never inherit a checkpoint for a different index.
+    if previous_generation.is_none() || needs_rebuild {
+        commit_with_generation(&mut idx.writer, &idx.generation)?;
+        idx.reader.reload()?;
+    }
     Ok((idx, rebuild_tx))
 }
 
@@ -1454,9 +1579,15 @@ fn prepare_index_documents(
     subjects: &[String],
 ) -> Result<IndexDocuments, String> {
     let excluded = excluded_predicates(conn).map_err(|error| error.to_string())?;
+    let mut exists = conn.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM triples WHERE subject=?1 AND is_current=1 AND retracted=0)"
+    ).map_err(|error| error.to_string())?;
+
     subjects
         .iter()
         .map(|subject| {
+            let present: bool = exists.query_row([subject], |row| row.get(0)).map_err(|error| error.to_string())?;
+            if !present { return Ok((subject.clone(), None)); }
             let is_class = subject_is_class(conn, subject);
             let document = build_document(fields, conn, subject, is_class, &excluded)
                 .map_err(|error| error.to_string())?;
@@ -1482,7 +1613,7 @@ fn commit_index_documents(
         }
     }
 
-    if let Err(error) = idx.writer.commit() {
+    if let Err(error) = commit_with_generation(&mut idx.writer, &idx.generation) {
         let rollback = idx.writer.rollback();
         return Err(format!(
             "search index commit failed: {error}; rollback: {rollback:?}"

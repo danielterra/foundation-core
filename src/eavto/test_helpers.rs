@@ -290,3 +290,16 @@ mod isolated_fixture_tests {
         }
     }
 }
+
+/// Opt-in synthetic fixture with the production indexes required by bulk retract.
+#[cfg(any(test, feature = "test-helpers"))]
+pub fn setup_bulk_test_db() -> Connection {
+    let c = setup_test_db();
+    c.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_osp ON triples(object,subject,predicate,tx,origin_id) WHERE object_type='iri';
+         CREATE INDEX IF NOT EXISTS idx_ops ON triples(object,predicate,subject,tx,origin_id) WHERE object_type='iri';
+         CREATE INDEX IF NOT EXISTS idx_cur_spo ON triples(subject,predicate) WHERE is_current=1 AND retracted=0;
+         CREATE INDEX IF NOT EXISTS idx_cur_pos ON triples(predicate,object,object_value) WHERE is_current=1 AND retracted=0;"
+    ).unwrap();
+    c
+}

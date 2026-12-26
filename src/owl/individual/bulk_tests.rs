@@ -1,5 +1,5 @@
 use super::*;
-use crate::eavto::test_helpers::setup_test_db;
+use crate::eavto::test_helpers::setup_bulk_test_db as setup_test_db;
 
 fn seed(conn: &mut Connection) {
     let t = vec![
@@ -158,8 +158,8 @@ fn bulk_benchmark_synthetic() {
     let (mut c, ids) = benchmark_fixture(n);
     c.execute_batch("CREATE TEMP TABLE br_targets (iri TEXT PRIMARY KEY) WITHOUT ROWID; INSERT INTO br_targets SELECT DISTINCT subject FROM triples;").unwrap();
     for sql in [
-        "SELECT t.rowid FROM br_targets b JOIN triples t ON t.subject=b.iri WHERE t.is_current=1 AND t.retracted=0",
-        "SELECT t.rowid FROM br_targets b JOIN triples t ON t.object=b.iri WHERE t.object_type='iri' AND t.is_current=1 AND t.retracted=0"
+        "SELECT t.rowid FROM br_targets b CROSS JOIN triples t INDEXED BY idx_cur_spo ON t.subject=b.iri WHERE t.is_current=1 AND t.retracted=0",
+        "SELECT t.rowid FROM br_targets b CROSS JOIN triples t INDEXED BY idx_osp ON t.object=b.iri WHERE t.object_type='iri' AND t.is_current=1 AND t.retracted=0"
     ] {
         let plan: Vec<String> = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap()
             .query_map([], |r| r.get(3)).unwrap().collect::<rusqlite::Result<_>>().unwrap();
@@ -181,5 +181,34 @@ fn bulk_benchmark_synthetic() {
     } else {
         panic!("unknown benchmark mode");
     }
-    eprintln!("n={n} mode={mode} elapsed={:?}", start.elapsed());
+    let elapsed = start.elapsed();
+    let active: i64 = c.query_row(
+        "SELECT count(*) FROM triples WHERE predicate='rdf:type' AND object='bench:C' AND is_current=1 AND retracted=0",
+        [], |r| r.get(0)
+    ).unwrap();
+    assert_eq!(active, 0);
+    eprintln!("n={n} mode={mode} elapsed={elapsed:?} active={active}");
+}
+
+#[test]
+fn nested_savepoint_rolls_back_with_outer_transaction() {
+    let mut c = setup_test_db();
+    seed(&mut c);
+    let outcome: std::result::Result<(), String> = store::with_transaction(&mut c, |c| {
+        assert_eq!(
+            Individual::retract_bulk(c, &["t:C".into()], &["t:a".into()], "test")
+                .unwrap()
+                .retracted,
+            1
+        );
+        Err("fixture rollback".into())
+    });
+    assert!(outcome.is_err());
+    assert!(Individual::exists(&c, "t:a").unwrap());
+    assert_eq!(
+        Individual::retract_bulk(&mut c, &["t:C".into()], &["t:a".into()], "test")
+            .unwrap()
+            .retracted,
+        1
+    );
 }

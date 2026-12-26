@@ -1218,19 +1218,19 @@ pub(crate) fn retract_staged_individuals(conn: &Connection, origin: &str) -> rus
     conn.execute_batch(
         "CREATE TEMP TABLE br_removed (id INTEGER PRIMARY KEY);
          INSERT INTO br_removed
-         SELECT t.rowid FROM br_targets b JOIN triples t ON t.subject=b.iri
+         SELECT t.rowid FROM br_targets b CROSS JOIN triples t INDEXED BY idx_cur_spo ON t.subject=b.iri
            WHERE t.is_current=1 AND t.retracted=0
          UNION
-         SELECT t.rowid FROM br_targets b JOIN triples t ON t.object=b.iri
+         SELECT t.rowid FROM br_targets b CROSS JOIN triples t INDEXED BY idx_osp ON t.object=b.iri
            WHERE t.object_type='iri' AND t.is_current=1 AND t.retracted=0;
          CREATE TEMP TABLE br_groups (subject TEXT, predicate TEXT, PRIMARY KEY(subject,predicate)) WITHOUT ROWID;
          INSERT INTO br_groups SELECT DISTINCT t.subject,t.predicate FROM br_removed r JOIN triples t ON t.rowid=r.id;
          CREATE TEMP TABLE br_next (id INTEGER PRIMARY KEY, tombstone INTEGER NOT NULL);
          INSERT INTO br_next
-         SELECT t.rowid,0 FROM br_groups g JOIN triples t ON t.subject=g.subject AND t.predicate=g.predicate
+         SELECT t.rowid,0 FROM br_groups g CROSS JOIN triples t INDEXED BY idx_cur_spo ON t.subject=g.subject AND t.predicate=g.predicate
          WHERE t.is_current=1 AND t.retracted=0 AND NOT EXISTS(SELECT 1 FROM br_removed r WHERE r.id=t.rowid);
          INSERT INTO br_next
-         SELECT MIN(t.rowid),1 FROM br_groups g JOIN triples t ON t.subject=g.subject AND t.predicate=g.predicate
+         SELECT MIN(t.rowid),1 FROM br_groups g CROSS JOIN triples t INDEXED BY idx_cur_spo ON t.subject=g.subject AND t.predicate=g.predicate
          WHERE t.is_current=1 AND t.retracted=0
          GROUP BY g.subject,g.predicate
          HAVING COUNT(*)=SUM(CASE WHEN EXISTS(SELECT 1 FROM br_removed r WHERE r.id=t.rowid) THEN 1 ELSE 0 END);"
@@ -1241,7 +1241,7 @@ pub(crate) fn retract_staged_individuals(conn: &Connection, origin: &str) -> rus
     let origin_id = get_or_create_origin(conn, origin)?;
     conn.execute(
         "UPDATE triples SET is_current=0 WHERE rowid IN
-          (SELECT t.rowid FROM br_groups g JOIN triples t
+          (SELECT t.rowid FROM br_groups g CROSS JOIN triples t INDEXED BY idx_spr
              ON t.subject=g.subject AND t.predicate=g.predicate WHERE t.is_current=1)", []
     )?;
     conn.execute(

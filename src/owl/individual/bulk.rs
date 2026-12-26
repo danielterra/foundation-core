@@ -51,7 +51,7 @@ impl Individual {
             let invalid: Option<String> = c
                 .query_row(
                     "SELECT r.iri FROM br_requested r WHERE NOT EXISTS (
-                   SELECT 1 FROM triples t JOIN br_classes k ON k.iri=t.object
+                   SELECT 1 FROM triples t INDEXED BY idx_spr CROSS JOIN br_classes k ON k.iri=t.object
                    WHERE t.subject=r.iri AND t.predicate='rdf:type' AND t.object_type='iri'
                      AND t.retracted=0
                  ) LIMIT 1",
@@ -64,7 +64,7 @@ impl Individual {
                 return Err(format!("Unknown or out of class scope: {id}"));
             }
             let invalid: Option<String> = c.query_row(
-                "SELECT r.iri FROM br_requested r JOIN triples t ON t.subject=r.iri
+                "SELECT r.iri FROM br_requested r CROSS JOIN triples t INDEXED BY idx_cur_spo ON t.subject=r.iri
                  WHERE t.is_current=1 AND t.retracted=0 AND
                  ((t.predicate='foundation:isSystemLocked' AND t.object_boolean=1) OR
                   (t.predicate='rdf:type' AND t.object IN
@@ -78,8 +78,8 @@ impl Individual {
             // active individual that has since changed its type.
             let invalid: Option<String> = c.query_row(
                 "SELECT r.iri FROM br_requested r WHERE
-                   EXISTS(SELECT 1 FROM triples t WHERE t.subject=r.iri AND t.is_current=1 AND t.retracted=0)
-                   AND NOT EXISTS(SELECT 1 FROM triples t JOIN br_classes k ON k.iri=t.object
+                   EXISTS(SELECT 1 FROM triples t INDEXED BY idx_cur_spo WHERE t.subject=r.iri AND t.is_current=1 AND t.retracted=0)
+                   AND NOT EXISTS(SELECT 1 FROM triples t INDEXED BY idx_cur_spo CROSS JOIN br_classes k ON k.iri=t.object
                      WHERE t.subject=r.iri AND t.predicate='rdf:type' AND t.object_type='iri'
                        AND t.is_current=1 AND t.retracted=0) LIMIT 1", [], |r| r.get(0)
             ).optional().map_err(|e| e.to_string())?;
@@ -88,7 +88,7 @@ impl Individual {
             }
             c.execute_batch(
                 "INSERT INTO br_targets SELECT r.iri FROM br_requested r WHERE EXISTS(
-                   SELECT 1 FROM triples t WHERE t.subject=r.iri AND t.is_current=1 AND t.retracted=0
+                   SELECT 1 FROM triples t INDEXED BY idx_cur_spo WHERE t.subject=r.iri AND t.is_current=1 AND t.retracted=0
                  );"
             ).map_err(|e| e.to_string())?;
             // Removing incoming links also changes their owners. Never modify a
@@ -96,10 +96,10 @@ impl Individual {
             let owner: Option<String> = c
                 .query_row(
                     "SELECT edge.subject FROM br_targets b
-                 JOIN triples edge ON edge.object=b.iri AND edge.object_type='iri'
+                 CROSS JOIN triples edge INDEXED BY idx_osp ON edge.object=b.iri AND edge.object_type='iri'
                    AND edge.is_current=1 AND edge.retracted=0
                  WHERE NOT EXISTS(SELECT 1 FROM br_targets x WHERE x.iri=edge.subject)
-                   AND EXISTS(SELECT 1 FROM triples t WHERE t.subject=edge.subject
+                   AND EXISTS(SELECT 1 FROM triples t INDEXED BY idx_cur_spo WHERE t.subject=edge.subject
                      AND t.is_current=1 AND t.retracted=0 AND
                      ((t.predicate='foundation:isSystemLocked' AND t.object_boolean=1) OR
                       (t.predicate='rdf:type' AND t.object IN
@@ -120,21 +120,21 @@ impl Individual {
             let outside: Option<String> = c
                 .query_row(
                     "SELECT edge.subject FROM br_targets b
-                 JOIN triples ty ON ty.subject=b.iri AND ty.predicate='rdf:type'
+                 CROSS JOIN triples ty INDEXED BY idx_cur_spo ON ty.subject=b.iri AND ty.predicate='rdf:type'
                    AND ty.object_type='iri' AND ty.is_current=1 AND ty.retracted=0
-                 JOIN triples rule ON rule.subject=ty.object AND rule.object_type='iri'
+                 CROSS JOIN triples rule INDEXED BY idx_cur_spo ON rule.subject=ty.object AND rule.object_type='iri'
                    AND rule.is_current=1 AND rule.retracted=0
-                 JOIN triples edge ON edge.object=b.iri AND edge.predicate=rule.object
+                 CROSS JOIN triples edge INDEXED BY idx_osp ON edge.object=b.iri AND edge.predicate=rule.object
                    AND edge.object_type='iri' AND edge.is_current=1 AND edge.retracted=0
                  WHERE rule.predicate='foundation:cascadeDeleteDomain'
                    AND NOT EXISTS(SELECT 1 FROM br_targets x WHERE x.iri=edge.subject)
                  UNION ALL
                  SELECT edge.object FROM br_targets b
-                 JOIN triples ty ON ty.subject=b.iri AND ty.predicate='rdf:type'
+                 CROSS JOIN triples ty INDEXED BY idx_cur_spo ON ty.subject=b.iri AND ty.predicate='rdf:type'
                    AND ty.object_type='iri' AND ty.is_current=1 AND ty.retracted=0
-                 JOIN triples rule ON rule.subject=ty.object AND rule.object_type='iri'
+                 CROSS JOIN triples rule INDEXED BY idx_cur_spo ON rule.subject=ty.object AND rule.object_type='iri'
                    AND rule.is_current=1 AND rule.retracted=0
-                 JOIN triples edge ON edge.subject=b.iri AND edge.predicate=rule.object
+                 CROSS JOIN triples edge INDEXED BY idx_cur_spo ON edge.subject=b.iri AND edge.predicate=rule.object
                    AND edge.object_type='iri' AND edge.is_current=1 AND edge.retracted=0
                  WHERE rule.predicate='foundation:cascadeDeleteRange'
                    AND NOT EXISTS(SELECT 1 FROM br_targets x WHERE x.iri=edge.object)

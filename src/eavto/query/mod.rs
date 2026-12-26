@@ -2908,7 +2908,9 @@ pub fn batch_load_triples_for_subjects(
     for chunk in subjects.chunks(CHUNK_SIZE) {
         let chunk_map = batch_load_triples_chunk(conn, chunk)?;
         for (subj, triples) in chunk_map {
-            map.entry(subj).or_default().extend(triples);
+            // A repeated subject can occur in multiple chunks. Each chunk
+            // returns its complete current projection, so do not append twice.
+            map.insert(subj, triples);
         }
     }
     let elapsed = t0.elapsed().as_millis();
@@ -2931,21 +2933,14 @@ fn batch_load_triples_chunk(
     subjects: &[String],
 ) -> Result<std::collections::HashMap<String, Vec<Triple>>> {
     let placeholders = subjects.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
-    // Window function (single pass over the filtered rows) instead of a correlated subquery
-    // per row — avoids N re-executions of the inner MAX query when batching many subjects.
+    // Match get_by_entity exactly: the current projection excludes both
+    // superseded and retracted rows, including partial predicate retractions.
     let sql = format!(
         "SELECT subject, predicate, object, object_value, object_datatype, object_language,
                 object_type, object_number, object_integer, object_boolean,
-                tx, origin_id, retracted, created_at
-         FROM (
-             SELECT subject, predicate, object, object_value, object_datatype, object_language,
-                    object_type, object_number, object_integer, object_boolean,
-                    tx, origin_id, retracted, created_at,
-                    MAX(tx) OVER (PARTITION BY subject, predicate) AS max_tx
-             FROM triples
-             WHERE subject IN ({}) AND retracted = 0
-         )
-         WHERE tx = max_tx
+                tx, origin_id, 0 AS retracted, created_at
+         FROM triples_current
+         WHERE subject IN ({})
          ORDER BY subject, predicate, tx DESC",
         placeholders
     );
@@ -2972,6 +2967,62 @@ fn batch_load_triples_chunk(
         );
     }
     Ok(map)
+}
+
+#[cfg(test)]
+mod batch_current_projection_tests {
+    use super::*;
+    use crate::eavto::{store, test_helpers::setup_test_db, Object};
+
+    fn fact(s: &str, p: &str, o: &str) -> Triple {
+        Triple::new(s, p, Object::Iri(o.to_string()))
+    }
+
+    fn projection(triples: &[Triple]) -> Vec<(String, String, i64, bool)> {
+        let mut values: Vec<_> = triples.iter().map(|t|
+            (t.predicate.clone(), format!("{:?}", t.object), t.tx, t.retracted)
+        ).collect();
+        values.sort();
+        values
+    }
+
+    #[test]
+    fn batch_matches_individual_after_partial_full_and_reassertion() {
+        let mut conn = setup_test_db();
+        let a = fact("t:a", "t:p", "t:x");
+        let b = fact("t:a", "t:p", "t:y");
+        let c = fact("t:b", "t:p", "t:z");
+        let d = fact("t:c", "t:p", "t:old");
+        store::assert_triples(&mut conn, &[a.clone(), b.clone(), c.clone(), d.clone()], "test").unwrap();
+        store::retract_triples(&mut conn, &[a.clone(), c, d.clone()], "test").unwrap();
+        let ids = vec!["t:a".to_string(), "t:b".into(), "t:c".into()];
+        let batch = batch_load_triples_for_subjects(&conn, &ids).unwrap();
+        assert_eq!(projection(batch.get("t:a").unwrap()), projection(&get_by_entity(&conn, "t:a").unwrap().triples));
+        assert!(!batch.contains_key("t:b"));
+        assert!(!batch.contains_key("t:c"));
+        store::assert_triples(&mut conn, &[a, d], "test").unwrap();
+        let batch = batch_load_triples_for_subjects(&conn, &ids).unwrap();
+        for id in &ids {
+            assert_eq!(projection(batch.get(id).map(Vec::as_slice).unwrap_or_default()), projection(&get_by_entity(&conn, id).unwrap().triples));
+        }
+    }
+
+    #[test]
+    fn batch_chunks_and_repeated_subjects_match_current_projection() {
+        let mut conn = setup_test_db();
+        let facts: Vec<_> = (0..1001).map(|i| fact(&format!("t:s{i}"), "t:p", "t:o")).collect();
+        store::assert_triples(&mut conn, &facts, "test").unwrap();
+        store::retract_triples(&mut conn, &[facts[500].clone()], "test").unwrap();
+        let mut ids: Vec<_> = (0..1001).map(|i| format!("t:s{i}")).collect();
+        ids.push("t:s0".into());
+        let batch = batch_load_triples_for_subjects(&conn, &ids).unwrap();
+        assert_eq!(batch.len(), 1000);
+        assert!(!batch.contains_key("t:s500"));
+        assert_eq!(batch["t:s0"].len(), 1);
+        for id in ["t:s0", "t:s499", "t:s501", "t:s1000"] {
+            assert_eq!(projection(&batch[id]), projection(&get_by_entity(&conn, id).unwrap().triples));
+        }
+    }
 }
 
 pub fn batch_load_retracted_triples_for_subjects(

@@ -656,7 +656,7 @@ fn do_retract_triples(tx: &Connection, triples: &[Triple], origin: &str) -> Resu
 
     for w in work {
         if w.remaining.is_empty() {
-            tx.execute(
+            tx.prepare_cached(
                 "INSERT INTO triples (subject, predicate, object, object_value, object_datatype,
                                       object_language, object_type, object_number, object_integer,
                                       object_boolean, tx, origin_id, retracted, created_at)
@@ -667,8 +667,7 @@ fn do_retract_triples(tx: &Connection, triples: &[Triple], origin: &str) -> Resu
                  WHERE subject = ?4 AND predicate = ?5 AND retracted = 0
                    AND is_current = 1 AND tx < ?1
                  LIMIT 1",
-                rusqlite::params![tx_id, origin_id, now, w.subject, w.predicate],
-            )?;
+            )?.execute(rusqlite::params![tx_id, origin_id, now, w.subject, w.predicate])?;
         } else {
             for obj in w.remaining {
                 let triple = Triple::new(&w.subject, &w.predicate, obj);

@@ -1210,3 +1210,74 @@ fn now_millis() -> i64 {
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod tests;
+
+/// Apply a prevalidated selection in temp table br_targets. Must run within
+/// with_transaction/with_savepoint so current-link maintenance and notification
+/// tracking participate in the same atomic unit.
+pub(crate) fn retract_staged_individuals(conn: &Connection, origin: &str) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TEMP TABLE br_removed (id INTEGER PRIMARY KEY);
+         INSERT INTO br_removed
+         SELECT t.rowid FROM br_targets b JOIN triples t ON t.subject=b.iri
+           WHERE t.is_current=1 AND t.retracted=0
+         UNION
+         SELECT t.rowid FROM br_targets b JOIN triples t ON t.object=b.iri
+           WHERE t.object_type='iri' AND t.is_current=1 AND t.retracted=0;
+         CREATE TEMP TABLE br_groups (subject TEXT, predicate TEXT, PRIMARY KEY(subject,predicate)) WITHOUT ROWID;
+         INSERT INTO br_groups SELECT DISTINCT t.subject,t.predicate FROM br_removed r JOIN triples t ON t.rowid=r.id;
+         CREATE TEMP TABLE br_next (id INTEGER PRIMARY KEY, tombstone INTEGER NOT NULL);
+         INSERT INTO br_next
+         SELECT t.rowid,0 FROM br_groups g JOIN triples t ON t.subject=g.subject AND t.predicate=g.predicate
+         WHERE t.is_current=1 AND t.retracted=0 AND NOT EXISTS(SELECT 1 FROM br_removed r WHERE r.id=t.rowid);
+         INSERT INTO br_next
+         SELECT MIN(t.rowid),1 FROM br_groups g JOIN triples t ON t.subject=g.subject AND t.predicate=g.predicate
+         WHERE t.is_current=1 AND t.retracted=0
+         GROUP BY g.subject,g.predicate
+         HAVING COUNT(*)=SUM(CASE WHEN EXISTS(SELECT 1 FROM br_removed r WHERE r.id=t.rowid) THEN 1 ELSE 0 END);"
+    )?;
+    let now = now_millis();
+    conn.execute("INSERT INTO transactions (origin,created_at) VALUES (?,?)", (origin,now))?;
+    let tx_id = conn.last_insert_rowid();
+    let origin_id = get_or_create_origin(conn, origin)?;
+    conn.execute(
+        "UPDATE triples SET is_current=0 WHERE rowid IN
+          (SELECT t.rowid FROM br_groups g JOIN triples t
+             ON t.subject=g.subject AND t.predicate=g.predicate WHERE t.is_current=1)", []
+    )?;
+    conn.execute(
+        "INSERT INTO triples (subject,predicate,object,object_value,object_datatype,object_language,
+           object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at,is_current)
+         SELECT t.subject,t.predicate,t.object,t.object_value,t.object_datatype,t.object_language,
+           t.object_type,t.object_number,t.object_integer,t.object_boolean,?1,?2,n.tombstone,?3,1
+         FROM br_next n JOIN triples t ON t.rowid=n.id", (tx_id,origin_id,now)
+    )?;
+    // Match retract_triples' write notifications, including removed IRI links.
+    {
+        let mut stmt = conn.prepare(
+            "SELECT t.subject,t.predicate,CASE WHEN t.object_type='iri' THEN t.object END,t.object_value
+             FROM br_removed r JOIN triples t ON t.rowid=r.id"
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let subject: String = row.get(0)?;
+            let predicate: String = row.get(1)?;
+            let object_iri: Option<String> = row.get(2)?;
+            let object_value: Option<String> = row.get(3)?;
+            if let Some(ref iri) = object_iri {
+                if !is_vocabulary_iri(iri) {
+                    WRITTEN_IRI_OBJECTS.with(|v| v.borrow_mut().push(iri.clone()));
+                }
+            }
+            if !is_vocabulary_iri(&subject) {
+                WRITTEN_SUBJECT_PREDICATES.with(|v| {
+                    v.borrow_mut().entry(subject.clone()).or_default().push(predicate.clone());
+                });
+                WRITTEN_TRIPLES.with(|v| v.borrow_mut().push(WrittenTriple {
+                    subject, predicate, object_iri, object_value, tx: tx_id,
+                }));
+            }
+        }
+    }
+    conn.execute_batch("DROP TABLE br_next; DROP TABLE br_groups; DROP TABLE br_removed;")?;
+    Ok(())
+}

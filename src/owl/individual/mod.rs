@@ -6,6 +6,7 @@ use crate::owl::{
 };
 
 mod core;
+mod bulk;
 mod find;
 mod lock;
 mod materialize;
@@ -17,6 +18,7 @@ mod timestamps;
 mod validation;
 mod write;
 
+pub use bulk::BulkRetractResult;
 pub use materialize::{materialize_individual_shallow, ShallowValue};
 pub use timestamps::{touch, LAST_UPDATED_AT};
 
@@ -80,3 +82,7 @@ impl Individual {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "bulk_tests.rs"]
+mod bulk_tests;

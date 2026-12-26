@@ -665,7 +665,7 @@ pub fn page_related_objects_by_datetime_as_of(
     .map_err(|e| OwlError::DatabaseError(e.to_string()).to_string())
 }
 pub use class::{Class, ClassType};
-pub use individual::Individual;
+pub use individual::{BulkRetractResult, Individual};
 pub use property::{DomainLabel, Property, PropertyClassification, PropertyType};
 pub use thing::Thing;
 

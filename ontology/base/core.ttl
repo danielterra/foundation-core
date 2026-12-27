@@ -6244,8 +6244,9 @@ foundation:allowedStatus rdfs:range foundation:Status .
 foundation:allowedTools foundation:isSystemLocked "false"^^<http://www.w3.org/2001/XMLSchema#boolean> .
 foundation:allowedTools foundation:lastUpdatedAt "2026-04-10T03:23:42.122716+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:allowedTools rdf:type owl:ObjectProperty .
-foundation:allowedTools rdfs:comment "Restricts which MCPTools an agent may invoke during this AgentTask. When defined, only listed tools are allowed. When absent or empty, all available tools are accessible."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:allowedTools rdfs:comment "MCPTools permitidas para um agente de software ou tarefa de agente. Referências presentes restringem a lista. Sem referências, restrictTools determina se todas ou nenhuma estão disponíveis. Restrições do agente e da tarefa se intersectam."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:allowedTools rdfs:domain foundation:automation_AgentTask .
+foundation:allowedTools rdfs:domain foundation:SoftwareAgent .
 foundation:allowedTools rdfs:label "Ferramentas Permitidas"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:allowedTools rdfs:range foundation:MCPTool .
 foundation:analysisDescription rdf:type owl:DatatypeProperty .
@@ -12070,6 +12071,12 @@ foundation:responsibleSquad rdfs:domain foundation:Initiative .
 foundation:responsibleSquad rdfs:domain foundation:Screen .
 foundation:responsibleSquad rdfs:label "Squad Responsável"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:responsibleSquad rdfs:range foundation:Squad .
+foundation:restrictTools rdf:type owl:DatatypeProperty .
+foundation:restrictTools rdfs:comment "Quando verdadeiro, restringe o uso às ferramentas MCP listadas, mesmo se a lista estiver vazia. Ausente ou falso mantém o comportamento legado quando não há referências. Referências presentes sempre restringem; as listas do agente e da tarefa se intersectam."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:restrictTools rdfs:domain foundation:automation_AgentTask .
+foundation:restrictTools rdfs:domain foundation:SoftwareAgent .
+foundation:restrictTools rdfs:label "Restringir Ferramentas"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:restrictTools rdfs:range xsd:boolean .
 foundation:result rdf:type owl:DatatypeProperty .
 foundation:result rdfs:comment "Resultado da execução da tarefa. Pode ser preenchido pelo agente após execução ou pelo usuário manualmente."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:result rdfs:domain foundation:Task .

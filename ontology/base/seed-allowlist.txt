@@ -1277,6 +1277,7 @@ subject foundation:proceed
 subject foundation:processDetails
 subject foundation:processIri
 subject foundation:processedThroughTx
+subject foundation:restrictTools
 subject foundation:sourceSnapshotTx
 subject foundation:materializationState
 subject foundation:process_EndEvent

@@ -701,6 +701,7 @@ subject foundation:contributesTo
 subject foundation:controlClass
 subject foundation:controlInstance
 subject foundation:controlInstanceDefaults
+subject foundation:conversationFocusState
 subject foundation:conversationStatus
 subject foundation:conversationsAnalyzed
 subject foundation:coreCount

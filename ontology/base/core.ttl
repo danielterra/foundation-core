@@ -7810,6 +7810,11 @@ foundation:controlInstanceDefaults rdfs:comment "JSON {propIRI: valor} com pares
 foundation:controlInstanceDefaults rdfs:domain foundation:automation_TimerStartEvent .
 foundation:controlInstanceDefaults rdfs:label "Valores Padrão da Instância de Controle"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:controlInstanceDefaults rdfs:range xsd:string .
+foundation:conversationFocusState rdf:type owl:DatatypeProperty .
+foundation:conversationFocusState rdfs:comment "Índice de objetivos da conversa, resumos, foco e vínculos por identificador. Não contém cópias das mensagens. A ausência preserva a conversa existente."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:conversationFocusState rdfs:domain foundation:AIConversation .
+foundation:conversationFocusState rdfs:label "Foco da conversa"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:conversationFocusState rdfs:range xsd:string .
 foundation:conversationStatus foundation:lastUpdatedAt "2026-04-10T03:24:19.149185+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:conversationStatus rdf:type owl:DatatypeProperty .
 foundation:conversationStatus rdf:type owl:FunctionalProperty .

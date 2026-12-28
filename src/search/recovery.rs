@@ -58,6 +58,30 @@ fn state(conn: &Connection) -> Result<Option<State>, String> {
     .map_err(|e| e.to_string())
 }
 
+/// Cap an incremental request at the visible source transaction. No progress
+/// leaves the durable recovery state untouched while the worker waits.
+pub(super) fn ensure_visible_window(
+    path: &Path,
+    source: &Connection,
+    generation: &str,
+    from: Option<i64>,
+    requested: Option<i64>,
+    annotation: Option<&str>,
+    index_opstamp: u64,
+) -> Result<i64, String> {
+    if let (Some(lower), Some(target)) = (from, requested) {
+        if lower >= 0 && target > lower {
+            let source_tx = crate::eavto::query::current_snapshot_tx(source)
+                .map_err(|error| error.to_string())?;
+            if lower == source_tx {
+                return Ok(lower);
+            }
+            return ensure(path, source, generation, from, Some(target.min(source_tx)), annotation, index_opstamp);
+        }
+    }
+    ensure(path, source, generation, from, requested, annotation, index_opstamp)
+}
+
 /// Initialize or resume a window. The source connection is a read snapshot.
 pub(super) fn ensure(
     path: &Path,
@@ -639,6 +663,36 @@ mod tests {
             .unwrap();
         assert_eq!(n, 9000);
     }
+    #[test]
+    fn recovery_publishes_visible_prefix_and_resumes_when_future_transaction_arrives() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("queue.sqlite");
+        let source = source();
+
+        let upper = ensure_visible_window(&path, &source, "generation", Some(1), Some(5), None, 0)
+            .expect("committed prefix should be eligible while the tail is unavailable");
+        assert_eq!(upper, 3);
+        advance(&path, &source);
+        let saved = state(&open(&path).unwrap()).unwrap().unwrap();
+        assert_eq!((saved.from, saved.to), (Some(1), 3));
+        for _ in 0..3 {
+            assert_eq!(ensure_visible_window(&path, &source, "generation", Some(3), Some(5), None, 0).unwrap(), 3);
+            let unchanged = state(&open(&path).unwrap()).unwrap().unwrap();
+            assert_eq!((unchanged.from, unchanged.to, unchanged.stage), (saved.from, saved.to, saved.stage));
+        }
+
+        source.execute_batch(
+            "INSERT INTO triples VALUES
+             ('test:NewA','rdfs:label',NULL,'new a',4,1,0),
+             ('test:NewB','rdfs:label',NULL,'new b',5,1,0);",
+        ).unwrap();
+        assert_eq!(ensure_visible_window(&path, &source, "generation", Some(3), Some(5), None, 0).unwrap(), 5);
+        advance(&path, &source);
+        let side = open(&path).unwrap();
+        let count: i64 = side.query_row("SELECT COUNT(*) FROM pending", [], |row| row.get(0)).unwrap();
+        assert_eq!(count, 2);
+    }
+
     #[test]
     fn restored_source_cannot_resume_a_future_worklist() {
         let dir = tempfile::tempdir().unwrap();

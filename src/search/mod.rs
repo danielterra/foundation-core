@@ -216,6 +216,8 @@ fn excluded_predicates_with_policy(
 static REINDEX_QUEUE: OnceLock<Arc<ReindexQueue>> = OnceLock::new();
 
 const REINDEX_DEBOUNCE: Duration = Duration::from_millis(120);
+const REINDEX_SOURCE_RETRY_INITIAL: Duration = Duration::from_secs(2);
+const REINDEX_SOURCE_RETRY_MAX: Duration = Duration::from_secs(30);
 // Publish a bounded but substantially larger batch so Tantivy does not create
 // and reload one tiny segment every few dozen entities during large reindexes.
 // This only batches search-index work; ontology reads and writes remain on
@@ -451,6 +453,7 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
         let mut startup_recovery_done = false;
         let mut source_boundary_checked = false;
         let mut search_init_retry_delay = SEARCH_INIT_RETRY_INITIAL;
+        let mut source_retry_delay = REINDEX_SOURCE_RETRY_INITIAL;
         loop {
             if !startup_recovery_done {
                 let watermark = read_index_watermark();
@@ -622,13 +625,33 @@ pub fn start_reindex_worker(executor: crate::eavto::DbExecutor) {
                 continue;
             };
             let mut timings = IndexCycleTimings::default();
-            let result = publish_index_work(&source, &fields, &work, watermark, &mut timings).await;
-            if let Err(error) = result {
-                log_backend("warn", &format!("[SEARCH] Reindex work failed: {error}"));
-                requeue_work(&queue, work);
-                tokio::time::sleep(Duration::from_millis(500)).await;
+            let through = match publish_index_work(&source, &fields, &work, watermark, &mut timings).await {
+                Ok(through) => through,
+                Err(error) => {
+                    log_backend("warn", &format!("[SEARCH] Reindex work failed: {error}"));
+                    requeue_work(&queue, work);
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    continue;
+                }
+            };
+            if through < work.target_tx {
+                if through > watermark {
+                    source_retry_delay = REINDEX_SOURCE_RETRY_INITIAL;
+                }
+                if source_retry_delay == REINDEX_SOURCE_RETRY_INITIAL {
+                    log_backend("info", &format!(
+                        "[SEARCH] Reindex waiting for visible transactions: published_through={} requested_through={}",
+                        through, work.target_tx
+                    ));
+                }
+                // Explicit subjects and the visible prefix have been published.
+                // Wait for the missing tail without repeating already published work.
+                requeue_work(&queue, PendingReindex { target_tx: work.target_tx, ..Default::default() });
+                tokio::time::sleep(source_retry_delay).await;
+                source_retry_delay = (source_retry_delay * 2).min(REINDEX_SOURCE_RETRY_MAX);
                 continue;
             }
+            source_retry_delay = REINDEX_SOURCE_RETRY_INITIAL;
             log_backend(
                 "info",
                 &format!(
@@ -718,18 +741,21 @@ async fn publish_index_work(
     work: &PendingReindex,
     watermark: i64,
     timings: &mut IndexCycleTimings,
-) -> Result<(), String> {
+) -> Result<i64, String> {
     let mut explicit: Vec<_> = work.explicit_subjects.iter().cloned().collect();
     explicit.sort_unstable();
     for chunk in explicit.chunks(REINDEX_CHUNK_SIZE) {
         publish_index_chunk(source, *fields, chunk.to_vec(), timings).await?;
     }
     let mut lower = watermark;
-    let target = work.target_tx;
-    while lower < target {
-        lower = publish_recovery_window(source, *fields, Some(lower), Some(target), timings).await?;
+    while lower < work.target_tx {
+        let published = publish_recovery_window(source, *fields, Some(lower), Some(work.target_tx), timings).await?;
+        if published == lower {
+            break;
+        }
+        lower = published;
     }
-    Ok(())
+    Ok(lower)
 }
 
 fn recovery_path() -> Result<std::path::PathBuf, String> {
@@ -758,8 +784,11 @@ async fn publish_recovery_window(
         .map_err(|e| e.to_string())?.opstamp;
     let init_path = path.clone();
     let upper = read_index_source(source, move |conn|
-        recovery::ensure(&init_path, conn, &generation, from, target, annotation.as_deref(), index_opstamp)
+        recovery::ensure_visible_window(&init_path, conn, &generation, from, target, annotation.as_deref(), index_opstamp)
     ).await?;
+    if from == Some(upper) {
+        return Ok(upper);
+    }
     loop {
         let stage_path = path.clone();
         let stage = blocking_recovery(move || recovery::stage(&stage_path)).await?;

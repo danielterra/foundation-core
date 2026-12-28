@@ -7,6 +7,48 @@ pub const MAX_SUPERSEDED_PURGE_BATCH: usize = 500;
 
 const SUPERSEDED_CREATED_AT_INDEX: &str = "idx_triples_superseded_created_at";
 
+// @ac foundation:AcceptanceCriterion_1798427914560
+// A candidate at or below the watermark stops being an anchor only if a newer
+// fact exists at or below that watermark. Seek that transaction range separately
+// for each stored retraction value, matching the idx_spr column order. Looking up
+// MAX(tx) without the retracted key can rescan the entire relationship for every
+// candidate when SQLite has no selectivity statistics. Each recursive step
+// jumps to the next stored retraction value instead of scanning duplicates.
+const PURGE_ELIGIBLE: &str = "
+    WHERE candidate.is_current = 0 AND candidate.created_at < ?1
+      AND NOT EXISTS (
+        SELECT 1 FROM temp.replay_history_floors floor
+        WHERE floor.predicate = candidate.predicate
+          AND (
+            candidate.tx > floor.watermark
+            OR NOT EXISTS (
+              WITH RECURSIVE flags(value) AS (
+                SELECT (
+                  SELECT versions.retracted FROM triples versions INDEXED BY idx_spr
+                  WHERE versions.subject = candidate.subject AND versions.predicate = candidate.predicate
+                  ORDER BY versions.retracted LIMIT 1
+                )
+                UNION ALL
+                SELECT (
+                  SELECT versions.retracted FROM triples versions INDEXED BY idx_spr
+                  WHERE versions.subject = candidate.subject AND versions.predicate = candidate.predicate
+                    AND versions.retracted > flags.value
+                  ORDER BY versions.retracted LIMIT 1
+                )
+                FROM flags WHERE flags.value IS NOT NULL
+              )
+              SELECT 1 FROM flags flag
+              WHERE flag.value IS NOT NULL AND EXISTS (
+                SELECT 1 FROM triples newer INDEXED BY idx_spr
+                WHERE newer.subject = candidate.subject
+                  AND newer.predicate = candidate.predicate
+                  AND newer.retracted = flag.value
+                  AND newer.tx > candidate.tx AND newer.tx <= floor.watermark
+              )
+            )
+          )
+      )";
+
 /// Adds the partial index used to seek old, superseded facts without scanning
 /// the full triple store. Call this as a low-priority background write.
 pub fn ensure_superseded_created_at_index(conn: &Connection) -> Result<bool, DbError> {
@@ -40,26 +82,15 @@ pub fn purge_superseded_before(
     crate::eavto::with_transaction(conn, |conn| {
         replace_replay_floors(conn, replay_floors)?;
         conn.execute(
-            "DELETE FROM triples
+            &format!(
+                "DELETE FROM triples
              WHERE rowid IN (
                  SELECT candidate.rowid FROM triples candidate
-                 WHERE candidate.is_current = 0 AND candidate.created_at < ?1
-                   AND NOT EXISTS (
-                     SELECT 1 FROM temp.replay_history_floors floor
-                     WHERE floor.predicate=candidate.predicate
-                       AND (
-                         candidate.tx>floor.watermark
-                         OR candidate.tx=(
-                           SELECT MAX(anchor.tx) FROM triples anchor
-                           WHERE anchor.subject=candidate.subject
-                             AND anchor.predicate=candidate.predicate
-                             AND anchor.tx<=floor.watermark
-                         )
-                       )
-                   )
+                 {PURGE_ELIGIBLE}
                  ORDER BY candidate.created_at ASC
                  LIMIT ?2
-             )",
+             )"
+            ),
             params![cutoff_ms, limit as i64],
         )
         .map_err(|error| error.to_string())
@@ -74,24 +105,13 @@ pub fn has_superseded_before(
 ) -> Result<bool, DbError> {
     replace_replay_floors(conn, replay_floors).map_err(DbError::SchemaError)?;
     conn.query_row(
-        "SELECT EXISTS(
+        &format!(
+            "SELECT EXISTS(
             SELECT 1 FROM triples candidate
-            WHERE candidate.is_current = 0 AND candidate.created_at < ?1
-              AND NOT EXISTS (
-                SELECT 1 FROM temp.replay_history_floors floor
-                WHERE floor.predicate=candidate.predicate
-                  AND (
-                    candidate.tx>floor.watermark
-                    OR candidate.tx=(
-                      SELECT MAX(anchor.tx) FROM triples anchor
-                      WHERE anchor.subject=candidate.subject
-                        AND anchor.predicate=candidate.predicate
-                        AND anchor.tx<=floor.watermark
-                    )
-                  )
-              )
+            {PURGE_ELIGIBLE}
             LIMIT 1
-         )",
+         )"
+        ),
         [cutoff_ms],
         |row| row.get(0),
     )
@@ -243,6 +263,119 @@ mod tests {
             purge_superseded_before(&mut conn, 100, 500, &[]).unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn purge_seeks_between_candidate_and_anchor_with_dense_protected_history() {
+        use rusqlite::StatementStatus::VmStep;
+
+        let mut conn = setup_test_db();
+        ensure_superseded_created_at_index(&conn).unwrap();
+        for index in 0..5_500 {
+            insert_relation(
+                &conn,
+                "test:dense",
+                "test:protected",
+                &format!("test:anchor-{index}"),
+                6_000,
+                1,
+                0,
+                0,
+            );
+        }
+        for (subject, tx, created_at, is_current) in [
+            ("test:unrelated", 6_000, 1, 0),
+            ("test:at-cutoff", 7_001, 100, 0),
+            ("test:current", 7_002, 1, 1),
+        ] {
+            insert_fact(&conn, subject, "value", tx, created_at, is_current);
+        }
+        insert_relation(
+            &conn,
+            "test:dense",
+            "test:protected",
+            "test:old",
+            5_999,
+            1,
+            0,
+            0,
+        );
+        insert_relation(
+            &conn,
+            "test:dense",
+            "test:protected",
+            "test:later",
+            6_001,
+            1,
+            1,
+            0,
+        );
+        insert_relation(
+            &conn,
+            "test:historical",
+            "test:protected",
+            "test:earlier",
+            8,
+            1,
+            0,
+            0,
+        );
+        insert_relation(
+            &conn,
+            "test:historical",
+            "test:protected",
+            "test:anchor",
+            9,
+            1,
+            7,
+            0,
+        );
+        let floors = [("test:protected".into(), 6_000)];
+        replace_replay_floors(&conn, &floors).unwrap();
+
+        let mut selection = conn
+            .prepare(&format!(
+                "SELECT candidate.subject, candidate.tx FROM triples candidate {PURGE_ELIGIBLE}
+                 ORDER BY candidate.created_at LIMIT 500"
+            ))
+            .unwrap();
+        let mut rows = selection
+            .query_map([100], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        rows.sort();
+        assert_eq!(
+            rows,
+            [
+                ("test:dense".into(), 5_999),
+                ("test:historical".into(), 8),
+                ("test:unrelated".into(), 6_000),
+            ]
+        );
+        let steps = selection.get_status(VmStep);
+        eprintln!("dense purge candidate selection: {steps} SQLite VM steps");
+        assert!(
+            steps < 2_000_000,
+            "unbounded repeated history scans: {steps} VM steps"
+        );
+        drop(selection);
+
+        assert_eq!(
+            purge_superseded_before(&mut conn, 100, 500, &floors).unwrap(),
+            3
+        );
+        assert!(!has_superseded_before(&conn, 100, &floors).unwrap());
+        let count = conn
+            .query_row(
+                "SELECT COUNT(*) FROM triples WHERE subject GLOB 'test:*'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap();
+        assert_eq!(count, 5_504);
     }
 
     #[test]

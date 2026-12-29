@@ -12868,6 +12868,11 @@ foundation:targetStatus rdfs:comment "The status value that triggers this event"
 foundation:targetStatus rdfs:domain foundation:StatusCondition .
 foundation:targetStatus rdfs:label "Status Alvo"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:targetStatus rdfs:range foundation:Status .
+foundation:taskObjective rdf:type owl:ObjectProperty .
+foundation:taskObjective rdfs:comment "Objetivo para o qual esta tarefa contribui, quando pertinente. O vínculo é opcional. Se informado, use a IRI de um Objetivo existente. Não use projetos, soluções ou assuntos no lugar do objetivo. A relação genérica Contribui para permanece disponível para outros vínculos."^^xsd:string .
+foundation:taskObjective rdfs:domain foundation:Task .
+foundation:taskObjective rdfs:label "Objetivo da tarefa"^^xsd:string .
+foundation:taskObjective rdfs:range foundation:Objective .
 foundation:taxAmount foundation:lastUpdatedAt "2026-04-10T05:01:26.961303+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:taxAmount rdf:type owl:DatatypeProperty .
 foundation:taxAmount rdfs:comment "Total tax amount on the invoice"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -61007,6 +61012,12 @@ foundation:WidgetType_DataSyncManager foundation:widgetUsageNote "Use to review 
 foundation:DataSource foundation:defaultWidgetType "datasync_manager"^^xsd:string .
 
 # Restriction facts read from active ontology; review-only draft.
+_:restriction_4b098a180856d70f rdf:type owl:Restriction .
+_:restriction_4b098a180856d70f owl:onProperty foundation:assignee .
+_:restriction_4b098a180856d70f owl:minCardinality "1"^^xsd:integer .
+_:restriction_950ddab819101afb rdf:type owl:Restriction .
+_:restriction_950ddab819101afb owl:onProperty foundation:hasStatus .
+_:restriction_950ddab819101afb owl:minCardinality "1"^^xsd:integer .
 _:restriction_2b8b020db62fdbfd rdf:type owl:Restriction .
 _:restriction_2b8b020db62fdbfd owl:onProperty foundation:hasStatus .
 _:restriction_2b8b020db62fdbfd owl:minCardinality "1"^^xsd:integer .

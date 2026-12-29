@@ -1500,6 +1500,7 @@ subject foundation:targetNode
 subject foundation:targetProperty
 subject foundation:targetRef
 subject foundation:targetStatus
+subject foundation:taskObjective
 subject foundation:taxAmount
 subject foundation:taxBreakdown
 subject foundation:taxDocumentType
@@ -5995,6 +5996,8 @@ subject foundation:selectedDataSyncRawRecord
 predicate foundation:conditionExpression
 predicate foundation:defaultFlow
 predicate foundation:outputProperty
+subject _:restriction_4b098a180856d70f
+subject _:restriction_950ddab819101afb
 subject _:restriction_2b8b020db62fdbfd
 subject _:restriction_3a4f3333a1279065
 predicate owl:minCardinality

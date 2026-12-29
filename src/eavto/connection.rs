@@ -728,6 +728,29 @@ mod tests {
     }
 
     #[test]
+    fn imported_task_schema_requires_assignee_and_status_but_not_an_objective() {
+        use crate::owl::{cardinality, Property, PropertyType};
+
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        import_ontology_sql(&conn).unwrap();
+        let mut required = cardinality::get_class_cardinality_restrictions(&conn, "foundation:Task")
+            .unwrap()
+            .into_iter()
+            .filter(|r| r.is_required())
+            .map(|r| r.property_iri)
+            .collect::<Vec<_>>();
+        required.sort();
+        assert_eq!(required, ["foundation:assignee", "foundation:hasStatus"]);
+        let objective = Property::get(&conn, "foundation:taskObjective")
+            .unwrap()
+            .expect("Task must support an optional Objective");
+        assert_eq!(objective.property_type, PropertyType::ObjectProperty);
+        assert_eq!(objective.domains, ["foundation:Task"]);
+        assert_eq!(objective.ranges, ["foundation:Objective"]);
+    }
+
+    #[test]
     fn test_create_schema() {
         let conn = Connection::open_in_memory().expect("Failed to create in-memory db");
         let result = create_schema(&conn);

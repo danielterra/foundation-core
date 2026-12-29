@@ -1672,6 +1672,91 @@ pub fn search(query: &str, class_iri: Option<&str>, limit: usize) -> Vec<String>
         .collect()
 }
 
+/// Take one published snapshot. Each distinct term can contribute at most one
+/// point across all fields. The caller checks current facts and ranks within
+/// coverage tiers before slicing a page. An exhausted work budget is explicit.
+/// @ac foundation:AcceptanceCriterion_1797103014579
+pub fn coverage_candidates(
+    query: &str,
+    class_iri: Option<&str>,
+    is_class: Option<bool>,
+    budget: usize,
+) -> Option<(Vec<String>, bool)> {
+    let view = published_search()?;
+    coverage_view(&view, query, class_iri, is_class, budget).ok()
+}
+
+fn coverage_view(
+    view: &PublishedSearch,
+    query: &str,
+    class_iri: Option<&str>,
+    is_class: Option<bool>,
+    budget: usize,
+) -> tantivy::Result<(Vec<String>, bool)> {
+    use tantivy::{collector::Count, query::ConstScoreQuery};
+    let f = view.fields;
+    let parser = QueryParser::for_index(
+        &view.index,
+        vec![f.f_comment, f.f_props, f.f_content],
+    );
+    let exact = |field, value: &str| -> Box<dyn Query> {
+        Box::new(TermQuery::new(Term::from_field_text(field, value), IndexRecordOption::Basic))
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut groups: Vec<Box<dyn Query>> = Vec::new();
+    for word in query.split_whitespace() {
+        let lower = word.to_lowercase();
+        if !seen.insert(lower.clone()) {
+            continue;
+        }
+        let mut fields = vec![exact(f.f_iri, word)];
+        // The label tokenizer produces 2..=10 character substrings. Query
+        // a stored gram once, rather than boosting repeated substrings.
+        // A longer match necessarily includes the first ten characters.
+        // The caller verifies the complete term against current literals.
+        let gram: String = lower.chars().take(10).collect();
+        if gram.chars().count() >= 2 {
+            fields.push(exact(f.f_label, &gram));
+        }
+        let safe = sanitize_query(&expand_camel_case(&lower));
+        if let Ok(q) = parser.parse_query(&safe) {
+            fields.push(q);
+        }
+        groups.push(Box::new(ConstScoreQuery::new(
+            Box::new(BooleanQuery::union(fields)), 1.0,
+        )));
+    }
+    if groups.is_empty() {
+        return Ok((vec![], false));
+    }
+    let mut required: Vec<Box<dyn Query>> = vec![Box::new(BooleanQuery::union(groups))];
+    if let Some(class) = class_iri {
+        required.push(Box::new(ConstScoreQuery::new(exact(f.f_concept, class), 0.0)));
+    }
+    if let Some(value) = is_class {
+        required.push(Box::new(ConstScoreQuery::new(
+            exact(f.f_is_class, if value { "1" } else { "0" }), 0.0,
+        )));
+    }
+    let q = BooleanQuery::intersection(required);
+    let limit = budget.min(view.searcher.num_docs() as usize);
+    if limit == 0 {
+        return Ok((vec![], view.searcher.search(&q, &Count)? != 0));
+    }
+    let (total, docs) = view.searcher.search(&q, &(Count, TopDocs::with_limit(limit)))?;
+    let mut unique = std::collections::HashSet::new();
+    let mut ids = Vec::with_capacity(docs.len());
+    for (_, addr) in docs {
+        let doc: TantivyDocument = view.searcher.doc(addr)?;
+        if let Some(iri) = doc.get_first(f.f_iri).and_then(|v| v.as_str()) {
+            if unique.insert(iri.to_owned()) {
+                ids.push(iri.to_owned());
+            }
+        }
+    }
+    Ok((ids, total > limit))
+}
+
 /// Capture and query one published generation. `None` means no generation is available yet.
 pub fn search_published(query: &str, limit: usize) -> Option<Vec<String>> {
     search_published_by_class(query, None, limit)
@@ -1983,6 +2068,62 @@ mod tests {
         let after: i64 = conn.query_row("SELECT MAX(tx) FROM triples", [], |row| row.get(0)).unwrap();
         let subjects = super::changed_index_subjects(&conn, before, after, None).unwrap();
         assert!(subjects.contains(&"test:item".to_string()));
+    }
+
+    // @ac foundation:AcceptanceCriterion_1797103014579
+    #[test]
+    fn coverage_is_by_distinct_term_before_boost_cutoff_and_filters() {
+        use crate::eavto::{Object, Triple};
+        let mut conn = crate::eavto::test_helpers::setup_test_db();
+        super::ensure_access_table(&conn).unwrap();
+        let lit = |value: &str| Object::Literal {
+            value: value.into(), datatype: None, language: None,
+        };
+        let mut triples = vec![];
+        for i in 0..240 {
+            let id = format!("test:item{i}");
+            let kind = if i == 0 { "owl:Class" } else { "test:Item" };
+            triples.push(Triple::new(&id, "rdf:type", Object::Iri(kind.into())));
+            triples.push(Triple::new(&id, "rdfs:label", lit("Alfa")));
+            if i < 3 {
+                triples.push(Triple::new(&id, "rdfs:comment",
+                    lit(if i == 2 { "beta" } else { "beta gama" })));
+            }
+        }
+        crate::eavto::store::assert_triples(&mut conn, &triples, "test").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (index, _) = super::do_init(dir.path(), &conn).unwrap();
+        let view = index.published_view();
+        let collect = |q, scope, kind, size| super::coverage_view(&view, q, scope, kind, size).unwrap();
+        let (items, partial) = collect("Alfa beta gama alfa", None, Some(false), 2);
+        assert_eq!(items, ["test:item1", "test:item2"]);
+        assert!(partial);
+        assert_eq!(collect("alfa beta gama", Some("test:Item"), None, 2).0, items);
+        assert_eq!(collect("alfa beta gama", None, Some(true), 3), (vec!["test:item0".to_string()], false));
+        assert_eq!(collect("alfa beta gama", Some("test:Other"), None, 10), (Vec::new(), false));
+        assert_eq!(collect("test:item22", None, Some(false), 10).0[0], "test:item22");
+        assert_eq!(collect("Alfa", None, Some(false), 0), (vec![], true));
+        assert!(collect("unmatchedtoken", None, None, 20).0.is_empty());
+        assert_eq!(collect("alfa beta gama", None, Some(false), 2), (items, true));
+        let full = collect("alfa beta gama", None, None, 300);
+        assert!(!full.1);
+        assert_eq!(full.0.len(), 240);
+        assert_eq!(collect("alfa beta gama", None, None, 300), full);
+        for legacy in [true, false] {
+            let mut times = vec![];
+            for i in 0..32 {
+                let start = std::time::Instant::now();
+                let count = if legacy {
+                    super::search_published_view(&view, "alfa beta gama", None, 300).len()
+                } else {
+                    collect("alfa beta gama", None, None, 300).0.len()
+                };
+                if i != 0 { times.push(start.elapsed().as_micros()); }
+                assert!(count > 0);
+            }
+            times.sort();
+            eprintln!("coverage synthetic n=31 legacy={legacy} p50_us={} p95_us={}", times[15], times[29]);
+        }
     }
 
     #[test]

@@ -739,6 +739,7 @@ subject foundation:decision
 subject foundation:decisionStatus
 subject foundation:defaultBranch
 subject foundation:defaultFlow
+subject foundation:defaultValue
 subject foundation:defaultWidgetType
 subject foundation:definedIn
 subject foundation:definesConcepts

@@ -73,10 +73,41 @@ pub fn drain_written_triples() -> Vec<WrittenTriple> {
 /// calls don't prematurely clear the flag for the outer scope.
 pub fn enter_batch_transaction() -> BatchTransactionGuard {
     let prev = IN_BATCH_TX.with(|f| f.replace(true));
-    BatchTransactionGuard(prev)
+    BatchTransactionGuard(prev, WRITTEN_TRIPLES.with(|v| v.borrow().len()))
 }
 
-pub struct BatchTransactionGuard(bool);
+pub struct BatchTransactionGuard(bool, usize);
+
+/// A manual transaction owns its pending change feed until COMMIT succeeds.
+/// An early return (including a panic) discards only this batch's entries.
+#[must_use]
+pub struct BatchNotifications(SavepointTrackingGuard);
+
+impl BatchNotifications {
+    pub fn committed(mut self) {
+        self.0.committed = true;
+    }
+}
+
+impl BatchTransactionGuard {
+    pub fn track_notifications(&self) -> BatchNotifications {
+        BatchNotifications(SavepointTrackingGuard::new())
+    }
+
+    /// Complete a manually managed batch before committing it. Default
+    /// assertions must participate in the same rollback and notification set.
+    pub fn finish_creations(&self, conn: &mut Connection) -> std::result::Result<(), String> {
+        let typed = WRITTEN_TRIPLES.with(|v| {
+            v.borrow()
+                .iter()
+                .skip(self.1)
+                .filter(|t| t.predicate == "rdf:type" && t.object_iri.is_some())
+                .cloned()
+                .collect()
+        });
+        crate::owl::initial_values::finish(conn, typed)
+    }
+}
 
 impl Drop for BatchTransactionGuard {
     fn drop(&mut self) {
@@ -97,7 +128,13 @@ where
     conn.execute_batch("BEGIN IMMEDIATE")
         .map_err(|e| format!("begin tx: {}", e))?;
     let mut tracking = SavepointTrackingGuard::new();
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| covered_write(conn, f)));
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        covered_write(conn, |conn| {
+            let value = f(conn)?;
+            _batch.finish_creations(conn)?;
+            Ok(value)
+        })
+    }));
     match outcome {
         Ok(Ok(value)) => match conn.execute_batch("COMMIT") {
             Ok(()) => {
@@ -229,6 +266,12 @@ where
 /// If called from within batch_operations (enter_batch_transaction was called),
 /// uses a nested SAVEPOINT so all calls participate in a single atomic transaction.
 pub fn assert_triples(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
+    if !IN_BATCH_TX.with(|f| f.get()) && triples.iter().any(|t| t.predicate == "rdf:type") {
+        return with_transaction(conn, |conn| {
+            assert_triples(conn, triples, origin).map_err(|e| e.to_string())
+        })
+        .map_err(Into::into);
+    }
     let tx_id = if IN_BATCH_TX.with(|f| f.get()) {
         assert_triples_savepoint(conn, triples, origin)?
     } else {
@@ -422,6 +465,12 @@ fn do_assert_triples(tx: &rusqlite::Connection, triples: &[Triple], origin: &str
 /// (subject, predicate) before inserting. Use this when you need to add triples
 /// that share a predicate with existing triples that must be preserved.
 pub fn append_triples(conn: &mut Connection, triples: &[Triple], origin: &str) -> Result<i64> {
+    if !IN_BATCH_TX.with(|f| f.get()) && triples.iter().any(|t| t.predicate == "rdf:type") {
+        return with_transaction(conn, |conn| {
+            append_triples(conn, triples, origin).map_err(|e| e.to_string())
+        })
+        .map_err(Into::into);
+    }
     let tx_id = if IN_BATCH_TX.with(|f| f.get()) {
         let sp = conn.savepoint()?;
         let tx_id = covered_write_ref(&sp, || do_append_triples(&sp, triples, origin))?;

@@ -823,3 +823,99 @@ fn test_assert_triples_uses_savepoint_in_batch() {
         "Triple must be rolled back atomically"
     );
 }
+
+#[test]
+fn creation_defaults_apply_only_after_the_complete_typed_write() {
+    let mut conn = setup_test_db();
+    let ty = |who: &str| Triple::new(who, "rdf:type", Object::Iri("test:Entry".into()));
+    let amount = |who: &str, n| Triple::new(who, "test:amount", Object::Number(n));
+    let value = |c: &Connection, who: &str| {
+        crate::owl::get_literal_property(c, who, "test:amount").unwrap()
+    };
+    assert_triples(
+        &mut conn,
+        &[
+            Triple::new("test:Entry", "rdf:type", Object::Iri("owl:Class".into())),
+            Triple::new(
+                "test:amount",
+                "rdf:type",
+                Object::Iri("owl:DatatypeProperty".into()),
+            ),
+            Triple::new(
+                "test:amount",
+                "rdfs:domain",
+                Object::Iri("test:Entry".into()),
+            ),
+            Triple::new(
+                "test:amount",
+                "rdfs:range",
+                Object::Iri("xsd:decimal".into()),
+            ),
+            Triple::new(
+                "test:amount",
+                "foundation:defaultValue",
+                Object::Number(0.0),
+            ),
+        ],
+        "test",
+    )
+    .unwrap();
+    drain_written_triples();
+    with_transaction(&mut conn, |c| {
+        assert_triples(c, &[ty("test:explicit"), ty("test:missing")], "test").unwrap();
+        append_triples(c, &[amount("test:explicit", 7.0)], "test").unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(value(&conn, "test:missing").as_deref(), Some("0"));
+    assert_eq!(value(&conn, "test:explicit").as_deref(), Some("7"));
+    let writes = drain_written_triples();
+    assert_eq!(
+        writes
+            .iter()
+            .filter(|t| t.predicate == "test:amount")
+            .count(),
+        2
+    );
+    append_triples(&mut conn, &[ty("test:append")], "test").unwrap();
+    assert_eq!(value(&conn, "test:append").as_deref(), Some("0"));
+    retract_triples(&mut conn, &[amount("test:append", 0.0)], "test").unwrap();
+    assert_triples(&mut conn, &[ty("test:append"), ty("test:new")], "test").unwrap();
+    assert_eq!(
+        value(&conn, "test:append"),
+        None,
+        "reassertion must not restore a cleared input"
+    );
+    assert_eq!(value(&conn, "test:new").as_deref(), Some("0"));
+    drain_written_triples();
+    with_transaction(&mut conn, |c| {
+        assert_triples(c, &[ty("test:undo")], "test").unwrap();
+        Err::<(), _>("rollback".to_string())
+    })
+    .unwrap_err();
+    assert_eq!(value(&conn, "test:undo"), None);
+    assert!(drain_written_triples().is_empty());
+}
+
+#[test]
+fn manual_default_batch_discards_only_rolled_back_notifications() {
+    let mut conn = setup_test_db();
+    drain_written_subject_predicates();
+    drain_written_iri_objects();
+    drain_written_triples();
+    let first = Triple::new("demo:prev", "demo:link", Object::Iri("demo:ok".into()));
+    assert_triples(&mut conn, &[first], "test").unwrap();
+    conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    {
+        let guard = enter_batch_transaction();
+        let _pending = guard.track_notifications();
+        let next = Triple::new("demo:new", "rdf:type", Object::Iri("demo:Class".into()));
+        assert_triples(&mut conn, &[next], "test").unwrap();
+        conn.execute_batch("ROLLBACK").unwrap();
+    }
+    assert_eq!(drain_written_triples().len(), 1);
+    assert_eq!(drain_written_iri_objects(), ["demo:ok"]);
+    let subjects = drain_written_subject_predicates();
+    assert_eq!(subjects.len(), 1);
+    assert!(subjects.contains_key("demo:prev"));
+}

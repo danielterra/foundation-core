@@ -8371,6 +8371,13 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:defaultFlow','rdfs:domain','foundation:automation_Gateway',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:defaultFlow','rdfs:label',NULL,'Fluxo Padrão','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:defaultFlow','rdfs:range','foundation:automation_SequenceFlow',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:defaultValue','foundation:isSystemLocked',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0),
+  ('foundation:defaultValue','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:defaultValue','rdf:type','owl:FunctionalProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:defaultValue','rdfs:comment',NULL,'A typed initial value for a plain data property. Only fill missing values in its domain.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:defaultValue','rdfs:domain','foundation:MetaProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:defaultValue','rdfs:label',NULL,'Valor padrão','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:defaultValue','rdfs:range','rdfs:Literal',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:defaultWidgetType','foundation:lastUpdatedAt',NULL,'2026-04-10T03:24:29.736315+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:defaultWidgetType','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:defaultWidgetType','rdfs:comment',NULL,'Widget type ID to open by default when viewing instances of this class (e.g. ''workflow_execution''). Falls back to ''inspector'' if not set.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -8513,16 +8520,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:documentNumber','foundation:lastUpdatedAt',NULL,'2026-04-10T03:24:32.604170+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentNumber','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentNumber','rdfs:comment',NULL,'The unique identification number of the document','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:documentNumber','rdfs:domain','foundation:IdentificationDocument',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:documentNumber','rdfs:label',NULL,'Número do Documento','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:documentNumber','rdfs:domain','foundation:IdentificationDocument',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:documentNumber','rdfs:label',NULL,'Número do Documento','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentNumber','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentNumber','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C65733A0A20203A6D79524720666F756E646174696F6E3A646F63756D656E744E756D626572202231322E3334352E3637382D3922202E0A20203A6D7943504620666F756E646174696F6E3A646F63756D656E744E756D62657220223132332E3435362E3738392D303022202E0A20203A6D7950617373706F727420666F756E646174696F6E3A646F63756D656E744E756D626572202241423132333435363722202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentPhoto','foundation:lastUpdatedAt',NULL,'2026-04-10T03:24:32.740659+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentPhoto','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentPhoto','rdfs:comment',NULL,'URI or base64-encoded photo associated with the document','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:documentPhoto','rdfs:domain','foundation:IdentificationDocument',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:documentPhoto','rdfs:label',NULL,'Foto do Documento','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:documentPhoto','rdfs:domain','foundation:IdentificationDocument',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:documentPhoto','rdfs:label',NULL,'Foto do Documento','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentPhoto','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:documentPhoto','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A6D7950617373706F727420666F756E646174696F6E3A646F63756D656E7450686F746F202266696C653A2F2F2F70686F746F732F70617373706F72745F70686F746F2E6A706722202E0A20203A6D79434E4820666F756E646174696F6E3A646F63756D656E7450686F746F2022646174613A696D6167652F6A7065673B6261736536342C2F396A2F344141512E2E2E22202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:downloadUrl','foundation:lastUpdatedAt',NULL,'2026-04-10T03:24:32.878041+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -9014,16 +9021,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:followsNamingStandard','rdfs:label',NULL,'Segue Padrão de Nomenclatura','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:followsNamingStandard','rdfs:range','foundation:NamingStandard',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forContract','foundation:lastUpdatedAt',NULL,'2026-04-10T04:57:34.758830+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:forContract','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:forContract','rdfs:comment',NULL,'Contrato relacionado ao pagamento','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:forContract','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:forContract','rdfs:comment',NULL,'Contrato relacionado ao pagamento','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forContract','rdfs:domain','foundation:Payment',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forContract','rdfs:label',NULL,'Contrato','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forContract','rdfs:range','foundation:Contract',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forContract','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A7061796D656E743120666F756E646174696F6E3A666F72436F6E7472616374203A73657276696365436F6E747261637432303234202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forConversation','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:forConversation','rdfs:comment',NULL,'Liga um Blackboard à conversa cuja sessão ele representa visualmente. Apenas blackboards de conversa têm essa propriedade; o DefaultBlackboard (singleton global) não.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:forConversation','rdfs:domain','foundation:Blackboard',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:forConversation','rdfs:comment',NULL,'Liga um Blackboard à conversa cuja sessão ele representa visualmente. Apenas blackboards de conversa têm essa propriedade; o DefaultBlackboard (singleton global) não.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:forConversation','rdfs:domain','foundation:Blackboard',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forConversation','rdfs:label',NULL,'For Conversation','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forConversation','rdfs:range','foundation:AIConversation',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:forDomain','foundation:lastUpdatedAt',NULL,'2026-04-10T04:57:34.913806+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -9515,16 +9522,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:hasNetworkInterface','rdfs:comment',NULL,'Network interfaces that are part of or connected to this computer','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasNetworkInterface','rdfs:domain','foundation:Computer',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasNetworkInterface','rdfs:label',NULL,'Tem Interface de Rede','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:hasNetworkInterface','rdfs:range','foundation:NetworkInterface',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:hasNetworkInterface','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A6D6163626F6F6B20666F756E646174696F6E3A6861734E6574776F726B496E74657266616365203A776966692D61646170746572202E0A20203A73657276657220666F756E646174696F6E3A6861734E6574776F726B496E74657266616365203A65746830202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:hasNetworkInterface','rdfs:range','foundation:NetworkInterface',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:hasNetworkInterface','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A6D6163626F6F6B20666F756E646174696F6E3A6861734E6574776F726B496E74657266616365203A776966692D61646170746572202E0A20203A73657276657220666F756E646174696F6E3A6861734E6574776F726B496E74657266616365203A65746830202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasNode','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:03.259347+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasNode','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasNode','rdfs:comment',NULL,'Links a graph result to one of its GraphNode members.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasNode','rdfs:domain','foundation:GraphResult',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasNode','rdfs:label',NULL,'Tem Nó','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:hasNode','rdfs:range','owl:Thing',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:hasObjective','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:03.427880+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:hasNode','rdfs:range','owl:Thing',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:hasObjective','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:03.427880+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasObjective','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasObjective','rdfs:comment',NULL,'Objectives that this product or persona aims to achieve','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:hasObjective','rdfs:domain','foundation:Project',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -10016,16 +10023,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:inspectorPropertyOrder','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:inspectorPropertyOrder','rdfs:comment',NULL,'Presentation order of effective properties in inspectors for instances of this OWL class. Stored as a JSON array of property IRIs.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:inspectorPropertyOrder','rdfs:domain','owl:Class',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:inspectorPropertyOrder','rdfs:label',NULL,'Inspector Property Order','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:inspectorPropertyOrder','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:inspectorPropertyOrder','rdfs:label',NULL,'Inspector Property Order','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:inspectorPropertyOrder','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:installedFrom','foundation:isSystemLocked',NULL,'false','xsd:boolean',NULL,'literal',NULL,NULL,0,1,101,0,0),
   ('foundation:installedFrom','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:17.291033+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:installedFrom','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:installedFrom','rdfs:comment',NULL,'Links this software installation to the specific release/version that was installed','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:installedFrom','rdfs:domain','foundation:Software',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:installedFrom','rdfs:label',NULL,'Instalado de','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:installedFrom','rdfs:range','foundation:SoftwareRelease',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:installedFrom','rdfs:label',NULL,'Instalado de','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:installedFrom','rdfs:range','foundation:SoftwareRelease',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:installedFrom','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A54686973466F756E646174696F6E496E7374616E636520666F756E646174696F6E3A696E7374616C6C656446726F6D203A466F756E646174696F6E5F76305F315F30202E0A20203A4D795653436F646520666F756E646174696F6E3A696E7374616C6C656446726F6D203A5653436F64655F76315F38355F30202E0A0A20203A466F756E646174696F6E5F76305F315F30206120666F756E646174696F6E3A536F66747761726552656C65617365203B0A20202020666F756E646174696F6E3A72656C656173654F6620666F756E646174696F6E3A466F756E646174696F6E50726F64756374203B0A20202020666F756E646174696F6E3A76657273696F6E4E756D6265722022302E312E3022203B0A20202020666F756E646174696F6E3A6C6963656E736554797065202247504C2D332E3022202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:institutionName','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:institutionName','rdfs:comment',NULL,'Nome da instituição educacional','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -10517,16 +10524,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:logsExecution','rdfs:range','foundation:WorkflowExecution',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:longitude','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:36.210650+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:longitude','qudt:hasUnit','unit:DEG',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:longitude','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:longitude','rdfs:comment',NULL,'Geographic longitude in decimal degrees','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:longitude','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:longitude','rdfs:comment',NULL,'Geographic longitude in decimal degrees','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:longitude','rdfs:domain','foundation:GeographicLocation',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:longitude','rdfs:label',NULL,'Longitude','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:longitude','rdfs:range','xsd:decimal',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:longitude','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A6D794164647265737320666F756E646174696F6E3A6C6F6E676974756465202D34372E30363533202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:loopCollection','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:loopCollection','rdfs:comment',NULL,'IRI do predicado a iterar na instância de controle do processo pai. Quando presente, ativa o modo loop no SubProcess: cada valor desse predicado gera um sub-fluxo filho independente.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:loopCollection','rdfs:domain','foundation:automation_SubProcess',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:loopCollection','rdfs:comment',NULL,'IRI do predicado a iterar na instância de controle do processo pai. Quando presente, ativa o modo loop no SubProcess: cada valor desse predicado gera um sub-fluxo filho independente.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:loopCollection','rdfs:domain','foundation:automation_SubProcess',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:loopCollection','rdfs:label',NULL,'Coleção do Laço','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:loopCollection','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:macAddress','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:36.418116+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -11018,16 +11025,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:nfseCOFINS','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A6E66736531323320666F756E646174696F6E3A6E667365434F46494E5320223536372E3030225E5E7873643A646563696D616C202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseCompetenceDate','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:58.039956+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseCompetenceDate','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:nfseCompetenceDate','rdfs:comment',NULL,'Date of competence for the service (competência)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:nfseCompetenceDate','rdfs:domain','foundation:BrazilianNFSe',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:nfseCompetenceDate','rdfs:comment',NULL,'Date of competence for the service (competência)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:nfseCompetenceDate','rdfs:domain','foundation:BrazilianNFSe',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseCompetenceDate','rdfs:label',NULL,'Data de Competência da NFS-e','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseCompetenceDate','rdfs:range','xsd:date',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseCompetenceDate','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A6E6673653420666F756E646174696F6E3A6E667365436F6D706574656E6365446174652022323032362D30322D3133225E5E7873643A64617465202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseComplementaryInfo','foundation:lastUpdatedAt',NULL,'2026-04-10T03:25:58.201676+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseComplementaryInfo','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:nfseComplementaryInfo','rdfs:comment',NULL,'Additional complementary information (Informações Complementares)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:nfseComplementaryInfo','rdfs:domain','foundation:BrazilianNFSe',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:nfseComplementaryInfo','rdfs:comment',NULL,'Additional complementary information (Informações Complementares)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:nfseComplementaryInfo','rdfs:domain','foundation:BrazilianNFSe',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseComplementaryInfo','rdfs:label',NULL,'Informações Complementares da NFS-e','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseComplementaryInfo','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:nfseComplementaryInfo','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A6E6673653420666F756E646174696F6E3A6E667365436F6D706C656D656E74617279496E666F2022496E6620436F6E743A20436F6E666F726D65204C65692031322E3734312F32303132206F2070657263656E7475616C20746F74616C20646520696D706F73746F7320696E636964656E74657320736F6272652065737465207365727669C3A76F20707265737461646F20C3A9206465206170726F78696D6164616D656E746520362C303025207C204E42533A2031313130363230303022202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -11519,16 +11526,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:paidWithCard','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:paidWithCard','rdfs:comment',NULL,'Cartão de crédito utilizado para realizar o pagamento. Vincula um Payment ao CreditCard de origem, permitindo rastrear gastos por cartão.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:paidWithCard','rdfs:domain','foundation:Payment',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:paidWithCard','rdfs:label',NULL,'Pago com Cartão','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:paidWithCard','rdfs:range','foundation:CreditCard',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:paidWithCard','rdfs:label',NULL,'Pago com Cartão','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:paidWithCard','rdfs:range','foundation:CreditCard',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:parentBudget','foundation:lastUpdatedAt',NULL,'2026-04-10T05:00:29.163558+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:parentBudget','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:parentBudget','rdfs:comment',NULL,'Orçamento mensal pai desta categoria','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:parentBudget','rdfs:domain','foundation:BudgetCategory',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:parentBudget','rdfs:label',NULL,'Orçamento Principal','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:parentBudget','rdfs:range','foundation:MonthlyBudget',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:parentStatus','foundation:isSystemLocked',NULL,'false','xsd:boolean',NULL,'literal',NULL,NULL,0,1,101,0,0),
+  ('foundation:parentBudget','rdfs:range','foundation:MonthlyBudget',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:parentStatus','foundation:isSystemLocked',NULL,'false','xsd:boolean',NULL,'literal',NULL,NULL,0,1,101,0,0),
   ('foundation:parentStatus','foundation:lastUpdatedAt',NULL,'2026-04-10T03:26:13.641547+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:parentStatus','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:parentStatus','rdfs:comment',NULL,'The base status this status derives from. Inherits color and icon from parent by default unless overridden.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -12020,16 +12027,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:questionOptions','rdfs:comment',NULL,'JSON com as opções de resposta disponíveis para uma pergunta de múltipla escolha.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionOptions','rdfs:domain','foundation:QuestionOutputBlock',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionOptions','rdfs:label',NULL,'Question Options','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:questionOptions','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:questionText','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:questionOptions','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:questionText','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionText','rdfs:comment',NULL,'Texto da pergunta apresentada ao usuário em um bloco de pergunta.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionText','rdfs:domain','foundation:QuestionOutputBlock',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionText','rdfs:label',NULL,'Question Text','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionText','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionToolUseId','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:questionToolUseId','rdfs:comment',NULL,'Identificador da chamada de ferramenta da Anthropic API que gerou a pergunta.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:questionToolUseId','rdfs:domain','foundation:QuestionOutputBlock',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:questionToolUseId','rdfs:comment',NULL,'Identificador da chamada de ferramenta da Anthropic API que gerou a pergunta.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:questionToolUseId','rdfs:domain','foundation:QuestionOutputBlock',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionToolUseId','rdfs:label',NULL,'Question Tool Use ID','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionToolUseId','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:questionType','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -12521,16 +12528,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:runFailedCount','rdfs:range','xsd:integer',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runStagedCount','qudt:hasUnit','unit:UNITLESS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runStagedCount','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:runStagedCount','rdfs:comment',NULL,'Quantos itens a execução trouxe da fonte e gravou como dado bruto.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:runStagedCount','rdfs:domain','foundation:SyncRun',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:runStagedCount','rdfs:comment',NULL,'Quantos itens a execução trouxe da fonte e gravou como dado bruto.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:runStagedCount','rdfs:domain','foundation:SyncRun',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runStagedCount','rdfs:label',NULL,'staged items','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runStagedCount','rdfs:range','xsd:integer',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runsOn','foundation:isSystemLocked',NULL,'false','xsd:boolean',NULL,'literal',NULL,NULL,0,1,101,0,0),
   ('foundation:runsOn','foundation:lastUpdatedAt',NULL,'2026-04-10T05:00:32.029437+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runsOn','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:runsOn','rdfs:comment',NULL,'The computer or system where this software is installed and running','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:runsOn','rdfs:domain','foundation:Software',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:runsOn','rdfs:comment',NULL,'The computer or system where this software is installed and running','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:runsOn','rdfs:domain','foundation:Software',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runsOn','rdfs:label',NULL,'Executa em','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runsOn','rdfs:range','foundation:Computer',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:runsOn','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A666F756E646174696F6E2D61707020666F756E646174696F6E3A72756E734F6E203A6D792D6D6163626F6F6B202E0A20203A706F7374677265732D73657276657220666F756E646174696F6E3A72756E734F6E203A70726F64756374696F6E2D736572766572202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -13022,16 +13029,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:storedIn','rdfs:comment',NULL,'The storage device where this digital thing physically resides','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:storedIn','rdfs:domain','foundation:DigitalThing',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:storedIn','rdfs:label',NULL,'Armazenado em','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:storedIn','rdfs:range','foundation:StorageDevice',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:storedIn','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A666F756E646174696F6E2D646220666F756E646174696F6E3A73746F726564496E203A73736431202E0A20203A646F636B65722D696D61676520666F756E646174696F6E3A73746F726564496E203A6469736B2D6172726179202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:storedIn','rdfs:range','foundation:StorageDevice',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:storedIn','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A666F756E646174696F6E2D646220666F756E646174696F6E3A73746F726564496E203A73736431202E0A20203A646F636B65722D696D61676520666F756E646174696F6E3A73746F726564496E203A6469736B2D6172726179202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetName','foundation:lastUpdatedAt',NULL,'2026-04-10T05:01:23.893803+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetName','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetName','rdfs:comment',NULL,'Name of the street or thoroughfare','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetName','rdfs:domain','foundation:Street',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetName','rdfs:label',NULL,'Nome da Rua','rdfs:Literal',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:streetName','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:streetName','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A61765061756C6973746120666F756E646174696F6E3A7374726565744E616D6520224176656E696461205061756C6973746122202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:streetName','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:streetName','rdfs:seeAlso',NULL,CAST(X'0A4578616D706C653A0A20203A61765061756C6973746120666F756E646174696F6E3A7374726565744E616D6520224176656E696461205061756C6973746122202E0A' AS TEXT),'xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetNumber','foundation:lastUpdatedAt',NULL,'2026-04-10T05:01:24.060785+00:00','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetNumber','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:streetNumber','rdfs:comment',NULL,'Precise street number','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -13523,16 +13530,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:totalCreditCardExpenses','rdfs:comment',NULL,'Soma dos valores dos Payments de cartão no período. Despesa de competência.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalCreditCardExpenses','rdfs:domain','foundation:MonthlyBudget',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalCreditCardExpenses','rdfs:label',NULL,'Despesas de Cartão','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:totalCreditCardExpenses','rdfs:range','xsd:decimal',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:totalErrors','qudt:hasUnit','unit:UNITLESS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:totalCreditCardExpenses','rdfs:range','xsd:decimal',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:totalErrors','qudt:hasUnit','unit:UNITLESS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalErrors','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalErrors','rdfs:comment',NULL,'Total de transações que falharam na importação.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalErrors','rdfs:domain','foundation:BankStatementImportRequest',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalErrors','rdfs:label',NULL,'Total de Erros','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalErrors','rdfs:range','xsd:integer',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:totalEstimatedCost','foundation:aggregation',NULL,'SOMA({{foundation:generatedByConversation}}.foundation:estimatedCost)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:totalEstimatedCost','qudt:hasUnit','unit:USD',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:totalEstimatedCost','foundation:aggregation',NULL,'SOMA({{foundation:generatedByConversation}}.foundation:estimatedCost)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:totalEstimatedCost','qudt:hasUnit','unit:USD',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalEstimatedCost','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalEstimatedCost','rdfs:comment',NULL,'Soma do custo estimado de todas as chamadas de API da conversa','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:totalEstimatedCost','rdfs:domain','foundation:AIConversation',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -14024,16 +14031,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('foundation:widgetContent','rdfs:domain','foundation:Widget',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetContent','rdfs:label',NULL,'Conteúdo','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetContent','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:widgetDefDescription','foundation:isSystemLocked',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0),
-  ('foundation:widgetDefDescription','foundation:lastUpdatedAt',NULL,'2026-03-07T18:49:30Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:widgetDefDescription','foundation:isSystemLocked',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('foundation:widgetDefDescription','foundation:lastUpdatedAt',NULL,'2026-03-07T18:49:30Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefDescription','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefDescription','rdfs:comment',NULL,'Human-readable description of what this widget displays','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefDescription','rdfs:domain','foundation:WidgetDefinition',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefDescription','rdfs:label',NULL,'Descrição','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefDescription','rdfs:range','xsd:string',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('foundation:widgetDefId','foundation:isSystemLocked',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('foundation:widgetDefId','foundation:lastUpdatedAt',NULL,'2026-03-07T18:49:30Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('foundation:widgetDefId','foundation:isSystemLocked',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0),
+  ('foundation:widgetDefId','foundation:lastUpdatedAt',NULL,'2026-03-07T18:49:30Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefId','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefId','rdfs:comment',NULL,'The technical identifier used in blackboard_update (e.g. ''mermaid'', ''inspector'')','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('foundation:widgetDefId','rdfs:domain','foundation:WidgetDefinition',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -14525,16 +14532,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('qudt:EnumeratedQuantity','rdfs:subClassOf','qudt:Concept',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:EnumeratedValue','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:EnumeratedValue','http://purl.org/dc/terms/description',NULL,CAST(X'3C703E5468697320636C61737320697320666F7220616C6C20656E756D65726174656420616E642F6F7220636F6465642076616C7565732E2020466F72206578616D706C652C20697420636F6E7461696E73207468652064696D656E73696F6E206F626A656374732074686174206172652074686520626173697320656C656D656E747320696E20736F6D6520616273747261637420766563746F72207370616365206173736F63696174656420776974682061207175616E74697479206B696E642073797374656D2E20416E6F746865722075736520697320666F722074686520626173652064696D656E73696F6E7320666F72207175616E746974792073797374656D732E2045616368207175616E74697479206B696E642073797374656D207468617420646566696E6573206120626173652073657420686173206120636F72726573706F6E64696E67206F72646572656420656E756D65726174696F6E2077686F736520656C656D656E747320617265207468652064696D656E73696F6E206F626A6563747320666F72207468652062617365207175616E74697479206B696E64732E20546865206F72646572206F66207468652064696D656E73696F6E7320696E2074686520656E756D65726174696F6E2064657465726D696E6573207468652063616E6F6E6963616C206F72646572206F662074686520626173697320656C656D656E747320696E2074686520636F72726573706F6E64696E6720616273747261637420766563746F722073706163652E3C2F703E0A0A3C703E416E20656E756D65726174696F6E206973206120736574206F66206C69746572616C732066726F6D20776869636820612073696E676C652076616C75652069732073656C65637465642E2045616368206C69746572616C2063616E206861766520612074616720617320616E20696E74656765722077697468696E2061207374616E6461726420656E636F64696E6720617070726F70726961746520746F207468652072616E6765206F6620696E74656765722076616C7565732E20436F6E73697374656E6379206F6620656E756D65726174696F6E2074797065732077696C6C20616C6C6F77207468656D2C20616E642074686520656E756D6572617465642076616C7565732C20746F20626520726566657272656420746F20756E616D626967756F75736C7920656974686572207468726F7567682073796D626F6C6963206E616D65206F7220656E636F64696E672E20456E756D6572617465642076616C7565732061726520616C736F20636F6E74726F6C6C656420766F636162756C617269657320616E642061732073756368206E65656420746F206265207374616E64617264697A65642E20576974686F7574207468697320636F6E73697374656E637920656E756D65726174696F6E206C69746572616C732063616E2062652073746174656420646966666572656E746C7920616E6420726573756C7420696E20206461746120636F6E666C6963747320616E64206D6973696E746572707265746174696F6E732E3C2F703E0A0A3C703E546865207461677320617265206120736574206F6620706F7369746976652077686F6C65206E756D626572732C206E6F74206E65636573736172696C7920636F6E746967756F757320616E6420686176696E67206E6F206E756D65726963616C207369676E69666963616E63652C206561636820636F72726573706F6E64696E6720746F20746865206173736F636961746564206C69746572616C206964656E7469666965722E20416E206F72646572206174747269627574652063616E20616C736F20626520676976656E206F6E2074686520656E756D65726174696F6E20656C656D656E74732E20416E20656E756D65726174696F6E2063616E20697473656C662062652061206D656D626572206F6620616E20656E756D65726174696F6E2E205468697320616C6C6F777320656E756D65726174696F6E7320746F20626520656E756D65726174656420696E20612073656C656374696F6E2E20456E756D65726174696F6E732061726520616C736F20737562636C6173736573206F66205363616C61722044617461747970652E205468697320616C6C6F7773207468656D20746F206265207573656420617320746865207265666572656E6365206F6620612064617461747970652073706563696669636174696F6E2E3C2F703E' AS TEXT),'rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:EnumeratedValue','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Enumeration','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:EnumeratedValue','rdf:type','owl:Class',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:EnumeratedValue','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Enumeration','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('qudt:EnumeratedValue','rdf:type','owl:Class',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:EnumeratedValue','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:EnumeratedValue','rdfs:label',NULL,'Enumerated Value','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:EnumeratedValue','rdfs:subClassOf','http://www.linkedmodel.org/schema/dtype#EnumeratedValue',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:EnumeratedValue','rdfs:subClassOf','qudt:Concept',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:EnumeratedValue','rdfs:subClassOf','qudt:Verifiable',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:Enumeration','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('qudt:Enumeration','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Enumeration','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:Enumeration','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:Enumeration','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Enumeration','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:Enumeration','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Enumerated_type','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:Enumeration','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Enumeration','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:Enumeration','rdf:type','owl:Class',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -15026,16 +15033,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('qudt:applicableUSCustomaryUnit','rdfs:subPropertyOf','qudt:applicableUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:applicableUnit','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:applicableUnit','http://purl.org/dc/terms/description',NULL,'See https://github.com/qudt/qudt-public-repo/wiki/Advanced-User-Guide#4-computing-applicable-units-for-a-quantitykind on how `qudt:applicableUnit` is computed from `qudt:hasQuantityKind` and then materialized','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:applicableUnit','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:applicableUnit','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:applicableUnit','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('qudt:applicableUnit','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:applicableUnit','rdfs:label',NULL,'applicable unit','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:applicableUnit','rdfs:range','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:baseDimensionEnumeration','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:baseDimensionEnumeration','http://purl.org/dc/terms/description',NULL,'This property associates a system of quantities with an enumeration that enumerates the base dimensions of the system in canonical order.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:baseDimensionEnumeration','rdf:type','owl:FunctionalProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:baseDimensionEnumeration','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('qudt:baseDimensionEnumeration','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:baseDimensionEnumeration','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:baseDimensionEnumeration','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:baseDimensionEnumeration','rdfs:label',NULL,'base dimension enumeration','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:baseDimensionEnumeration','rdfs:range','qudt:Enumeration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:baseUnitOfSystem','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -15527,16 +15534,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('qudt:integerPercentage','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:integerPercentage','rdf:type','rdfs:Datatype',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:integerPercentage','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:integerPercentage','rdfs:label',NULL,'integer percentage','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:isBaseQuantityKindOfSystem','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:integerPercentage','rdfs:label',NULL,'integer percentage','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('qudt:isBaseQuantityKindOfSystem','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:isBaseQuantityKindOfSystem','qudt:deprecated',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0),
   ('qudt:isBaseQuantityKindOfSystem','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:isBaseQuantityKindOfSystem','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:isBaseQuantityKindOfSystem','rdfs:label',NULL,'is base quantity kind of system','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:isDeltaQuantity','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('qudt:isDeltaQuantity','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('qudt:isDeltaQuantity','rdfs:comment',NULL,'This property is used to identify a Quantity instance that is a measure of a change, or interval, of some property, rather than a measure of its absolute value. This is important for measurements such as temperature differences where the conversion among units would be calculated differently because of offsets.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:isDeltaQuantity','rdf:type','owl:DatatypeProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('qudt:isDeltaQuantity','rdfs:comment',NULL,'This property is used to identify a Quantity instance that is a measure of a change, or interval, of some property, rather than a measure of its absolute value. This is important for measurements such as temperature differences where the conversion among units would be calculated differently because of offsets.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:isDeltaQuantity','rdfs:isDefinedBy','http://qudt.org/2.1/schema/qudt',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('qudt:isDeltaQuantity','rdfs:label',NULL,'is Delta Quantity','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('qudt:isDeltaQuantity','rdfs:range','xsd:boolean',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -16028,16 +16035,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('rdfs:domain','rdfs:range','rdfs:Class',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:isDefinedBy','foundation:lastUpdatedAt',NULL,'2026-03-27T02:38:39Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:isDefinedBy','rdf:type','owl:ObjectProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('rdfs:isDefinedBy','rdfs:comment',NULL,'The definition of the subject resource.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('rdfs:isDefinedBy','rdfs:domain','rdfs:Resource',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('rdfs:isDefinedBy','rdfs:comment',NULL,'The definition of the subject resource.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('rdfs:isDefinedBy','rdfs:domain','rdfs:Resource',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:isDefinedBy','rdfs:label',NULL,'is defined by','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:isDefinedBy','rdfs:range','rdfs:Resource',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:isDefinedBy','rdfs:subPropertyOf','rdfs:seeAlso',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:label','foundation:lastUpdatedAt',NULL,'2026-03-27T02:38:39Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:label','rdf:type','owl:AnnotationProperty',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('rdfs:label','rdfs:comment',NULL,'A human-readable name for the subject.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('rdfs:label','rdfs:domain','rdfs:Resource',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('rdfs:label','rdfs:comment',NULL,'A human-readable name for the subject.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('rdfs:label','rdfs:domain','rdfs:Resource',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:label','rdfs:label',NULL,'label','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:label','rdfs:range','rdfs:Literal',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('rdfs:range','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:31Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -16529,16 +16536,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:A-PER-MilliM','rdfs:label',NULL,'Ampere per Millimetre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','http://purl.org/dc/terms/description',NULL,'SI base unit ampere divided by the 0.000 001-fold of the power of the SI base unit metre by exponent 2','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:A-PER-MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:A-PER-MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:A-PER-MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:A-PER-MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:conversionMultiplier',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:conversionMultiplierSN',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ElectricCurrentDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:A-PER-MilliM2','qudt:iec61360Code',NULL,'0112/2///62720#UAB051','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:A-PER-MilliM2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB051','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:A-PER-MilliM2','qudt:iec61360Code',NULL,'0112/2///62720#UAB051','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:A-PER-MilliM2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB051','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:plainTextDescription',NULL,'SI base unit ampere divided by the 0.000 001-fold of the power of the SI base unit metre by exponent 2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:symbol',NULL,'A/mm²','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A-PER-MilliM2','qudt:ucumCode',NULL,'A.mm-2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -17030,16 +17037,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:A_Stat','qudt:omUnit','http://www.ontology-of-units-of-measure.org/resource/om-2/statampere',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat','qudt:symbol',NULL,'statA','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:A_Stat','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:A_Stat','rdfs:label',NULL,'Statampere','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:A_Stat','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:A_Stat','rdfs:label',NULL,'Statampere','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','http://purl.org/dc/terms/description',NULL,CAST(X'0A202054686520245C7465787469747B53746174616D7065726520706572205371756172652043656E74696D657465727D24206973206120756E6974206F6620656C6563747269632063757272656E742064656E7369747920696E2074686520632E672E732E2073797374656D206F6620756E6974732E0A2020' AS TEXT),'qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-ESU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','qudt:conversionMultiplier',NULL,'0.000003335641','xsd:decimal',NULL,'literal',0.000003335641,NULL,NULL,1,101,0,0),
-  ('unit:A_Stat-PER-CentiM2','qudt:conversionMultiplierSN',NULL,'0.000003335641','xsd:decimal',NULL,'literal',0.000003335641,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:A_Stat-PER-CentiM2','qudt:derivedUnitOfSystem','http://qudt.org/vocab/sou/CGS-ESU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:A_Stat-PER-CentiM2','qudt:conversionMultiplierSN',NULL,'0.000003335641','xsd:decimal',NULL,'literal',0.000003335641,NULL,NULL,1,101,0,0),
+  ('unit:A_Stat-PER-CentiM2','qudt:derivedUnitOfSystem','http://qudt.org/vocab/sou/CGS-ESU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','qudt:expression',NULL,'$statA / cm^{2}$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:A_Stat-PER-CentiM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ElectricCurrentDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -17531,16 +17538,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:BBL_UK_PET-PER-MIN','qudt:conversionMultiplier',NULL,'0.002651886','xsd:decimal',NULL,'literal',0.002651886,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','qudt:conversionMultiplierSN',NULL,'0.002651886','xsd:decimal',NULL,'literal',0.002651886,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L3I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BBL_UK_PET-PER-MIN','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumeFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BBL_UK_PET-PER-MIN','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumePerTime',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BBL_UK_PET-PER-MIN','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumeFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:BBL_UK_PET-PER-MIN','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumePerTime',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','qudt:iec61360Code',NULL,'0112/2///62720#UAA330','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA330','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','qudt:plainTextDescription',NULL,'unit of the volume barrel (UK petroleum) for crude oil according to the Imperial system of units divided by the unit minute','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','qudt:symbol',NULL,'bbl{UK petroleum}/min','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','qudt:uneceCommonCode',NULL,'J58','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BBL_UK_PET-PER-MIN','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:BBL_UK_PET-PER-MIN','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BBL_UK_PET-PER-MIN','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BBL_UK_PET-PER-MIN','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-MIN','rdfs:label',NULL,'Barrel (UK Petroleum) per Minute','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-SEC','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BBL_UK_PET-PER-SEC','http://purl.org/dc/terms/description',NULL,'unit of the volume barrel (UK petroleum) for crude oil according to the Imperial system of units divided by the SI base unit second','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -18032,16 +18039,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:BTU_IT-FT','http://purl.org/dc/terms/description',NULL,'${\bf BTU_{IT} \, Foot}$ is an Imperial unit for $\textit{Thermal Energy Length}$ expressed as $Btu-ft$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BTU_IT-FT','qudt:conversionMultiplier',NULL,'321.581024','xsd:decimal',NULL,'literal',321.581024,NULL,NULL,1,101,0,0),
-  ('unit:BTU_IT-FT','qudt:conversionMultiplierSN',NULL,'321.581024','xsd:decimal',NULL,'literal',321.581024,NULL,NULL,1,101,0,0),
+  ('unit:BTU_IT-FT','qudt:conversionMultiplier',NULL,'321.581024','xsd:decimal',NULL,'literal',321.581024,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:BTU_IT-FT','qudt:conversionMultiplierSN',NULL,'321.581024','xsd:decimal',NULL,'literal',321.581024,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','qudt:expression',NULL,'$Btu-ft$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L3I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThermalEnergyLength',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BTU_IT-FT','qudt:symbol',NULL,'Btu{IT}·ft','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:BTU_IT-FT','qudt:ucumCode',NULL,'[Btu_IT].[ft_i]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BTU_IT-FT','qudt:symbol',NULL,'Btu{IT}·ft','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BTU_IT-FT','qudt:ucumCode',NULL,'[Btu_IT].[ft_i]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-FT','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -18533,16 +18540,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:BTU_IT-PER-LB_F-DEG_R','qudt:ucumCode',NULL,'[Btu_IT]/([lbf_av].[degR])','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-LB_F-DEG_R','qudt:uneceCommonCode',NULL,'A21','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-LB_F-DEG_R','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BTU_IT-PER-LB_F-DEG_R','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BTU_IT-PER-LB_F-DEG_R','rdfs:label',NULL,'British Thermal Unit (international Table) per Pound of force Degree Rankine','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BTU_IT-PER-LB_F-DEG_R','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:BTU_IT-PER-LB_F-DEG_R','rdfs:label',NULL,'British Thermal Unit (international Table) per Pound of force Degree Rankine','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','http://purl.org/dc/terms/description',NULL,'unit of the heat energy according to the Imperial system of units divided by the unit minute','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','qudt:conversionMultiplier',NULL,'17.58','xsd:decimal',NULL,'literal',17.58,NULL,NULL,1,101,0,0),
-  ('unit:BTU_IT-PER-MIN','qudt:conversionMultiplierSN',NULL,'17.58','xsd:decimal',NULL,'literal',17.58,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:BTU_IT-PER-MIN','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BTU_IT-PER-MIN','qudt:conversionMultiplierSN',NULL,'17.58','xsd:decimal',NULL,'literal',17.58,NULL,NULL,1,101,0,0),
+  ('unit:BTU_IT-PER-MIN','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/HeatFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','qudt:iec61360Code',NULL,'0112/2///62720#UAA120','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_IT-PER-MIN','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA120','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -19034,16 +19041,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:BTU_TH-PER-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/HeatFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAA129','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BTU_TH-PER-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA129','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BTU_TH-PER-SEC','qudt:plainTextDescription',NULL,'unit of the heat energy according to the Imperial system of units divided by the SI base unit second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BTU_TH-PER-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA129','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:BTU_TH-PER-SEC','qudt:plainTextDescription',NULL,'unit of the heat energy according to the Imperial system of units divided by the SI base unit second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC','qudt:symbol',NULL,'Btu{th}/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC','qudt:ucumCode',NULL,'[Btu_th].s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC','qudt:ucumCode',NULL,'[Btu_th]/s','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC','qudt:uneceCommonCode',NULL,'J52','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:BTU_TH-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:BTU_TH-PER-SEC','rdfs:label',NULL,'British Thermal Unit (thermochemical) per Second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BTU_TH-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:BTU_TH-PER-SEC','rdfs:label',NULL,'British Thermal Unit (thermochemical) per Second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC-FT2-DEG_F','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC-FT2-DEG_F','http://purl.org/dc/terms/description',NULL,'unit of the heat transition coefficient according to the imperial system of units','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:BTU_TH-PER-SEC-FT2-DEG_F','qudt:conversionMultiplier',NULL,'20428.077230841962','xsd:decimal',NULL,'literal',20428.077230841962,NULL,NULL,1,101,0,0),
@@ -19535,16 +19542,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:C-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ElectricChargeLineDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ElectricChargeLinearDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAB337','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:C-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB337','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:C-PER-M','qudt:symbol',NULL,'C/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:C-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB337','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:C-PER-M','qudt:symbol',NULL,'C/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','qudt:ucumCode',NULL,'C.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','qudt:ucumCode',NULL,'C/m','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','qudt:uneceCommonCode',NULL,'P10','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:C-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:C-PER-M','rdfs:label',NULL,'Coulomb per Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:C-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:C-PER-M','rdfs:label',NULL,'Coulomb per Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M','rdfs:label',NULL,'Coulomb per Metre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:C-PER-M2','http://purl.org/dc/terms/description',NULL,CAST(X'436F756C6F6D622050657220537175617265204D65746572202824432F6D5E322429206973206120756E697420696E207468652063617465676F7279206F6620456C6563747269632063686172676520737572666163652064656E736974792E20497420697320616C736F206B6E6F776E20617320636F756C6F6D62732070657220737175617265206D657465722C20636F756C6F6D622070657220737175617265206D657472652C20636F756C6F6D62732070657220737175617265206D657472652C20636F756C6F6D622F737175617265206D657465722C20636F756C6F6D622F737175617265206D657472652E205468697320756E697420697320636F6D6D6F6E6C79207573656420696E2074686520534920756E69742073797374656D2E20436F756C6F6D622050657220537175617265204D657465722028432F6D32292068617320612064696D656E73696F6E206F6620244C5E7B2D327D54492420776865726520244C24206973206C656E6774682C202454242069732074696D652C20616E642024492420697320656C6563747269632063757272656E742E205468697320756E697420697320746865207374616E6461726420534920756E697420696E20746869732063617465676F72792E20' AS TEXT),'qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -20036,16 +20043,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:CAL_TH-PER-GM','qudt:conversionMultiplierSN',NULL,'4184','xsd:decimal',NULL,'literal',4184,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:expression',NULL,'$cal$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M0H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CAL_TH-PER-GM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/SpecificEnergy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CAL_TH-PER-GM','qudt:iec61360Code',NULL,'0112/2///62720#UAB153','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CAL_TH-PER-GM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/SpecificEnergy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:CAL_TH-PER-GM','qudt:iec61360Code',NULL,'0112/2///62720#UAB153','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:informativeReference',NULL,'http://physics.nist.gov/Pubs/SP811/appenB9.html','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:informativeReference',NULL,'http://www.efunda.com/glossary/units/units--thermal_heat_capacity--british_thermal_unit_therm_per_pound_mass.cfm','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB153','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:plainTextDescription',NULL,'unit thermochemical calorie divided by the 0.001-fold of the SI base unit kilogram','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:symbol',NULL,'cal/g','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CAL_TH-PER-GM','qudt:ucumCode',NULL,'cal_th.g-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:CAL_TH-PER-GM','qudt:ucumCode',NULL,'cal_th/g','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CAL_TH-PER-GM','qudt:ucumCode',NULL,'cal_th.g-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CAL_TH-PER-GM','qudt:ucumCode',NULL,'cal_th/g','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','qudt:uneceCommonCode',NULL,'B36','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CAL_TH-PER-GM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -20537,16 +20544,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:CUP_US','qudt:iec61360Code',NULL,'0112/2///62720#UAA404','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CUP_US','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA404','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CUP_US','qudt:plainTextDescription',NULL,'unit of the volume according to the Anglo-American system of units','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CUP_US','qudt:symbol',NULL,'cup{US}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CUP_US','qudt:ucumCode',NULL,'[cup_us]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CUP_US','qudt:symbol',NULL,'cup{US}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:CUP_US','qudt:ucumCode',NULL,'[cup_us]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CUP_US','qudt:uneceCommonCode',NULL,'G21','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CUP_US','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CUP_US','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CUP_US','rdfs:label',NULL,'Cup (US)','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CWT_LONG','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CWT_LONG','http://purl.org/dc/terms/description',NULL,'"Hundred Weight - Long" is a unit for  ''Mass'' expressed as $cwt$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:CWT_LONG','qudt:conversionMultiplier',NULL,'50.80235','xsd:decimal',NULL,'literal',50.80235,NULL,NULL,1,101,0,0),
+  ('unit:CWT_LONG','http://purl.org/dc/terms/description',NULL,'"Hundred Weight - Long" is a unit for  ''Mass'' expressed as $cwt$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CWT_LONG','qudt:conversionMultiplier',NULL,'50.80235','xsd:decimal',NULL,'literal',50.80235,NULL,NULL,1,101,0,0),
   ('unit:CWT_LONG','qudt:conversionMultiplierSN',NULL,'50.80235','xsd:decimal',NULL,'literal',50.80235,NULL,NULL,1,101,0,0),
   ('unit:CWT_LONG','qudt:exactMatch','unit:Hundredweight_UK',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CWT_LONG','qudt:expression',NULL,'$cwt long$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -21038,16 +21045,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:CentiM2-PER-ERG','qudt:symbol',NULL,'cm²/erg','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-ERG','qudt:ucumCode',NULL,'cm2.erg-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-ERG','qudt:ucumCode',NULL,'cm2/erg','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CentiM2-PER-ERG','qudt:uneceCommonCode',NULL,'D16','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CentiM2-PER-ERG','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CentiM2-PER-ERG','qudt:uneceCommonCode',NULL,'D16','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:CentiM2-PER-ERG','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-ERG','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-ERG','rdfs:label',NULL,'square centimetre per erg','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-GM','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-GM','http://purl.org/dc/terms/description',NULL,'0.0001-fold of the power of the SI base unit metre by exponent 2 divided by the 0.001-fold SI base unit kilogram','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-GM','qudt:conversionMultiplier',NULL,'0.1','xsd:decimal',NULL,'literal',0.1,NULL,NULL,1,101,0,0),
-  ('unit:CentiM2-PER-GM','qudt:conversionMultiplierSN',NULL,'0.1','xsd:decimal',NULL,'literal',0.1,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:CentiM2-PER-GM','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M-1H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CentiM2-PER-GM','qudt:conversionMultiplierSN',NULL,'0.1','xsd:decimal',NULL,'literal',0.1,NULL,NULL,1,101,0,0),
+  ('unit:CentiM2-PER-GM','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M-1H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-GM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MassAttenuationCoefficient',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-GM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/SpecificSurfaceArea',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiM2-PER-GM','qudt:iec61360Code',NULL,'0112/2///62720#UAB193','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -21539,16 +21546,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:CentiMOL-PER-KiloGM','qudt:ucumCode',NULL,'cmol.kg-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-KiloGM','qudt:ucumCode',NULL,'cmol/kg','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-KiloGM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CentiMOL-PER-KiloGM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:CentiMOL-PER-KiloGM','rdfs:label',NULL,'Centimole per kilogram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CentiMOL-PER-KiloGM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:CentiMOL-PER-KiloGM','rdfs:label',NULL,'Centimole per kilogram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','http://purl.org/dc/terms/description',NULL,'1/100 of SI unit of amount of substance per litre','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','qudt:conversionMultiplier',NULL,'10','xsd:decimal',NULL,'literal',10,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','qudt:conversionMultiplierSN',NULL,'10','xsd:decimal',NULL,'literal',10,NULL,NULL,1,101,0,0),
-  ('unit:CentiMOL-PER-L','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:CentiMOL-PER-L','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Concentration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CentiMOL-PER-L','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:CentiMOL-PER-L','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Concentration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','qudt:symbol',NULL,'cmol/L','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','qudt:ucumCode',NULL,'cmol.L-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:CentiMOL-PER-L','qudt:ucumCode',NULL,'cmol/L','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -22040,16 +22047,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:DEGREE_API','http://purl.org/dc/terms/description',NULL,'unit for the determination of the density of petroleum at 60 degrees F (15.56 degrees C)','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/ASU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-ESU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-ESU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/PLANCK',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:conversionMultiplier',NULL,'0','xsd:decimal',NULL,'literal',0,NULL,NULL,1,101,0,0),
-  ('unit:DEGREE_API','qudt:conversionMultiplierSN',NULL,'0','xsd:decimal',NULL,'literal',0,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:DEGREE_API','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T0D1',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DEGREE_API','qudt:conversionMultiplierSN',NULL,'0','xsd:decimal',NULL,'literal',0,NULL,NULL,1,101,0,0),
+  ('unit:DEGREE_API','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T0D1',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Gravity_API',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:iec61360Code',NULL,'0112/2///62720#UAA027','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEGREE_API','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA027','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -22541,16 +22548,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:conversionMultiplier',NULL,'1.8956342406266347','xsd:decimal',NULL,'literal',1.8956342406266347,NULL,NULL,1,101,0,0),
-  ('unit:DEG_F-HR-PER-BTU_IT','qudt:conversionMultiplierSN',NULL,'1.8956342406266347','xsd:decimal',NULL,'literal',1.8956342406266347,NULL,NULL,1,101,0,0),
-  ('unit:DEG_F-HR-PER-BTU_IT','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DEG_F-HR-PER-BTU_IT','qudt:conversionMultiplierSN',NULL,'1.8956342406266347','xsd:decimal',NULL,'literal',1.8956342406266347,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:DEG_F-HR-PER-BTU_IT','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:expression',NULL,'$degF-h/Btu$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-2I0M-1H1T3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThermalResistance',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:symbol',NULL,'°F·h/Btu{IT}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:DEG_F-HR-PER-BTU_IT','qudt:ucumCode',NULL,'[degF].h.[Btu_IT]-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:DEG_F-HR-PER-BTU_IT','qudt:ucumCode',NULL,'[degF].h/[Btu_IT]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DEG_F-HR-PER-BTU_IT','qudt:ucumCode',NULL,'[degF].h.[Btu_IT]-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DEG_F-HR-PER-BTU_IT','qudt:ucumCode',NULL,'[degF].h/[Btu_IT]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','qudt:uneceCommonCode',NULL,'N84','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DEG_F-HR-PER-BTU_IT','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -23042,16 +23049,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:Da','qudt:ucumCode',NULL,'u','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Da','qudt:uneceCommonCode',NULL,'D43','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Da','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:Da','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:Da','rdfs:label',NULL,'Dalton','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:Da','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:Da','rdfs:label',NULL,'Dalton','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Da','skos:altLabel',NULL,'atomic-mass-unit','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Debye','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Debye','http://purl.org/dc/terms/description',NULL,'"Debye" is a C.G.S System unit for  ''Electric Dipole Moment'' expressed as $D$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Debye','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:Debye','qudt:conversionMultiplier',NULL,'0.00000000000000000000000000000333564','xsd:decimal',NULL,'literal',0.00000000000000000000000000000333564,NULL,NULL,1,101,0,0),
-  ('unit:Debye','qudt:conversionMultiplierSN',NULL,'0.00000000000000000000000000000333564','xsd:decimal',NULL,'literal',0.00000000000000000000000000000333564,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:Debye','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Debye','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:Debye','qudt:conversionMultiplierSN',NULL,'0.00000000000000000000000000000333564','xsd:decimal',NULL,'literal',0.00000000000000000000000000000333564,NULL,NULL,1,101,0,0),
+  ('unit:Debye','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Debye','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Debye','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E1L1I0M0H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:Debye','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ElectricDipoleMoment',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:Debye','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Debye?oldid=492149112','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -23543,16 +23550,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:DeciM3','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','http://purl.org/dc/terms/description',NULL,'0.1-fold of the power of the SI base unit metre with the exponent 3','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:DeciM3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:DeciM3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DeciM3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:DeciM3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:conversionMultiplierSN',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L3I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Volume',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:DeciM3','qudt:iec61360Code',NULL,'0112/2///62720#UAA414','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:DeciM3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA414','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DeciM3','qudt:iec61360Code',NULL,'0112/2///62720#UAA414','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:DeciM3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA414','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:plainTextDescription',NULL,'0.1-fold of the power of the SI base unit metre with the exponent 3','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:prefix','http://qudt.org/vocab/prefix/Deci',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:DeciM3','qudt:symbol',NULL,'dm³','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -24044,16 +24051,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:ERG-PER-GM','rdfs:label',NULL,'Erg per Gram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','http://purl.org/dc/terms/description',NULL,'CGS unit of the mass-related power','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:ERG-PER-GM-SEC','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:ERG-PER-GM-SEC','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:ERG-PER-GM-SEC','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:ERG-PER-GM-SEC','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:conversionMultiplier',NULL,'0.0001','xsd:decimal',NULL,'literal',0.0001,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:conversionMultiplierSN',NULL,'0.0001','xsd:decimal',NULL,'literal',0.0001,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M0H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/AbsorbedDoseRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/SpecificPower',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:ERG-PER-GM-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAB147','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:ERG-PER-GM-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB147','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:ERG-PER-GM-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAB147','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:ERG-PER-GM-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB147','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:plainTextDescription',NULL,'CGS unit of the mass-related power','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:symbol',NULL,'erg/(g·s)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ERG-PER-GM-SEC','qudt:ucumCode',NULL,'erg.g-1.s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -24545,16 +24552,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:ExbiBIT-PER-M3','qudt:symbol',NULL,'Eibit/m³','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBIT-PER-M3','qudt:uneceCommonCode',NULL,'E67','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBIT-PER-M3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:ExbiBIT-PER-M3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:ExbiBIT-PER-M3','rdfs:label',NULL,'exbibit per cubic metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:ExbiBIT-PER-M3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:ExbiBIT-PER-M3','rdfs:label',NULL,'exbibit per cubic metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','http://purl.org/dc/terms/description',NULL,'The exbibyte is a multiple of the unit byte for digital information. The prefix exbi means 1024^6','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/ASU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-ESU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-ESU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/PLANCK',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:ExbiBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -25046,16 +25053,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:FT-LB_F-PER-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Power',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-HR','qudt:iec61360Code',NULL,'0112/2///62720#UAA444','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-HR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA444','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:FT-LB_F-PER-HR','qudt:symbol',NULL,'ft·lbf/h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:FT-LB_F-PER-HR','qudt:ucumCode',NULL,'[ft_i].[lbf_av].h-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:FT-LB_F-PER-HR','qudt:symbol',NULL,'ft·lbf/h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:FT-LB_F-PER-HR','qudt:ucumCode',NULL,'[ft_i].[lbf_av].h-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-HR','qudt:uneceCommonCode',NULL,'K15','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-HR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-HR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-HR','rdfs:label',NULL,'Foot Pound Force per Hour','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-M2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:FT-LB_F-PER-M2','http://purl.org/dc/terms/description',NULL,'"Foot Pound Force per Square Meter" is a unit for  ''Energy Per Area'' expressed as $ft-lbf/m^{2}$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:FT-LB_F-PER-M2','qudt:conversionMultiplier',NULL,'1.3558180091635803','xsd:decimal',NULL,'literal',1.3558180091635803,NULL,NULL,1,101,0,0),
+  ('unit:FT-LB_F-PER-M2','http://purl.org/dc/terms/description',NULL,'"Foot Pound Force per Square Meter" is a unit for  ''Energy Per Area'' expressed as $ft-lbf/m^{2}$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:FT-LB_F-PER-M2','qudt:conversionMultiplier',NULL,'1.3558180091635803','xsd:decimal',NULL,'literal',1.3558180091635803,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-M2','qudt:conversionMultiplierSN',NULL,'1.3558180091635803','xsd:decimal',NULL,'literal',1.3558180091635803,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-M2','qudt:expression',NULL,'$ft-lbf/m^{2}$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT-LB_F-PER-M2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -25547,16 +25554,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:FT3-PER-DEG_F','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-DEG_F','rdfs:label',NULL,'Cubic Foot per Degree Fahrenheit','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:FT3-PER-HR','http://purl.org/dc/terms/description',NULL,'power of the unit foot according to the Anglo-American and the Imperial system of units with the exponent 3 divided by the unit hour','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:FT3-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:FT3-PER-HR','http://purl.org/dc/terms/description',NULL,'power of the unit foot according to the Anglo-American and the Imperial system of units with the exponent 3 divided by the unit hour','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:FT3-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:conversionMultiplier',NULL,'0.000007865792','xsd:decimal',NULL,'literal',0.000007865792,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:conversionMultiplierSN',NULL,'0.000007865792','xsd:decimal',NULL,'literal',0.000007865792,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L3I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumeFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:FT3-PER-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumePerTime',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:FT3-PER-HR','qudt:iec61360Code',NULL,'0112/2///62720#UAA459','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:FT3-PER-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumePerTime',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:FT3-PER-HR','qudt:iec61360Code',NULL,'0112/2///62720#UAA459','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA459','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:plainTextDescription',NULL,'power of the unit foot according to the Anglo-American and the Imperial system of units with the exponent 3 divided by the unit hour','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:FT3-PER-HR','qudt:symbol',NULL,'ft³/h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -26048,16 +26055,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:GALILEO','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB042','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GALILEO','qudt:omUnit','http://www.ontology-of-units-of-measure.org/resource/om-2/gal',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GALILEO','qudt:plainTextDescription',NULL,'CGS unit of acceleration called gal with the definition: 1 Gal = 1 cm/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GALILEO','qudt:symbol',NULL,'Gal','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GALILEO','qudt:ucumCode',NULL,'Gal','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GALILEO','qudt:symbol',NULL,'Gal','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:GALILEO','qudt:ucumCode',NULL,'Gal','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GALILEO','qudt:uneceCommonCode',NULL,'A76','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GALILEO','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GALILEO','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GALILEO','rdfs:label',NULL,'Galileo','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GAL_IMP','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GAL_IMP','http://purl.org/dc/terms/description',NULL,'A British gallon used in liquid and dry measurement approximately 1.2 U.S. gallons, or 4.54 liters','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:GAL_IMP','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GAL_IMP','http://purl.org/dc/terms/description',NULL,'A British gallon used in liquid and dry measurement approximately 1.2 U.S. gallons, or 4.54 liters','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GAL_IMP','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GAL_IMP','qudt:conversionMultiplier',NULL,'0.00454609','xsd:decimal',NULL,'literal',0.00454609,NULL,NULL,1,101,0,0),
   ('unit:GAL_IMP','qudt:conversionMultiplierSN',NULL,'0.00454609','xsd:decimal',NULL,'literal',0.00454609,NULL,NULL,1,101,0,0),
   ('unit:GAL_IMP','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -26549,16 +26556,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:GM-HR-PER-L-M3','http://purl.org/dc/terms/description',NULL,'quotient of the 0.001-fold of the SI base unit kilogram per litre and power of the SI base unit metre with the exponent 3 per unit of time hour','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L-M3','qudt:conversionMultiplier',NULL,'3600','xsd:decimal',NULL,'literal',3600,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L-M3','qudt:conversionMultiplierSN',NULL,'3600','xsd:decimal',NULL,'literal',3600,NULL,NULL,1,101,0,0),
-  ('unit:GM-HR-PER-L-M3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-6I0M1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GM-HR-PER-L-M3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-HR-PER-L-M3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-6I0M1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:GM-HR-PER-L-M3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L-M3','qudt:iec61360Code',NULL,'0112/2///62720#UAC821','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L-M3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAC821','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L-M3','qudt:symbol',NULL,'(g/l)/(m³/h)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L-M3','qudt:ucumCode',NULL,'g.h.L-1.m-3','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L-M3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GM-HR-PER-L-M3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:GM-HR-PER-L-M3','rdfs:label',NULL,'gram hour per litre cubic metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-HR-PER-L-M3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-HR-PER-L-M3','rdfs:label',NULL,'gram hour per litre cubic metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L2','http://purl.org/dc/terms/description',NULL,'quotient of the 0.001-fold of the SI base unit kilogram per litre and unit litre per unit of time hour','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-HR-PER-L2','qudt:conversionMultiplier',NULL,'3600000','xsd:decimal',NULL,'literal',3600000,NULL,NULL,1,101,0,0),
@@ -27050,16 +27057,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:GM-PER-HR-K','rdfs:label',NULL,'gram per hour kelvin','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','http://purl.org/dc/terms/description',NULL,'0.001-fold of the SI base unit kilogram divided by the SI derived unit hertz','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GM-PER-HZ','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
-  ('unit:GM-PER-HZ','qudt:conversionMultiplierSN',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
+  ('unit:GM-PER-HZ','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:GM-PER-HZ','qudt:conversionMultiplierSN',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','qudt:iec61360Code',NULL,'0112/2///62720#UAD916','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAD916','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','qudt:symbol',NULL,'g/Hz','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GM-PER-HZ','qudt:ucumCode',NULL,'g.Hz-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:GM-PER-HZ','qudt:uneceCommonCode',NULL,'F25','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-PER-HZ','qudt:ucumCode',NULL,'g.Hz-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-PER-HZ','qudt:uneceCommonCode',NULL,'F25','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-HZ','rdfs:label',NULL,'gram per hertz','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -27551,16 +27558,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:GM-PER-MilliM','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-1I0M1H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GM-PER-MilliM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MassPerLength',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GM-PER-MilliM','qudt:iec61360Code',NULL,'0112/2///62720#UAB376','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-PER-MilliM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MassPerLength',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:GM-PER-MilliM','qudt:iec61360Code',NULL,'0112/2///62720#UAB376','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB376','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','qudt:plainTextDescription',NULL,'0,001-fold of the SI base unit kilogram divided by the 0.001-fold the SI base unit meter','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','qudt:symbol',NULL,'g/mm','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','qudt:ucumCode',NULL,'g.mm-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','qudt:uneceCommonCode',NULL,'H76','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GM-PER-MilliM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:GM-PER-MilliM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-PER-MilliM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GM-PER-MilliM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','rdfs:label',NULL,'Gram per Millimeter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM','rdfs:label',NULL,'Gram per Millimetre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GM-PER-MilliM-BAR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -28052,16 +28059,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:Gamma','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E-1L0I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:Gamma','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MagneticField',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:Gamma','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MagneticFluxDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:Gamma','qudt:iec61360Code',NULL,'0112/2///62720#UAB213','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:Gamma','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Gamma?oldid=494680973','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:Gamma','qudt:iec61360Code',NULL,'0112/2///62720#UAB213','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:Gamma','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Gamma?oldid=494680973','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Gamma','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB213','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Gamma','qudt:omUnit','http://www.ontology-of-units-of-measure.org/resource/om-2/gamma',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:Gamma','qudt:symbol',NULL,'γ','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Gamma','qudt:uneceCommonCode',NULL,'P12','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:Gamma','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:Gamma','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:Gamma','rdfs:label',NULL,'Gamma','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:Gamma','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:Gamma','rdfs:label',NULL,'Gamma','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GibiBIT','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GibiBIT','http://purl.org/dc/terms/description',NULL,'1,073,741,824-fold of the unit bit','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GibiBIT','qudt:conversionMultiplier',NULL,'744261117.954893','xsd:decimal',NULL,'literal',744261117.954893,NULL,NULL,1,101,0,0),
@@ -28553,16 +28560,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:GigaPA','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA153','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA','qudt:plainTextDescription',NULL,'1 000 000 000-fold of the SI derived unit pascal','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA','qudt:prefix','http://qudt.org/vocab/prefix/Giga',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GigaPA','qudt:symbol',NULL,'GPa','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GigaPA','qudt:ucumCode',NULL,'GPa','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GigaPA','qudt:symbol',NULL,'GPa','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:GigaPA','qudt:ucumCode',NULL,'GPa','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA','qudt:uneceCommonCode',NULL,'A89','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA','rdfs:label',NULL,'Gigapascal','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA-CentiM3-PER-GM','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:GigaPA-CentiM3-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:GigaPA-CentiM3-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GigaPA-CentiM3-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:GigaPA-CentiM3-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA-CentiM3-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA-CentiM3-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:GigaPA-CentiM3-PER-GM','qudt:conversionMultiplier',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
@@ -29054,16 +29061,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:HZ','qudt:exactMatch','unit:PER-SEC',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Frequency',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:HZ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/RotationalFrequency',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:HZ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/RotationalVelocity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:HZ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/RotationalFrequency',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:HZ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/RotationalVelocity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:iec61360Code',NULL,'0112/2///62720#UAA170','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA170','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:omUnit','http://www.ontology-of-units-of-measure.org/resource/om-2/hertz',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:siExactMatch','https://si-digital-framework.org/SI/units/hertz',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:symbol',NULL,'Hz','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:HZ','qudt:ucumCode',NULL,'Hz','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:HZ','qudt:udunitsCode',NULL,'Hz','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:HZ','qudt:ucumCode',NULL,'Hz','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:HZ','qudt:udunitsCode',NULL,'Hz','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','qudt:uneceCommonCode',NULL,'HTZ','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:HZ','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -29555,16 +29562,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:IN-PER-DEG_F','qudt:ucumCode',NULL,'[in_i].[degF]-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-DEG_F','qudt:uneceCommonCode',NULL,'K45','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-DEG_F','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:IN-PER-DEG_F','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:IN-PER-DEG_F','rdfs:label',NULL,'Inch per Degree Fahrenheit','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:IN-PER-DEG_F','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:IN-PER-DEG_F','rdfs:label',NULL,'Inch per Degree Fahrenheit','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','http://purl.org/dc/terms/description',NULL,'The inch per minute is a unit of speed or velocity. It expresses the distance in inches (in) traveled or displaced, divided by time in minutes (min). The equivalent SI unit is the metre per second.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','qudt:conversionMultiplier',NULL,'0.000423333333','xsd:decimal',NULL,'literal',0.000423333333,NULL,NULL,1,101,0,0),
-  ('unit:IN-PER-MIN','qudt:conversionMultiplierSN',NULL,'0.000423333333','xsd:decimal',NULL,'literal',0.000423333333,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:IN-PER-MIN','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:IN-PER-MIN','qudt:conversionMultiplierSN',NULL,'0.000423333333','xsd:decimal',NULL,'literal',0.000423333333,NULL,NULL,1,101,0,0),
+  ('unit:IN-PER-MIN','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','qudt:expression',NULL,'$in/min$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:IN-PER-MIN','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -30056,16 +30063,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:J-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
-  ('unit:J-M2','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
-  ('unit:J-M2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L4I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:J-M2','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:J-M2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L4I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/TotalAtomicStoppingPower',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','qudt:iec61360Code',NULL,'0112/2///62720#UAA181','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA181','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','qudt:isoNormativeReference',NULL,'http://www.iso.org/iso/catalogue_detail?csnumber=31895','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','qudt:symbol',NULL,'J·m²','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:J-M2','qudt:ucumCode',NULL,'J.m2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:J-M2','qudt:uneceCommonCode',NULL,'D73','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:J-M2','qudt:ucumCode',NULL,'J.m2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:J-M2','qudt:uneceCommonCode',NULL,'D73','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-M2','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -30557,16 +30564,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:J-PER-MOL-K','qudt:expression',NULL,'$J/(mol-K)$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A-1E0L2I0M1H-1T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MolarEntropy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:J-PER-MOL-K','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MolarHeatCapacity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:J-PER-MOL-K','qudt:iec61360Code',NULL,'0112/2///62720#UAA184','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:J-PER-MOL-K','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MolarHeatCapacity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:J-PER-MOL-K','qudt:iec61360Code',NULL,'0112/2///62720#UAA184','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA184','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','qudt:symbol',NULL,'J/(mol·K)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','qudt:ucumCode',NULL,'J.mol-1.K-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','qudt:uneceCommonCode',NULL,'B16','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:J-PER-MOL-K','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:J-PER-MOL-K','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:J-PER-MOL-K','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:J-PER-MOL-K','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-MOL-K','rdfs:label',NULL,'Joule per Mole Kelvin','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-SEC','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:J-PER-SEC','http://purl.org/dc/terms/description',NULL,'SI derived unit joule divided by the SI base unit second','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -31058,16 +31065,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KAT-PER-L','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-L','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-L','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KAT-PER-L','rdfs:label',NULL,'Katal per Liter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KAT-PER-L','rdfs:label',NULL,'Katal per Litre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KAT-PER-L','rdfs:label',NULL,'Katal per Liter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KAT-PER-L','rdfs:label',NULL,'Katal per Litre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','http://purl.org/dc/terms/description',NULL,'the SI derived unit katal divided by the SI base unit metre to the power three','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KAT-PER-M3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/CatalyticActivityConcentration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KAT-PER-M3','qudt:iec61360Code',NULL,'0112/2///62720#UAB602','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KAT-PER-M3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/CatalyticActivityConcentration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KAT-PER-M3','qudt:iec61360Code',NULL,'0112/2///62720#UAB602','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB602','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','qudt:symbol',NULL,'kat/m³','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KAT-PER-M3','qudt:ucumCode',NULL,'kat.m-3','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -31559,16 +31566,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloBTU_TH-PER-HR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBTU_TH-PER-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/HeatFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBTU_TH-PER-HR','qudt:plainTextDescription',NULL,'unit of the heat energy according to the Imperial system of units divided by the unit hour','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloBTU_TH-PER-HR','qudt:symbol',NULL,'kBtu{th}/h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloBTU_TH-PER-HR','qudt:ucumCode',NULL,'k[Btu_th].h-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloBTU_TH-PER-HR','qudt:symbol',NULL,'kBtu{th}/h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloBTU_TH-PER-HR','qudt:ucumCode',NULL,'k[Btu_th].h-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBTU_TH-PER-HR','qudt:ucumCode',NULL,'k[Btu_th]/h','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBTU_TH-PER-HR','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBTU_TH-PER-HR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBTU_TH-PER-HR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBTU_TH-PER-HR','rdfs:label',NULL,'Kilo British Thermal Unit (thermochemical) per Hour','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloBYTE','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloBYTE','http://purl.org/dc/terms/description',NULL,'The kilobyte is a multiple of the unit byte for digital information equivalent to 1000 bytes. Although the prefix kilo- means 1000, the term kilobyte and symbol kB have historically been used to refer to either 1024 (210) bytes or 1000 (103) bytes, dependent upon context, in the fields of computer science and information technology. This ambiguity is removed in QUDT, with KibiBYTE used to refer to 1024 bytes.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloBYTE','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloBYTE','http://purl.org/dc/terms/description',NULL,'The kilobyte is a multiple of the unit byte for digital information equivalent to 1000 bytes. Although the prefix kilo- means 1000, the term kilobyte and symbol kB have historically been used to refer to either 1024 (210) bytes or 1000 (103) bytes, dependent upon context, in the fields of computer science and information technology. This ambiguity is removed in QUDT, with KibiBYTE used to refer to 1024 bytes.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/ASU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloBYTE','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -32060,16 +32067,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloCubicFT','qudt:ucumCode',NULL,'k[ft_i]3','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloCubicFT','qudt:uneceCommonCode',NULL,'FC','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloCubicFT','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloCubicFT','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloCubicFT','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloCubicFT','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloCubicFT','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloCubicFT','rdfs:label',NULL,'Thousand Cubic Foot','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloEV','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloEV','http://purl.org/dc/terms/description',NULL,'"Kilo Electron Volt" is a unit for  ''Energy And Work'' expressed as $keV$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloEV','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloEV','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloEV','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloEV','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloEV','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloEV','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloEV','qudt:conversionMultiplier',NULL,'0.0000000000000001602176634','xsd:decimal',NULL,'literal',0.0000000000000001602176634,NULL,NULL,1,101,0,0),
   ('unit:KiloEV','qudt:conversionMultiplierSN',NULL,'0.0000000000000001602176634','xsd:decimal',NULL,'literal',0.0000000000000001602176634,NULL,NULL,1,101,0,0),
   ('unit:KiloEV','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -32561,16 +32568,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloGM-PER-FT2','qudt:symbol',NULL,'kg/ft²','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-FT2','qudt:ucumCode',NULL,'kg.ft-2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-FT2','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM-PER-FT2','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM-PER-FT2','rdfs:label',NULL,'Kilogram per Square Foot','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM-PER-FT2','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloGM-PER-FT2','rdfs:label',NULL,'Kilogram per Square Foot','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','http://purl.org/dc/terms/description',NULL,'SI base unit kilogram divided by the SI base unit gigajoule','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM-PER-GigaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloGM-PER-GigaJ','qudt:conversionMultiplier',NULL,'0.000000001','xsd:decimal',NULL,'literal',0.000000001,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM-PER-GigaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM-PER-GigaJ','qudt:conversionMultiplier',NULL,'0.000000001','xsd:decimal',NULL,'literal',0.000000001,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','qudt:conversionMultiplierSN',NULL,'0.000000001','xsd:decimal',NULL,'literal',0.000000001,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-GigaJ','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-2I0M0H0T2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -33062,16 +33069,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'kilogram per cubic meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'kilogram per cubic metre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'kilogram per meter kubik','rdf:langString','ms','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM-PER-M3','rdfs:label',NULL,'kilogramme par mètre cube','rdf:langString','fr','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM-PER-M3','rdfs:label',NULL,'kilogramo por metro cúbico','rdf:langString','es','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM-PER-M3','rdfs:label',NULL,'kilogramme par mètre cube','rdf:langString','fr','literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloGM-PER-M3','rdfs:label',NULL,'kilogramo por metro cúbico','rdf:langString','es','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'quilograma por metro cúbico','rdf:langString','pt','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'χιλιόγραμμο ανά κυβικό μέτρο','rdf:langString','el','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'килограм на кубичен метър','rdf:langString','bg','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'килограмм на кубический метр','rdf:langString','ru','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'كيلوغرام لكل متر مكعب','rdf:langString','ar','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM-PER-M3','rdfs:label',NULL,'کیلوگرم بر متر مکعب','rdf:langString','fa','literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloGM-PER-M3','rdfs:label',NULL,'किलोग्राम प्रति घन मीटर','rdf:langString','hi','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM-PER-M3','rdfs:label',NULL,'کیلوگرم بر متر مکعب','rdf:langString','fa','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM-PER-M3','rdfs:label',NULL,'किलोग्राम प्रति घन मीटर','rdf:langString','hi','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'キログラム毎立方メートル','rdf:langString','ja','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3','rdfs:label',NULL,'千克每立方米','rdf:langString','zh','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM-PER-M3-BAR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -33563,16 +33570,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloGM_F-PER-M2','rdfs:label',NULL,'Kilogram Force per Square Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-M2','rdfs:label',NULL,'Kilogram Force per Square Metre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM_F-PER-MilliM2','http://purl.org/dc/terms/description',NULL,'A non-SI-conforming unit of pressure','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM_F-PER-MilliM2','qudt:conversionMultiplier',NULL,'9806650','xsd:decimal',NULL,'literal',9806650,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM_F-PER-MilliM2','http://purl.org/dc/terms/description',NULL,'A non-SI-conforming unit of pressure','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloGM_F-PER-MilliM2','qudt:conversionMultiplier',NULL,'9806650','xsd:decimal',NULL,'literal',9806650,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:conversionMultiplierSN',NULL,'9806650','xsd:decimal',NULL,'literal',9806650,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-1I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ForcePerArea',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VaporPressure',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:iec61360Code',NULL,'0112/2///62720#UAA636','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloGM_F-PER-MilliM2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA636','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloGM_F-PER-MilliM2','qudt:plainTextDescription',NULL,'A non-SI-conforming unit of pressure','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM_F-PER-MilliM2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA636','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloGM_F-PER-MilliM2','qudt:plainTextDescription',NULL,'A non-SI-conforming unit of pressure','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:symbol',NULL,'kgf/mm²','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:ucumCode',NULL,'kgf.mm-2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloGM_F-PER-MilliM2','qudt:uneceCommonCode',NULL,'E41','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -34064,16 +34071,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloM-PER-SEC-BAR','qudt:conversionMultiplierSN',NULL,'0.01','xsd:decimal',NULL,'literal',0.01,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC-BAR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M-1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC-BAR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloM-PER-SEC-BAR','qudt:iec61360Code',NULL,'0112/2///62720#UAA735','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloM-PER-SEC-BAR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA735','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloM-PER-SEC-BAR','qudt:iec61360Code',NULL,'0112/2///62720#UAA735','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloM-PER-SEC-BAR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA735','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC-BAR','qudt:symbol',NULL,'km/(s·bar)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC-BAR','qudt:ucumCode',NULL,'km.s-1.bar-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC-BAR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC-BAR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC-BAR','rdfs:label',NULL,'kilometre per second bar','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloM-PER-SEC2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloM-PER-SEC2','http://purl.org/dc/terms/description',NULL,'1,000-fold of the SI base unit metre divided by the power of the SI base unit second by exponent 2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloM-PER-SEC2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloM-PER-SEC2','http://purl.org/dc/terms/description',NULL,'1,000-fold of the SI base unit metre divided by the power of the SI base unit second by exponent 2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC2','qudt:conversionMultiplier',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC2','qudt:conversionMultiplierSN',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
   ('unit:KiloM-PER-SEC2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -34565,16 +34572,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloPA-M2-PER-GM','qudt:uneceCommonCode',NULL,'33','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-M2-PER-GM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-M2-PER-GM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloPA-M2-PER-GM','rdfs:label',NULL,'Kilopascal Square Meter per Gram','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloPA-M2-PER-GM','rdfs:label',NULL,'Kilopascal Square Metre per Gram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloPA-M2-PER-GM','rdfs:label',NULL,'Kilopascal Square Meter per Gram','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloPA-M2-PER-GM','rdfs:label',NULL,'Kilopascal Square Metre per Gram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','http://purl.org/dc/terms/description',NULL,'1 000-fold of the SI derived unit pascal divided by the unit bar','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','qudt:conversionMultiplier',NULL,'0.01','xsd:decimal',NULL,'literal',0.01,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','qudt:conversionMultiplierSN',NULL,'0.01','xsd:decimal',NULL,'literal',0.01,NULL,NULL,1,101,0,0),
-  ('unit:KiloPA-PER-BAR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T0D1',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloPA-PER-BAR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/PressureRatio',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloPA-PER-BAR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T0D1',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloPA-PER-BAR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/PressureRatio',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','qudt:iec61360Code',NULL,'0112/2///62720#UAA577','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA577','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloPA-PER-BAR','qudt:plainTextDescription',NULL,'1 000-fold of the SI derived unit pascal divided by the unit bar','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -35066,16 +35073,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:KiloW-PER-M2-K','qudt:uneceCommonCode',NULL,'N78','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloW-PER-M2-K','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloW-PER-M2-K','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloW-PER-M2-K','rdfs:label',NULL,'kilowatt per square metre kelvin','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:KiloWB','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloW-PER-M2-K','rdfs:label',NULL,'kilowatt per square metre kelvin','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:KiloWB','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','http://purl.org/dc/terms/description',NULL,'1,000-fold of the SI derived unit weber','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','qudt:conversionMultiplier',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
-  ('unit:KiloWB','qudt:conversionMultiplierSN',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:KiloWB','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:KiloWB','qudt:conversionMultiplierSN',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
+  ('unit:KiloWB','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MagneticFlux',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','qudt:iec61360Code',NULL,'0112/2///62720#UAB358','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:KiloWB','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB358','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -35567,16 +35574,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:LB-DEG_F','qudt:symbol',NULL,'lbm·°F','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_F','qudt:ucumCode',NULL,'[lb_av].[degF]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_F','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-DEG_F','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-DEG_F','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-DEG_F','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:LB-DEG_F','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_F','rdfs:label',NULL,'Pound Degree Fahrenheit','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_R','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_R','http://purl.org/dc/terms/description',NULL,'$\textit{Pound Degree Rankine}$ is an Imperial unit for ''Mass Temperature'' expressed as $lb-degR$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_R','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_R','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-DEG_R','qudt:conversionMultiplier',NULL,'0.2519957611111111','xsd:decimal',NULL,'literal',0.2519957611111111,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:LB-DEG_R','qudt:conversionMultiplierSN',NULL,'0.2519957611111111','xsd:decimal',NULL,'literal',0.2519957611111111,NULL,NULL,1,101,0,0),
+  ('unit:LB-DEG_R','qudt:conversionMultiplier',NULL,'0.2519957611111111','xsd:decimal',NULL,'literal',0.2519957611111111,NULL,NULL,1,101,0,0),
+  ('unit:LB-DEG_R','qudt:conversionMultiplierSN',NULL,'0.2519957611111111','xsd:decimal',NULL,'literal',0.2519957611111111,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_R','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_R','qudt:expression',NULL,'$lb-degR$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-DEG_R','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H1T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -36068,16 +36075,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:LB-MIN-PER-GAL_UK-FT3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAC888','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-FT3','qudt:symbol',NULL,'lb/(gal (UK))/(ft³/min)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-FT3','qudt:ucumCode',NULL,'[lb_av].min.[gal_br]-1.[ft_i]-3','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-MIN-PER-GAL_UK-FT3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-MIN-PER-GAL_UK-FT3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-MIN-PER-GAL_UK-FT3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:LB-MIN-PER-GAL_UK-FT3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-FT3','rdfs:label',NULL,'pound minute per gallon (UK) cubic foot','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-IN3','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-IN3','http://purl.org/dc/terms/description',NULL,'quotient of the unit of the mass avoirdupois pound according to the avoirdupois system of units per unit gallon (UK) according to the Anglo-American system of units and power of unit inch according to the Anglo-American and the Imperial system of units with the exponent 3 per unit for time minute','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:conversionMultiplier',NULL,'365323669.9256256','xsd:decimal',NULL,'literal',365323669.9256256,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:conversionMultiplierSN',NULL,'365323669.9256256','xsd:decimal',NULL,'literal',365323669.9256256,NULL,NULL,1,101,0,0),
-  ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-6I0M1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:LB-MIN-PER-GAL_UK-IN3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-6I0M1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:iec61360Code',NULL,'0112/2///62720#UAC887','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAC887','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-MIN-PER-GAL_UK-IN3','qudt:symbol',NULL,'lb/(gal (UK))/(in³/min)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -36569,16 +36576,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:LB-PER-HR-PSI','qudt:conversionMultiplierSN',NULL,'0.00000001827444673464991','xsd:decimal',NULL,'literal',0.00000001827444673464991,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-HR-PSI','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-HR-PSI','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThrusterPowerToThrustEfficiency',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-PER-HR-PSI','qudt:iec61360Code',NULL,'0112/2///62720#UAA684','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-PER-HR-PSI','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA684','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-PER-HR-PSI','qudt:iec61360Code',NULL,'0112/2///62720#UAA684','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:LB-PER-HR-PSI','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA684','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-HR-PSI','qudt:symbol',NULL,'lb/(h·psi)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-HR-PSI','qudt:ucumCode',NULL,'[lb_av].h-1.[psi]-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-HR-PSI','qudt:uneceCommonCode',NULL,'K74','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-HR-PSI','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-HR-PSI','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-PER-HR-PSI','rdfs:label',NULL,'pound (avoirdupois) per hour psi','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:LB-PER-IN','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-PER-HR-PSI','rdfs:label',NULL,'pound (avoirdupois) per hour psi','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-PER-IN','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-IN','http://purl.org/dc/terms/description',NULL,'"Pound per Inch" is an Imperial unit for  ''Mass Per Length'' expressed as $lb/in$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-IN','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-PER-IN','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -37070,16 +37077,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:LB-SEC-PER-IN3-YD3','qudt:iec61360Code',NULL,'0112/2///62720#UAD812','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN3-YD3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAD812','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN3-YD3','qudt:symbol',NULL,'(lb/in³)/(yd³/s)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-SEC-PER-IN3-YD3','qudt:ucumCode',NULL,'[lb_av].s.[in_i]-3.[yd_i]-3','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LB-SEC-PER-IN3-YD3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-SEC-PER-IN3-YD3','qudt:ucumCode',NULL,'[lb_av].s.[in_i]-3.[yd_i]-3','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:LB-SEC-PER-IN3-YD3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN3-YD3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN3-YD3','rdfs:label',NULL,'pound second per cubic inch cubic yard','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN6','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN6','http://purl.org/dc/terms/description',NULL,'quotient of the unit of the mass avoirdupois pound according to the avoirdupois system of units per power of the unit inch according to the Anglo-American and the Imperial system of units with the exponent 3 and power of unit inch according to the Anglo-American and the Imperial system of units with the exponent 3 per SI base unit second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN6','qudt:conversionMultiplier',NULL,'1689131421.60201','xsd:decimal',NULL,'literal',1689131421.60201,NULL,NULL,1,101,0,0),
-  ('unit:LB-SEC-PER-IN6','qudt:conversionMultiplierSN',NULL,'1689131421.60201','xsd:decimal',NULL,'literal',1689131421.60201,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:LB-SEC-PER-IN6','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-6I0M1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LB-SEC-PER-IN6','qudt:conversionMultiplierSN',NULL,'1689131421.60201','xsd:decimal',NULL,'literal',1689131421.60201,NULL,NULL,1,101,0,0),
+  ('unit:LB-SEC-PER-IN6','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-6I0M1H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN6','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN6','qudt:iec61360Code',NULL,'0112/2///62720#UAD810','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LB-SEC-PER-IN6','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAD810','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -37571,16 +37578,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:LUX-HR','qudt:conversionMultiplier',NULL,'3600','xsd:decimal',NULL,'literal',3600,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:conversionMultiplierSN',NULL,'3600','xsd:decimal',NULL,'literal',3600,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Lux','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LUX-HR','qudt:expression',NULL,'$lx h$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LUX-HR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-2I1M0H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LUX-HR','qudt:expression',NULL,'$lx h$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:LUX-HR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-2I1M0H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/LuminousExposure',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:iec61360Code',NULL,'0112/2///62720#UAA724','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Lux?oldid=494700274','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA724','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:siUnitsExpression',NULL,'lm-h/m^2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:LUX-HR','qudt:symbol',NULL,'lx·h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:LUX-HR','qudt:ucumCode',NULL,'lx.h','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LUX-HR','qudt:symbol',NULL,'lx·h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:LUX-HR','qudt:ucumCode',NULL,'lx.h','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','qudt:uneceCommonCode',NULL,'B63','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:LUX-HR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -38072,16 +38079,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:M-PER-V-SEC','http://purl.org/dc/terms/description',NULL,'SI base unit metre divided by the product of the SI derived unit volt and the SI base unit second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
-  ('unit:M-PER-V-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E1L-1I0M-1H0T2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M-PER-V-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MagneticReluctivity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M-PER-V-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E1L-1I0M-1H0T2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:M-PER-V-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MagneticReluctivity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAD917','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAD917','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','qudt:symbol',NULL,'m/(V·s)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','qudt:ucumCode',NULL,'m.V-1.s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','qudt:uneceCommonCode',NULL,'H58','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M-PER-V-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:M-PER-V-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M-PER-V-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M-PER-V-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-V-SEC','rdfs:label',NULL,'metre per volt second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-YR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M-PER-YR','http://purl.org/dc/terms/description',NULL,'A rate of change of SI standard unit length over a period of an average calendar year (365.25 days).','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
@@ -38573,16 +38580,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:M2-PER-SEC','rdfs:label',NULL,'metr kwadratowy na sekundę','rdf:langString','pl','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'metrekare bölü saniye','rdf:langString','tr','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'metro cuadrado por segundo','rdf:langString','es','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M2-PER-SEC','rdfs:label',NULL,'metro quadrado por segundo','rdf:langString','pt','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M2-PER-SEC','rdfs:label',NULL,'metro quadrato al secondo','rdf:langString','it','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M2-PER-SEC','rdfs:label',NULL,'metro quadrado por segundo','rdf:langString','pt','literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:M2-PER-SEC','rdfs:label',NULL,'metro quadrato al secondo','rdf:langString','it','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'metru pătrat pe secundă','rdf:langString','ro','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'mètre carré par seconde','rdf:langString','fr','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'square metre per second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'čtvereční metr za sekundu','rdf:langString','cs','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'квадратный метр в секунду','rdf:langString','ru','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M2-PER-SEC','rdfs:label',NULL,'متر مربع بر ثانیه','rdf:langString','fa','literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:M2-PER-SEC','rdfs:label',NULL,'متر مربع في الثانية','rdf:langString','ar','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M2-PER-SEC','rdfs:label',NULL,'متر مربع بر ثانیه','rdf:langString','fa','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M2-PER-SEC','rdfs:label',NULL,'متر مربع في الثانية','rdf:langString','ar','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'वर्ग मीटर प्रति सैकिण्ड','rdf:langString','hi','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'平方メートル毎秒','rdf:langString','ja','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M2-PER-SEC','rdfs:label',NULL,'平方米每秒','rdf:langString','zh','literal',NULL,NULL,NULL,1,101,0,0),
@@ -39074,16 +39081,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:M3-PER-M2','qudt:ucumCode',NULL,'m3.m-2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M2','qudt:uneceCommonCode',NULL,'H60','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M2','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M3-PER-M2','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M3-PER-M2','rdfs:label',NULL,'Cubic Meter per Square Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M3-PER-M2','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:M3-PER-M2','rdfs:label',NULL,'Cubic Meter per Square Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M2','rdfs:label',NULL,'Cubic Metre per Square Metre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M3','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M3','http://purl.org/dc/terms/description',NULL,'power of the SI base unit metre with the exponent 3 divided by the power of the SI base unit metre with the exponent 3','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:M3-PER-M3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:M3-PER-M3','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M3-PER-M3','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:M3-PER-M3','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M3','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M3','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:M3-PER-M3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T0D1',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -39575,16 +39582,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MI-PER-SEC','qudt:expression',NULL,'$mi/sec$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/LinearVelocity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MI-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Velocity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MI-PER-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAB230','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MI-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Velocity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MI-PER-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAB230','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB230','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','qudt:symbol',NULL,'mi/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','qudt:ucumCode',NULL,'[mi_i].sec-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','qudt:ucumCode',NULL,'[mi_i]/sec','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','qudt:uneceCommonCode',NULL,'M58','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MI-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MI-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MI-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MI-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI-PER-SEC','rdfs:label',NULL,'Mile per Second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MI2','http://purl.org/dc/terms/description',NULL,'The square mile (abbreviated as sq mi and sometimes as mi) is an imperial and US unit of measure for an area equal to the area of a square of one statute mile. It should not be confused with miles square, which refers to the number of miles on each side squared. For instance, 20 miles square (20 × 20 miles) is equal to 400 square miles. One square mile is equivalent to: 4,014,489,600 square inches 27,878,400 square feet, 3,097,600 square yards, 640 acres, 258.9988110336 hectares, 2560 roods, 25,899,881,103.36 square centimetres, 2,589,988.110336 square metres, 2.589988110336 square kilometres When applied to a portion of the earth''s surface, which is curved rather than flat, ''square mile'' is an informal synonym for section.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -40076,16 +40083,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MOL-PER-L','http://purl.org/dc/terms/description',NULL,'SI base unit mol divided by the unit litre','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:conversionMultiplier',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
-  ('unit:MOL-PER-L','qudt:conversionMultiplierSN',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
-  ('unit:MOL-PER-L','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MOL-PER-L','qudt:conversionMultiplierSN',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MOL-PER-L','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Concentration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Solubility_Water',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:iec61360Code',NULL,'0112/2///62720#UAA888','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA888','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:plainTextDescription',NULL,'SI base unit mol divided by the unit litre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MOL-PER-L','qudt:symbol',NULL,'mol/L','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MOL-PER-L','qudt:ucumCode',NULL,'mol.L-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MOL-PER-L','qudt:symbol',NULL,'mol/L','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MOL-PER-L','qudt:ucumCode',NULL,'mol.L-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:ucumCode',NULL,'mol/L','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','qudt:uneceCommonCode',NULL,'C38','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MOL-PER-L','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -40577,16 +40584,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MegaA','qudt:iec61360Code',NULL,'0112/2///62720#UAA202','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA202','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA','qudt:plainTextDescription',NULL,'1,000,000-fold of the SI base unit ampere','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MegaA','qudt:prefix','http://qudt.org/vocab/prefix/Mega',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MegaA','qudt:symbol',NULL,'MA','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MegaA','qudt:prefix','http://qudt.org/vocab/prefix/Mega',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MegaA','qudt:symbol',NULL,'MA','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA','qudt:ucumCode',NULL,'MA','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA','qudt:uneceCommonCode',NULL,'H38','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA','rdfs:label',NULL,'Megaampere','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MegaA-PER-M2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MegaA-PER-M2','http://purl.org/dc/terms/description',NULL,'1,000,000-fold of the SI base unit ampere divided by the power of the SI base unit metre with the exponent 2','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MegaA-PER-M2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MegaA-PER-M2','http://purl.org/dc/terms/description',NULL,'1,000,000-fold of the SI base unit ampere divided by the power of the SI base unit metre with the exponent 2','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaA-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -41078,16 +41085,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MegaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MegaJ','qudt:conversionMultiplier',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
-  ('unit:MegaJ','qudt:conversionMultiplierSN',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
+  ('unit:MegaJ','qudt:conversionMultiplier',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MegaJ','qudt:conversionMultiplierSN',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Energy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThermalEnergy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:iec61360Code',NULL,'0112/2///62720#UAA211','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA211','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MegaJ','qudt:plainTextDescription',NULL,'1,000,000-fold of the derived unit joule','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MegaJ','qudt:prefix','http://qudt.org/vocab/prefix/Mega',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MegaJ','qudt:plainTextDescription',NULL,'1,000,000-fold of the derived unit joule','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MegaJ','qudt:prefix','http://qudt.org/vocab/prefix/Mega',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:symbol',NULL,'MJ','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:ucumCode',NULL,'MJ','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaJ','qudt:uneceCommonCode',NULL,'3B','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -41579,16 +41586,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MegaS-PER-M','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MegaS-PER-M','qudt:conversionMultiplier',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
-  ('unit:MegaS-PER-M','qudt:conversionMultiplierSN',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
+  ('unit:MegaS-PER-M','qudt:conversionMultiplier',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MegaS-PER-M','qudt:conversionMultiplierSN',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E2L-3I0M-1H0T3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Conductivity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAA220','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA220','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:plainTextDescription',NULL,'1,000,000-fold of the SI derived unit siemens divided by the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MegaS-PER-M','qudt:symbol',NULL,'MS/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MegaS-PER-M','qudt:ucumCode',NULL,'MS.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MegaS-PER-M','qudt:symbol',NULL,'MS/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MegaS-PER-M','qudt:ucumCode',NULL,'MS.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','qudt:uneceCommonCode',NULL,'B77','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MegaS-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -42080,16 +42087,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MicroFARAD-PER-M','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroFARAD-PER-M','qudt:conversionMultiplier',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
-  ('unit:MicroFARAD-PER-M','qudt:conversionMultiplierSN',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
+  ('unit:MicroFARAD-PER-M','qudt:conversionMultiplier',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MicroFARAD-PER-M','qudt:conversionMultiplierSN',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E2L-3I0M-1H0T4D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Permittivity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAA065','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA065','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:plainTextDescription',NULL,'0.000001-fold of the SI derived unit farad divided by the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroFARAD-PER-M','qudt:symbol',NULL,'µF/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MicroFARAD-PER-M','qudt:ucumCode',NULL,'uF.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroFARAD-PER-M','qudt:symbol',NULL,'µF/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroFARAD-PER-M','qudt:ucumCode',NULL,'uF.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','qudt:uneceCommonCode',NULL,'B89','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroFARAD-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -42581,16 +42588,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MicroH-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAA069','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA069','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-M','qudt:plainTextDescription',NULL,'0.000001-fold of the SI derived unit henry divided by the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroH-PER-M','qudt:symbol',NULL,'µH/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroH-PER-M','qudt:ucumCode',NULL,'uH.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroH-PER-M','qudt:symbol',NULL,'µH/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MicroH-PER-M','qudt:ucumCode',NULL,'uH.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-M','qudt:uneceCommonCode',NULL,'B91','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-M','rdfs:label',NULL,'Microhenry per Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-M','rdfs:label',NULL,'Microhenry per Metre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroH-PER-OHM','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MicroH-PER-OHM','http://purl.org/dc/terms/description',NULL,'0.000001-fold of the SI derived unit henry divided by the SI derived unit ohm','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroH-PER-OHM','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroH-PER-OHM','http://purl.org/dc/terms/description',NULL,'0.000001-fold of the SI derived unit henry divided by the SI derived unit ohm','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-OHM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-OHM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroH-PER-OHM','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -43082,16 +43089,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MicroMOL-PER-M2-DAY','rdfs:label',NULL,'Micromoles per square metre day','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroMOL-PER-M2-HR','qudt:conversionMultiplier',NULL,'0.000000000277777777777778','xsd:decimal',NULL,'literal',0.000000000277777777777778,NULL,NULL,1,101,0,0),
-  ('unit:MicroMOL-PER-M2-HR','qudt:conversionMultiplierSN',NULL,'0.000000000277777777777778','xsd:decimal',NULL,'literal',0.000000000277777777777778,NULL,NULL,1,101,0,0),
+  ('unit:MicroMOL-PER-M2-HR','qudt:conversionMultiplier',NULL,'0.000000000277777777777778','xsd:decimal',NULL,'literal',0.000000000277777777777778,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MicroMOL-PER-M2-HR','qudt:conversionMultiplierSN',NULL,'0.000000000277777777777778','xsd:decimal',NULL,'literal',0.000000000277777777777778,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-2I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/PhotosyntheticPhotonFluxDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','qudt:symbol',NULL,'µmol/(m²·h)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','qudt:ucumCode',NULL,'umol.m-2.h-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','qudt:ucumCode',NULL,'umol/m2/h','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroMOL-PER-M2-HR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MicroMOL-PER-M2-HR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroMOL-PER-M2-HR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroMOL-PER-M2-HR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-HR','rdfs:label',NULL,'Micromoles per square metre hour','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-SEC','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroMOL-PER-M2-SEC','http://purl.org/dc/terms/description',NULL,'One part per 10**6 (million) of the SI unit of quantity of matter (the mole) per SI unit area per SI unit of time.  This term is based on the number of photons in a certain waveband incident per unit time (s) on a unit area (m2) divided by the Avogadro constant (6.022 x 1023 mol-1). It is used commonly to describe PAR in the 400-700 nm waveband. Definition Source: Thimijan, Richard W., and Royal D. Heins. 1982. Photometric, Radiometric, and Quantum Light Units of Measure: A Review of Procedures for Interconversion. HortScience 18:818-822.','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
@@ -43583,16 +43590,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MicroV-A','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ComplexPower',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/NonActivePower',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A','qudt:iec61360Code',NULL,'0112/2///62720#UAB532','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroV-A','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB532','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroV-A','qudt:symbol',NULL,'µV·A','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroV-A','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB532','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MicroV-A','qudt:symbol',NULL,'µV·A','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A','qudt:ucumCode',NULL,'uV.A','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A','rdfs:label',NULL,'microvolt ampere','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A-PER-K','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MicroV-A-PER-K','http://purl.org/dc/terms/description',NULL,'product of the 0.000001-fold of the SI derived unit volt and the SI base unit ampere divided by the SI base unit kelvin','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MicroV-A-PER-K','qudt:conversionMultiplier',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
+  ('unit:MicroV-A-PER-K','http://purl.org/dc/terms/description',NULL,'product of the 0.000001-fold of the SI derived unit volt and the SI base unit ampere divided by the SI base unit kelvin','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MicroV-A-PER-K','qudt:conversionMultiplier',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A-PER-K','qudt:conversionMultiplierSN',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A-PER-K','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H-1T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MicroV-A-PER-K','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThermalConductance',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -44084,16 +44091,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MilliC-PER-KiloGM','rdfs:label',NULL,'Millicoulomb per Kilogram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','http://purl.org/dc/terms/description',NULL,'0.001-fold of the SI derived unit coulomb divided by the power of the SI base unit metre with the exponent 2','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliC-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliC-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliC-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MilliC-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:conversionMultiplierSN',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliC-PER-M2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ElectricChargePerArea',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MilliC-PER-M2','qudt:iec61360Code',NULL,'0112/2///62720#UAA784','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliC-PER-M2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ElectricChargePerArea',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliC-PER-M2','qudt:iec61360Code',NULL,'0112/2///62720#UAA784','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA784','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:plainTextDescription',NULL,'0.001-fold of the SI derived unit coulomb divided by the power of the SI base unit metre with the exponent 2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliC-PER-M2','qudt:symbol',NULL,'mC/m²','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -44585,16 +44592,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MilliGM-PER-HA','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MassPerArea',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HA','qudt:plainTextDescription',NULL,'0.000001-fold of the SI base unit kilogram divided by the 10,000-fold of the power of the SI base unit metre with the exponent 2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HA','qudt:symbol',NULL,'mg/ha','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliGM-PER-HA','qudt:ucumCode',NULL,'mg.har-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliGM-PER-HA','qudt:ucumCode',NULL,'mg/har','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliGM-PER-HA','qudt:ucumCode',NULL,'mg.har-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MilliGM-PER-HA','qudt:ucumCode',NULL,'mg/har','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HA','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HA','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HA','rdfs:label',NULL,'Milligram per Hectare','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HR','http://purl.org/dc/terms/description',NULL,'0.000001-fold of the SI base unit kilogram divided by the unit hour','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliGM-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MilliGM-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliGM-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliGM-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-HR','qudt:conversionMultiplier',NULL,'0.0000000002777778','xsd:decimal',NULL,'literal',0.0000000002777778,NULL,NULL,1,101,0,0),
@@ -45086,16 +45093,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MilliGM-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC','rdfs:label',NULL,'Milligram per Second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliGM-PER-SEC-BAR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliGM-PER-SEC-BAR','http://purl.org/dc/terms/description',NULL,'0.000001-fold of the SI base unit kilogram divided by the product out of the SI base unit second and the unit bar','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliGM-PER-SEC-BAR','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MilliGM-PER-SEC-BAR','http://purl.org/dc/terms/description',NULL,'0.000001-fold of the SI base unit kilogram divided by the product out of the SI base unit second and the unit bar','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','qudt:conversionMultiplier',NULL,'0.00000000001','xsd:decimal',NULL,'literal',0.00000000001,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','qudt:conversionMultiplierSN',NULL,'0.00000000001','xsd:decimal',NULL,'literal',0.00000000001,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','qudt:iec61360Code',NULL,'0112/2///62720#UAA838','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliGM-PER-SEC-BAR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA838','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MilliGM-PER-SEC-BAR','qudt:symbol',NULL,'mg/(s·bar)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliGM-PER-SEC-BAR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA838','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliGM-PER-SEC-BAR','qudt:symbol',NULL,'mg/(s·bar)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','qudt:ucumCode',NULL,'mg.s-1.bar-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','qudt:uneceCommonCode',NULL,'F73','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliGM-PER-SEC-BAR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -45587,16 +45594,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MilliL-PER-DAY-K','qudt:symbol',NULL,'ml/(d·K)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-DAY-K','qudt:ucumCode',NULL,'mL.d-1.K-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-DAY-K','qudt:uneceCommonCode',NULL,'G73','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliL-PER-DAY-K','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliL-PER-DAY-K','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliL-PER-DAY-K','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MilliL-PER-DAY-K','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-DAY-K','rdfs:label',NULL,'millilitre per day kelvin','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-GM','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-GM','http://purl.org/dc/terms/description',NULL,'Milliliter Per Gram is a unit in the category of Specific Volume. It is also known as milliliters per gram, millilitre per gram, millilitres per gram, milliliter/gram, millilitre/gram.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliL-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MilliL-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliL-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliL-PER-GM','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-GM','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-GM','qudt:conversionMultiplierSN',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:MilliL-PER-GM','qudt:exactMatch','unit:CentiM3-PER-GM',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -46088,16 +46095,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MilliM-PER-YR','rdfs:label',NULL,'Millimetre per Year','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','http://purl.org/dc/terms/description',NULL,'0.000001-fold of the power of the SI base unit metre with the exponent 2','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:conversionMultiplier',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:conversionMultiplierSN',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Area',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MilliM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/HydraulicPermeability',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Area',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/HydraulicPermeability',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:iec61360Code',NULL,'0112/2///62720#UAA871','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA871','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliM2','qudt:plainTextDescription',NULL,'0.000001-fold of the power of the SI base unit metre with the exponent 2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -46589,16 +46596,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MilliOHM-PER-K','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-K','rdfs:label',NULL,'milliohm per kelvin','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliOHM-PER-M','http://purl.org/dc/terms/description',NULL,'0.001-fold of the SI derived unit ohm divided by the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliOHM-PER-M','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
+  ('unit:MilliOHM-PER-M','http://purl.org/dc/terms/description',NULL,'0.001-fold of the SI derived unit ohm divided by the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MilliOHM-PER-M','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','qudt:conversionMultiplierSN',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E-2L1I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/LinearResistance',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAA743','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA743','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliOHM-PER-M','qudt:symbol',NULL,'mΩ/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MilliOHM-PER-M','qudt:ucumCode',NULL,'mOhm.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliOHM-PER-M','qudt:symbol',NULL,'mΩ/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliOHM-PER-M','qudt:ucumCode',NULL,'mOhm.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','qudt:ucumCode',NULL,'mOhm/m','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','qudt:uneceCommonCode',NULL,'F54','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliOHM-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -47090,16 +47097,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:MilliV-PER-V','qudt:iec61360Code',NULL,'0112/2///62720#UAD863','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliV-PER-V','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAD863','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliV-PER-V','qudt:symbol',NULL,'mV/V','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliV-PER-V','qudt:ucumCode',NULL,'mV.V-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliV-PER-V','qudt:ucumCode',NULL,'mV/V','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliV-PER-V','qudt:ucumCode',NULL,'mV.V-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:MilliV-PER-V','qudt:ucumCode',NULL,'mV/V','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliV-PER-V','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliV-PER-V','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliV-PER-V','rdfs:label',NULL,'millivolt per volt','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliW','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliW','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:MilliW','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:MilliW','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliW','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:MilliW','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliW','qudt:applicableSystem','http://qudt.org/vocab/sou/PLANCK',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliW','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:MilliW','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
@@ -47591,16 +47598,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:N-M-SEC-PER-M','qudt:conversionOffset',NULL,'0','xsd:decimal',NULL,'literal',0,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','qudt:conversionOffsetSN',NULL,'0','xsd:decimal',NULL,'literal',0,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M1H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:N-M-SEC-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/LinearMomentum',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:N-M-SEC-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Momentum',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:N-M-SEC-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/LinearMomentum',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:N-M-SEC-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Momentum',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','qudt:plainTextDescription',NULL,'Newton metre seconds measured per metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','qudt:symbol',NULL,'N·m·s/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','qudt:ucumCode',NULL,'N.m.s.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','qudt:ucumCode',NULL,'N.m.s/m','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:N-M-SEC-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:N-M-SEC-PER-M','rdfs:label',NULL,'Newton meter seconds per meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:N-M-SEC-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:N-M-SEC-PER-M','rdfs:label',NULL,'Newton meter seconds per meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','rdfs:label',NULL,'Newton metre seconds per metre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-M','rdfs:label',NULL,'Newtonmetersekunden pro Meter','rdf:langString','de','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:N-M-SEC-PER-RAD','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -48092,16 +48099,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:NP','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Neper','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T0D1',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Dimensionless',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NP','qudt:iec61360Code',NULL,'0112/2///62720#UAA253','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NP','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA253','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NP','qudt:iec61360Code',NULL,'0112/2///62720#UAA253','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:NP','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA253','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','qudt:informativeReference',NULL,'https://en.wikipedia.org/wiki/Neper','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','qudt:siExactMatch','https://si-digital-framework.org/SI/units/neper',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','qudt:symbol',NULL,'Np','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','qudt:ucumCode',NULL,'Np','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','qudt:uneceCommonCode',NULL,'C50','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NP','rdf:type','qudt:DimensionlessUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:NP','rdf:type','qudt:LogarithmicUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NP','rdf:type','qudt:DimensionlessUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NP','rdf:type','qudt:LogarithmicUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NP','rdfs:label',NULL,'Neper','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
@@ -48593,16 +48600,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:NanoGM-PER-CentiM2','http://purl.org/dc/terms/description',NULL,'0,000,000,000,001-fold of the SI base unit kilogram divided by the 0.0001-fold of the power of the SI base unit metre and exponent 2','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NanoGM-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NanoGM-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NanoGM-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:NanoGM-PER-CentiM2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:conversionMultiplier',NULL,'0.00000001','xsd:decimal',NULL,'literal',0.00000001,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:conversionMultiplierSN',NULL,'0.00000001','xsd:decimal',NULL,'literal',0.00000001,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-2I0M1H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MassPerArea',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:plainTextDescription',NULL,'0,000,000,000,001-fold of the SI base unit kilogram divided by the 0.0001-fold of the power of the SI base unit metre and exponent 2','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NanoGM-PER-CentiM2','qudt:symbol',NULL,'ng/cm²','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:NanoGM-PER-CentiM2','qudt:ucumCode',NULL,'ng.cm-2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NanoGM-PER-CentiM2','qudt:symbol',NULL,'ng/cm²','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NanoGM-PER-CentiM2','qudt:ucumCode',NULL,'ng.cm-2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','qudt:ucumCode',NULL,'ng/cm2','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoGM-PER-CentiM2','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -49094,16 +49101,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:NanoMOL-PER-KiloGM','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L0I0M-1H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-KiloGM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/AmountOfSubstancePerMass',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-KiloGM','qudt:symbol',NULL,'nmol/kg','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NanoMOL-PER-KiloGM','qudt:ucumCode',NULL,'nmol.kg-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NanoMOL-PER-KiloGM','qudt:ucumCode',NULL,'nmol/kg','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NanoMOL-PER-KiloGM','qudt:ucumCode',NULL,'nmol.kg-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:NanoMOL-PER-KiloGM','qudt:ucumCode',NULL,'nmol/kg','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-KiloGM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-KiloGM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-KiloGM','rdfs:label',NULL,'Nanomoles per kilogram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-L','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-L','http://purl.org/dc/terms/description',NULL,'A scaled unit of amount-of-substance concentration.','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:NanoMOL-PER-L','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:NanoMOL-PER-L','qudt:conversionMultiplier',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
+  ('unit:NanoMOL-PER-L','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:NanoMOL-PER-L','qudt:conversionMultiplier',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-L','qudt:conversionMultiplierSN',NULL,'0.000001','xsd:decimal',NULL,'literal',0.000001,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-L','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:NanoMOL-PER-L','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Concentration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -49595,16 +49602,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:OHM-CentiM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-CentiM','rdfs:label',NULL,'Ohm Centimeter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-CentiM','rdfs:label',NULL,'Ohm Centimetre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OHM-KiloM','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OHM-KiloM','http://purl.org/dc/terms/description',NULL,'product of the SI derived unit ohm and the 1,000-fold of the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OHM-KiloM','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:OHM-KiloM','http://purl.org/dc/terms/description',NULL,'product of the SI derived unit ohm and the 1,000-fold of the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:conversionMultiplier',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:conversionMultiplierSN',NULL,'1000','xsd:decimal',NULL,'literal',1000,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E-2L3I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ResidualResistivity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Resistivity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OHM-KiloM','qudt:iec61360Code',NULL,'0112/2///62720#UAA018','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:OHM-KiloM','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA018','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OHM-KiloM','qudt:iec61360Code',NULL,'0112/2///62720#UAA018','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OHM-KiloM','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA018','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:symbol',NULL,'Ω·km','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:ucumCode',NULL,'Ohm.km','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OHM-KiloM','qudt:uneceCommonCode',NULL,'M24','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -50096,16 +50103,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:OZ-PER-FT2','rdfs:label',NULL,'Imperial Mass Ounce per Square Foot','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','http://purl.org/dc/terms/description',NULL,'"Ounce per Gallon" is an Imperial unit for  ''Density'' expressed as $oz/gal$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OZ-PER-GAL','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OZ-PER-GAL','qudt:conversionMultiplier',NULL,'6.23602329','xsd:decimal',NULL,'literal',6.23602329,NULL,NULL,1,101,0,0),
+  ('unit:OZ-PER-GAL','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:OZ-PER-GAL','qudt:conversionMultiplier',NULL,'6.23602329','xsd:decimal',NULL,'literal',6.23602329,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','qudt:conversionMultiplierSN',NULL,'6.23602329','xsd:decimal',NULL,'literal',6.23602329,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','qudt:exactMatch','unit:OZ-PER-GAL_UK',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','qudt:expression',NULL,'oz/gal','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-3I0M1H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Density',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OZ-PER-GAL','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MassDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:OZ-PER-GAL','qudt:symbol',NULL,'oz/gal{UK}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OZ-PER-GAL','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/MassDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OZ-PER-GAL','qudt:symbol',NULL,'oz/gal{UK}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','qudt:ucumCode',NULL,'[oz_av].[gal_br]-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ-PER-GAL','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -50597,16 +50604,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:OZ_VOL_US-PER-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L3I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumeFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumePerTime',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OZ_VOL_US-PER-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAA439','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OZ_VOL_US-PER-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA439','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OZ_VOL_US-PER-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAA439','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:OZ_VOL_US-PER-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA439','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','qudt:plainTextDescription',NULL,'unit of the volume fluid ounce (US) for fluids according to the Anglo-American system of units divided by the SI base unit second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','qudt:symbol',NULL,'fl oz{US}/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','qudt:ucumCode',NULL,'[foz_us].s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','qudt:ucumCode',NULL,'[foz_us]/s','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','qudt:uneceCommonCode',NULL,'K12','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:OZ_VOL_US-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:OZ_VOL_US-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OZ_VOL_US-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:OZ_VOL_US-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:OZ_VOL_US-PER-SEC','rdfs:label',NULL,'Ounce (US Fluid) per Second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:P','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:P','http://purl.org/dc/terms/description',NULL,'0.001-fold of the unit of the weight, defined as a mass of 1 kg which finds out about a weight strength from 1 kp by the gravitational force at sea level which corresponds to a strength of 9,806 65 newton','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -51098,16 +51105,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PA2-SEC','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PA2-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PA2-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PA2-SEC','rdfs:label',NULL,'Square Pascal Second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PARSEC','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PA2-SEC','rdfs:label',NULL,'Square Pascal Second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PARSEC','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','http://purl.org/dc/terms/description',NULL,'The parsec (parallax of one arcsecond; symbol: pc) is a unit of length, equal to just under 31 trillion ($31 \times 10^{12}$) kilometres (about 19 trillion miles), 206265 AU, or about 3.26 light-years. The parsec measurement unit is used in astronomy. It is defined as the length of the adjacent side of an imaginary right triangle in space. The two dimensions that specify this triangle are the parallax angle (defined as 1 arcsecond) and the opposite side (defined as 1 astronomical unit (AU), the distance from the Earth to the Sun). Given these two measurements, along with the rules of trigonometry, the length of the adjacent side (the parsec) can be found.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','qudt:conversionMultiplier',NULL,'30856780000000000','xsd:decimal',NULL,'literal',30856780000000000,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','qudt:conversionMultiplierSN',NULL,'30856780000000000','xsd:decimal',NULL,'literal',30856780000000000,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Length',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PARSEC','qudt:iec61360Code',NULL,'0112/2///62720#UAB067','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PARSEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB067','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PARSEC','qudt:iec61360Code',NULL,'0112/2///62720#UAB067','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PARSEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB067','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','qudt:omUnit','http://www.ontology-of-units-of-measure.org/resource/om-2/parsec',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','qudt:symbol',NULL,'pc','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PARSEC','qudt:ucumCode',NULL,'pc','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -51599,16 +51606,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PER-J-M3','qudt:ucumCode',NULL,'J-1.m-3','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J-M3','qudt:uneceCommonCode',NULL,'C90','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J-M3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-J-M3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-J-M3','rdfs:label',NULL,'Reciprocal Joule Cubic Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-J-M3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PER-J-M3','rdfs:label',NULL,'Reciprocal Joule Cubic Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J-M3','rdfs:label',NULL,'Reciprocal Joule Cubic Metre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J2','http://purl.org/dc/terms/description',NULL,'Per Square Joule is a denominator unit with dimensions $/eV^2$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-J2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PER-J2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-J2','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-J2','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-J2','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:PER-J2','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:PER-J2','qudt:expression',NULL,'$/J^2$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -52100,16 +52107,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PER-MicroM','http://purl.org/dc/terms/description',NULL,'Per Micrometer Unit is a denominator unit with dimensions $/microm$.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-MicroM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-MicroM','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-MicroM','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PER-MicroM','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:conversionMultiplier',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:conversionMultiplierSN',NULL,'1000000','xsd:decimal',NULL,'literal',1000000,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:expression',NULL,'$per-micrometer$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-1I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/AngularReciprocalLatticeVector',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/AttenuationCoefficient',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/CurvatureFromRadius',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/AttenuationCoefficient',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/CurvatureFromRadius',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/InverseLength',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/LinearAbsorptionCoefficient',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-MicroM','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/LinearAttenuationCoefficient',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -52601,16 +52608,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PER-TONNE','qudt:conversionMultiplier',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:PER-TONNE','qudt:conversionMultiplierSN',NULL,'0.001','xsd:decimal',NULL,'literal',0.001,NULL,NULL,1,101,0,0),
   ('unit:PER-TONNE','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M-1H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-TONNE','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/InverseMass',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-TONNE','qudt:iec61360Code',NULL,'0112/2///62720#UAC006','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-TONNE','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/InverseMass',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PER-TONNE','qudt:iec61360Code',NULL,'0112/2///62720#UAC006','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-TONNE','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAC006','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-TONNE','qudt:symbol',NULL,'t⁻¹','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-TONNE','qudt:ucumCode',NULL,'/t','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-TONNE','qudt:ucumCode',NULL,'t-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-TONNE','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PER-TONNE','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PER-TONNE','rdfs:label',NULL,'reciprocal tonne','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-TONNE','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PER-TONNE','rdfs:label',NULL,'reciprocal tonne','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-V','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-V','http://purl.org/dc/terms/description',NULL,'reciprocal of the SI derived unit volt','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PER-V','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
@@ -53102,16 +53109,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PERCENT-PER-DEG','rdfs:label',NULL,'percent per degree','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','http://purl.org/dc/terms/description',NULL,'hundredth relating to the unit degree','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PERCENT-PER-DEGREE','http://purl.org/dc/terms/isReplacedBy','unit:PERCENT-PER-DEG',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PERCENT-PER-DEGREE','qudt:deprecated',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0),
+  ('unit:PERCENT-PER-DEGREE','http://purl.org/dc/terms/isReplacedBy','unit:PERCENT-PER-DEG',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PERCENT-PER-DEGREE','qudt:deprecated',NULL,'true','xsd:boolean',NULL,'literal',NULL,NULL,1,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H-1T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','qudt:iec61360Code',NULL,'0112/2///62720#UAA002','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA002','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','qudt:symbol',NULL,'%/°','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PERCENT-PER-DEGREE','qudt:uneceCommonCode',NULL,'H90','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PERCENT-PER-DEGREE','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PERCENT-PER-DEGREE','qudt:uneceCommonCode',NULL,'H90','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PERCENT-PER-DEGREE','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEGREE','rdfs:label',NULL,'percent per degree','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERCENT-PER-DEG_C','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -53603,16 +53610,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PERM_Metric','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VaporPermeance',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric','qudt:informativeReference',NULL,'https://en.wikipedia.org/wiki/Perm_(unit)','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric','qudt:symbol',NULL,'perm{Metric}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PERM_Metric','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PERM_Metric','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PERM_Metric','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PERM_Metric','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric','rdfs:label',NULL,'Metric Perm','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric_0DEG_C','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric_0DEG_C','http://purl.org/dc/terms/description',NULL,'traditional unit for the ability of a material to allow the transition of the steam, defined at a temperature of 0 °C as steam transmittance, where the mass of one grain steam penetrates an area of one foot squared at a pressure from one inch mercury per hour','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric_0DEG_C','qudt:exactMatch','unit:PERM_0DEG_C',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric_0DEG_C','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-1I0M0H0T1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PERM_Metric_0DEG_C','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VaporPermeance',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PERM_Metric_0DEG_C','qudt:iec61360Code',NULL,'0112/2///62720#UAB294','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PERM_Metric_0DEG_C','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VaporPermeance',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PERM_Metric_0DEG_C','qudt:iec61360Code',NULL,'0112/2///62720#UAB294','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric_0DEG_C','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB294','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric_0DEG_C','qudt:symbol',NULL,'perm (0 °C)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PERM_Metric_0DEG_C','qudt:uneceCommonCode',NULL,'P91','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -54104,16 +54111,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PK_US_DRY-PER-SEC','http://purl.org/dc/terms/description',NULL,'unit of the volume peck (US dry) as dry measure according to the Anglo-American system of units divided by the SI base unit second','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:conversionMultiplier',NULL,'0.00880976754','xsd:decimal',NULL,'literal',0.00880976754,NULL,NULL,1,101,0,0),
-  ('unit:PK_US_DRY-PER-SEC','qudt:conversionMultiplierSN',NULL,'0.00880976754','xsd:decimal',NULL,'literal',0.00880976754,NULL,NULL,1,101,0,0),
-  ('unit:PK_US_DRY-PER-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L3I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PK_US_DRY-PER-SEC','qudt:conversionMultiplierSN',NULL,'0.00880976754','xsd:decimal',NULL,'literal',0.00880976754,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PK_US_DRY-PER-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L3I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumeFlowRate',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumePerTime',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:iec61360Code',NULL,'0112/2///62720#UAA947','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA947','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:plainTextDescription',NULL,'unit of the volume peck (US dry) as dry measure according to the Anglo-American system of units divided by the SI base unit second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PK_US_DRY-PER-SEC','qudt:symbol',NULL,'peck{US Dry}/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PK_US_DRY-PER-SEC','qudt:ucumCode',NULL,'[pk_us].s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PK_US_DRY-PER-SEC','qudt:symbol',NULL,'peck{US Dry}/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PK_US_DRY-PER-SEC','qudt:ucumCode',NULL,'[pk_us].s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:ucumCode',NULL,'[pk_us]/s','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','qudt:uneceCommonCode',NULL,'L51','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PK_US_DRY-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -54605,16 +54612,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PebiBIT-PER-M2','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M2','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M2','rdfs:label',NULL,'pebibit per square metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PebiBIT-PER-M3','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PebiBIT-PER-M3','http://purl.org/dc/terms/description',NULL,'1,125,899,906,842,624-fold of the unit bit divided by the power of the SI base unit metre with the exponent 3','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PebiBIT-PER-M3','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PebiBIT-PER-M3','http://purl.org/dc/terms/description',NULL,'1,125,899,906,842,624-fold of the unit bit divided by the power of the SI base unit metre with the exponent 3','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','qudt:conversionMultiplier',NULL,'1125899906842620','xsd:decimal',NULL,'literal',1125899906842620,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','qudt:conversionMultiplierSN',NULL,'1125899906842620','xsd:decimal',NULL,'literal',1125899906842620,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L-3I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/VolumetricBitDensity',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','qudt:iec61360Code',NULL,'0112/2///62720#UAA273','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PebiBIT-PER-M3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA273','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PebiBIT-PER-M3','qudt:symbol',NULL,'Pibit/m³','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PebiBIT-PER-M3','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA273','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PebiBIT-PER-M3','qudt:symbol',NULL,'Pibit/m³','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','qudt:uneceCommonCode',NULL,'E82','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PebiBIT-PER-M3','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -55106,16 +55113,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PicoJ-PER-SEC','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB508','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoJ-PER-SEC','qudt:symbol',NULL,'pJ/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoJ-PER-SEC','qudt:ucumCode',NULL,'pJ.s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PicoJ-PER-SEC','qudt:ucumCode',NULL,'pJ/s','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PicoJ-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PicoJ-PER-SEC','qudt:ucumCode',NULL,'pJ/s','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PicoJ-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoJ-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoJ-PER-SEC','rdfs:label',NULL,'picojoule per second','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoKAT-PER-L','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoKAT-PER-L','http://purl.org/dc/terms/description',NULL,CAST(X'4120756E6974206F6620636174616C79746963206163746976697479207573656420657370656369616C6C7920696E20746865206368656D6973747279206F6620656E7A796D65732E204120636174616C7973742069732061207375627374616E6365207468617420737461727473206F72207370656564732061206368656D6963616C207265616374696F6E2E20456E7A796D6573206172652070726F7465696E7320746861742061637420617320636174616C797374732077697468696E2074686520626F64696573206F66206C6976696E6720706C616E747320616E6420616E696D616C732E204120636174616C7973742068617320616E206163746976697479206F66206F6E65206B6174616C20696620697420656E61626C65732061207265616374696F6E20746F2070726F63656564206174207468652072617465206F66206F6E65206D6F6C6520706572207365636F6E642E20' AS TEXT),'rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoKAT-PER-L','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PicoKAT-PER-L','qudt:conversionMultiplier',NULL,'0.000000000000001','xsd:decimal',NULL,'literal',0.000000000000001,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PicoKAT-PER-L','qudt:conversionMultiplierSN',NULL,'0.000000000000001','xsd:decimal',NULL,'literal',0.000000000000001,NULL,NULL,1,101,0,0),
+  ('unit:PicoKAT-PER-L','qudt:conversionMultiplier',NULL,'0.000000000000001','xsd:decimal',NULL,'literal',0.000000000000001,NULL,NULL,1,101,0,0),
+  ('unit:PicoKAT-PER-L','qudt:conversionMultiplierSN',NULL,'0.000000000000001','xsd:decimal',NULL,'literal',0.000000000000001,NULL,NULL,1,101,0,0),
   ('unit:PicoKAT-PER-L','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoKAT-PER-L','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PicoKAT-PER-L','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/CatalyticActivityConcentration',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -55607,16 +55614,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:PlanckLength','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T0D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckLength','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Length',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckLength','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Planck_length?oldid=495093067','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PlanckLength','qudt:informativeReference',NULL,'https://en.wikipedia.org/wiki/Planck_units','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PlanckLength','qudt:latexDefinition',NULL,'$\ell_P = \sqrt{\frac{ \hbar G}{c^3}} \approx 1.616199(97)) \times 10^{-35} m$, where $c$ is the speed of light in a vacuum, $\hbar$ is the reduced Planck''s constant, and $G$ is the gravitational constant. The two digits enclosed by parentheses are the estimated standard error associated with the reported numerical value.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PlanckLength','qudt:informativeReference',NULL,'https://en.wikipedia.org/wiki/Planck_units','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:PlanckLength','qudt:latexDefinition',NULL,'$\ell_P = \sqrt{\frac{ \hbar G}{c^3}} \approx 1.616199(97)) \times 10^{-35} m$, where $c$ is the speed of light in a vacuum, $\hbar$ is the reduced Planck''s constant, and $G$ is the gravitational constant. The two digits enclosed by parentheses are the estimated standard error associated with the reported numerical value.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckLength','qudt:latexSymbol',NULL,'$\ell_P$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckLength','qudt:symbol',NULL,'plancklength','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckLength','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckLength','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckLength','rdfs:label',NULL,'Planck Length','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:PlanckMass','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:PlanckMass','http://purl.org/dc/terms/description',NULL,'In physics, the Planck mass, denoted by $m_P$, is the unit of mass in the system of natural units known as Planck units. It is defined so that $\approx  1.2209 \times 10 GeV/c_0 = 2.17651(13) \times 10 kg$, (or $21.7651 \mu g$), where $c_0$ is the speed of light in a vacuum, $G$ is the gravitational constant, and $\hbar$ is the reduced Planck constant. Particle physicists and cosmologists often use the reduced Planck mass, which is $\approx  4.341 \times 10 kg = 2.435  \times 10 GeV/c$. The added factor of $1/{\sqrt{8\pi}}$ simplifies a number of equations in general relativity. Quantum effects are typified by the magnitude of Planck''s constant.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PlanckMass','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:PlanckMass','http://purl.org/dc/terms/description',NULL,'In physics, the Planck mass, denoted by $m_P$, is the unit of mass in the system of natural units known as Planck units. It is defined so that $\approx  1.2209 \times 10 GeV/c_0 = 2.17651(13) \times 10 kg$, (or $21.7651 \mu g$), where $c_0$ is the speed of light in a vacuum, $G$ is the gravitational constant, and $\hbar$ is the reduced Planck constant. Particle physicists and cosmologists often use the reduced Planck mass, which is $\approx  4.341 \times 10 kg = 2.435  \times 10 GeV/c$. The added factor of $1/{\sqrt{8\pi}}$ simplifies a number of equations in general relativity. Quantum effects are typified by the magnitude of Planck''s constant.','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckMass','qudt:applicableSystem','http://qudt.org/vocab/sou/PLANCK',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:PlanckMass','qudt:conversionMultiplier',NULL,'0.0000000217644','xsd:decimal',NULL,'literal',0.0000000217644,NULL,NULL,1,101,0,0),
   ('unit:PlanckMass','qudt:conversionMultiplierSN',NULL,'0.0000000217644','xsd:decimal',NULL,'literal',0.0000000217644,NULL,NULL,1,101,0,0),
@@ -56108,16 +56115,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:RAD-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/AngularWavenumber',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/DebyeAngularWavenumber',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/FermiAngularWavenumber',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:RAD-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAA967','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:RAD-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAD510','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:RAD-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAA967','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:RAD-PER-M','qudt:iec61360Code',NULL,'0112/2///62720#UAD510','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','qudt:informativeReference',NULL,'http://www.iso.org/iso/catalogue_detail?csnumber=31897','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA967','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAD510','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','qudt:symbol',NULL,'rad/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','qudt:ucumCode',NULL,'rad.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:RAD-PER-M','qudt:ucumCode',NULL,'rad/m','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:RAD-PER-M','qudt:uneceCommonCode',NULL,'C84','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:RAD-PER-M','qudt:ucumCode',NULL,'rad/m','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:RAD-PER-M','qudt:uneceCommonCode',NULL,'C84','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:RAD-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -56609,16 +56616,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:SAMPLE-PER-SEC','http://purl.org/dc/terms/description',NULL,'The number of discrete samples of some thing per second.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SAMPLE-PER-SEC','qudt:conversionMultiplier',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
   ('unit:SAMPLE-PER-SEC','qudt:conversionMultiplierSN',NULL,'1','xsd:decimal',NULL,'literal',1,NULL,NULL,1,101,0,0),
-  ('unit:SAMPLE-PER-SEC','qudt:exactMatch','unit:PER-SEC',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:SAMPLE-PER-SEC','qudt:expression',NULL,'$sample-per-sec$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:SAMPLE-PER-SEC','qudt:exactMatch','unit:PER-SEC',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:SAMPLE-PER-SEC','qudt:expression',NULL,'$sample-per-sec$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SAMPLE-PER-SEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:SAMPLE-PER-SEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Frequency',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:SAMPLE-PER-SEC','qudt:symbol',NULL,'sample/s','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SAMPLE-PER-SEC','qudt:ucumCode',NULL,'s-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SAMPLE-PER-SEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:SAMPLE-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:SAMPLE-PER-SEC','rdfs:label',NULL,'Sample per second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:SAMPLE-PER-SEC','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:SAMPLE-PER-SEC','rdfs:label',NULL,'Sample per second','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SCF','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SCF','http://purl.org/dc/terms/description',NULL,CAST(X'0A54686520245C7465787469747B7374616E6461726420637562696320666F6F747D24202873636629206973206120756E697420726570726573656E74696E672074686520616D6F756E74206F6620676173202873756368206173206E61747572616C2067617329200A636F6E7461696E656420696E206120766F6C756D65206F66206F6E6520637562696320666F6F74206174207265666572656E63652074656D706572617475726520616E6420707265737375726520636F6E646974696F6E732E20417320737563682C2069742069732061206D656173757265206F66207468652061637475616C20616D6F756E74206F66206761732C0A6E6F742074686520766F6C756D65206F6620746865206761732E20546865207265666572656E636520636F6E646974696F6E7320666F72207374616E6461726420637562696320666F6F742061726520363020646567726565732046616872656E6865697420616E642031342E3720706F756E6473207065722073717561726520696E6368202870736929206F662070726573737572652E0A2020' AS TEXT),'qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SCF','qudt:conversionMultiplier',NULL,'1.1981','xsd:decimal',NULL,'literal',1.1981,NULL,NULL,1,101,0,0),
@@ -57110,16 +57117,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:SR','qudt:iec61360Code',NULL,'0112/2///62720#UAA986','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Steradian?oldid=494317847','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA986','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:SR','qudt:omUnit','http://www.ontology-of-units-of-measure.org/resource/om-2/steradian',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:SR','qudt:siExactMatch','https://si-digital-framework.org/SI/units/steradian',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:SR','qudt:omUnit','http://www.ontology-of-units-of-measure.org/resource/om-2/steradian',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:SR','qudt:siExactMatch','https://si-digital-framework.org/SI/units/steradian',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','qudt:symbol',NULL,'sr','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','qudt:ucumCode',NULL,'sr','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','qudt:udunitsCode',NULL,'sr','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','qudt:uneceCommonCode',NULL,'D27','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:SR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:SR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:SR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:SR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','rdfs:label',NULL,'Steradiant','rdf:langString','de','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','rdfs:label',NULL,'estereorradián','rdf:langString','es','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:SR','rdfs:label',NULL,'esterradiano','rdf:langString','pt','literal',NULL,NULL,NULL,1,101,0,0),
@@ -57611,16 +57618,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:THERM_US','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB223','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:THERM_US','qudt:symbol',NULL,'thm{US}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:THERM_US','qudt:uneceCommonCode',NULL,'N72','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:THERM_US','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:THERM_US','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:THERM_US','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:THERM_US','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:THERM_US','rdfs:label',NULL,'therm (U.S.)','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:THM_EEC','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:THM_EEC','qudt:exactMatch','unit:THERM_EC',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:THM_EEC','qudt:expression',NULL,'$therm-eec$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:THM_EEC','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:THM_EEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Energy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:THM_EEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThermalEnergy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:THM_EEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Energy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:THM_EEC','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThermalEnergy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:THM_EEC','qudt:symbol',NULL,'thm{EEC}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:THM_EEC','qudt:ucumCode',NULL,'100000.[Btu_IT]','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:THM_EEC','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -58112,16 +58119,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:TON_FG-HR','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_FG-HR','qudt:conversionMultiplier',NULL,'12660670.2','xsd:decimal',NULL,'literal',12660670.2,NULL,NULL,1,101,0,0),
   ('unit:TON_FG-HR','qudt:conversionMultiplierSN',NULL,'12660670.2','xsd:decimal',NULL,'literal',12660670.2,NULL,NULL,1,101,0,0),
-  ('unit:TON_FG-HR','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Ton_of_refrigeration','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TON_FG-HR','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TON_FG-HR','qudt:dbpediaMatch',NULL,'http://dbpedia.org/resource/Ton_of_refrigeration','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:TON_FG-HR','qudt:definedUnitOfSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_FG-HR','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_FG-HR','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ThermalEnergy',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_FG-HR','qudt:informativeReference',NULL,'http://en.wikipedia.org/wiki/Ton_of_refrigeration?oldid=494342824','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_FG-HR','qudt:symbol',NULL,'TOR·h','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_FG-HR','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TON_FG-HR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:TON_FG-HR','rdfs:label',NULL,'Ton of Refrigeration Hour','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TON_FG-HR','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TON_FG-HR','rdfs:label',NULL,'Ton of Refrigeration Hour','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_F_US','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_F_US','http://purl.org/dc/terms/description',NULL,'unit of the force according to the American system of units','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_F_US','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -58613,16 +58620,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:TON_SHORT-PER-PSI','qudt:conversionMultiplier',NULL,'0.13157601648947936','xsd:decimal',NULL,'literal',0.13157601648947936,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-PSI','qudt:conversionMultiplierSN',NULL,'0.13157601648947936','xsd:decimal',NULL,'literal',0.13157601648947936,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-PSI','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T2D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TON_SHORT-PER-PSI','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TON_SHORT-PER-PSI','qudt:iec61360Code',NULL,'0112/2///62720#UAB017','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TON_SHORT-PER-PSI','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/Unknown',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:TON_SHORT-PER-PSI','qudt:iec61360Code',NULL,'0112/2///62720#UAB017','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-PSI','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB017','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-PSI','qudt:symbol',NULL,'ton{short}/psi','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-PSI','qudt:ucumCode',NULL,'[ston_av].[psi]-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-PSI','qudt:uneceCommonCode',NULL,'L91','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-PSI','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TON_SHORT-PER-PSI','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:TON_SHORT-PER-PSI','rdfs:label',NULL,'ton short per psi','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TON_SHORT-PER-PSI','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TON_SHORT-PER-PSI','rdfs:label',NULL,'ton short per psi','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-YD3','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-YD3','http://purl.org/dc/terms/description',NULL,'The short ton per cubic yard density measurement unit is used to measure volume in cubic yards in order to estimate weight or mass in short tons.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TON_SHORT-PER-YD3','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -59114,16 +59121,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:TeraV-A','qudt:iec61360Code',NULL,'0112/2///62720#UAB535','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB535','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A','qudt:symbol',NULL,'TV·A','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TeraV-A','qudt:ucumCode',NULL,'TV.A','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TeraV-A','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TeraV-A','qudt:ucumCode',NULL,'TV.A','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:TeraV-A','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A','rdfs:label',NULL,'teravolt ampere','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A_Reactive','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A_Reactive','http://purl.org/dc/terms/description',NULL,'0.000000000001 of the unit volt ampere reactive','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A_Reactive','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L2I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:TeraV-A_Reactive','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ReactivePower',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:TeraV-A_Reactive','qudt:iec61360Code',NULL,'0112/2///62720#UAC509','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TeraV-A_Reactive','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/ReactivePower',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:TeraV-A_Reactive','qudt:iec61360Code',NULL,'0112/2///62720#UAC509','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A_Reactive','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAC509','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A_Reactive','qudt:symbol',NULL,'TV·A{Reactive}','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:TeraV-A_Reactive','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -59615,16 +59622,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:V-PER-M','qudt:informativeReference',NULL,'http://www.efunda.com/glossary/units/units--electric_field_strength--volt_per_meter.cfm','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAA301','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','qudt:symbol',NULL,'V/m','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:V-PER-M','qudt:ucumCode',NULL,'V.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:V-PER-M','qudt:ucumCode',NULL,'V/m','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:V-PER-M','qudt:ucumCode',NULL,'V.m-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:V-PER-M','qudt:ucumCode',NULL,'V/m','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','qudt:uneceCommonCode',NULL,'D50','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','rdf:type','qudt:DerivedUnit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','rdfs:label',NULL,'Volt je Meter','rdf:langString','de','literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:V-PER-M','rdfs:label',NULL,'Volt per Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:V-PER-M','rdfs:label',NULL,'volt al metro','rdf:langString','it','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:V-PER-M','rdfs:label',NULL,'Volt per Meter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:V-PER-M','rdfs:label',NULL,'volt al metro','rdf:langString','it','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','rdfs:label',NULL,'volt bölü metre','rdf:langString','tr','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','rdfs:label',NULL,'volt na meter','rdf:langString','sl','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:V-PER-M','rdfs:label',NULL,'volt par mètre','rdf:langString','fr','literal',NULL,NULL,NULL,1,101,0,0),
@@ -60116,16 +60123,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:W-PER-GM','qudt:ucumCode',NULL,'W.g-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-GM','qudt:ucumCode',NULL,'W/g','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-GM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:W-PER-GM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('unit:W-PER-GM','rdfs:label',NULL,'Watt per Gram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:W-PER-GM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:W-PER-GM','rdfs:label',NULL,'Watt per Gram','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','http://purl.org/dc/terms/description',NULL,'Watt Per Square Inch is a unit of heat flux or thermal flux, the rate of heat energy transfer through a given surface.','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','qudt:applicableSystem','http://qudt.org/vocab/sou/USCS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','qudt:conversionMultiplier',NULL,'1550.0031','xsd:decimal',NULL,'literal',1550.0031,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','qudt:conversionMultiplierSN',NULL,'1550.0031','xsd:decimal',NULL,'literal',1550.0031,NULL,NULL,1,101,0,0),
-  ('unit:W-PER-IN2','qudt:expression',NULL,'$W/in^{2}$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:W-PER-IN2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:W-PER-IN2','qudt:expression',NULL,'$W/in^{2}$','qudt:LatexString',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('unit:W-PER-IN2','qudt:hasDimensionVector','http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T-3D0',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','qudt:hasQuantityKind','http://qudt.org/vocab/quantitykind/PowerPerArea',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','qudt:iec61360Code',NULL,'0112/2///62720#UAB225','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:W-PER-IN2','qudt:informativeReference',NULL,'https://cdd.iec.ch/cdd/iec62720/iec62720.nsf/Units/0112-2---62720%23UAB225','xsd:anyURI',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
@@ -60617,16 +60624,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:WB-PER-MilliM','qudt:plainTextDescription',NULL,'derived SI unit weber divided by the 0.001-fold of the SI base unit metre','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:WB-PER-MilliM','qudt:symbol',NULL,'Wb/mm','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:WB-PER-MilliM','qudt:ucumCode',NULL,'Wb.mm-1','qudt:UCUMcs',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:WB-PER-MilliM','qudt:uneceCommonCode',NULL,'D60','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:WB-PER-MilliM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:WB-PER-MilliM','qudt:uneceCommonCode',NULL,'D60','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('unit:WB-PER-MilliM','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:WB-PER-MilliM','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:WB-PER-MilliM','rdfs:label',NULL,'Weber per Millimeter','rdf:langString','en-us','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:WB-PER-MilliM','rdfs:label',NULL,'Weber per Millimetre','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:WK','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:29Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('unit:WK','http://purl.org/dc/terms/description',NULL,'Mean solar week','rdf:HTML',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('unit:WK','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('unit:WK','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:WK','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('unit:WK','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-EMU',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:WK','qudt:applicableSystem','http://qudt.org/vocab/sou/CGS-GAUSS',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:WK','qudt:applicableSystem','http://qudt.org/vocab/sou/IMPERIAL',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:WK','qudt:applicableSystem','http://qudt.org/vocab/sou/SI',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
@@ -61118,16 +61125,16 @@ INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_data
   ('unit:failures-in-time','rdf:type','qudt:Unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:failures-in-time','rdfs:isDefinedBy','http://qudt.org/2.1/vocab/unit',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('unit:failures-in-time','rdfs:label',NULL,'Failures In Time','rdf:langString','en','literal',NULL,NULL,NULL,1,101,0,0),
-  ('xsd:anyURI','foundation:hasIcon','foundation:icon-material-symbols-name-link',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
-  ('xsd:anyURI','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:31Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('xsd:anyURI','foundation:hasIcon','foundation:icon-material-symbols-name-link',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
+INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
+('xsd:anyURI','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:31Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('xsd:anyURI','rdf:type','rdfs:Datatype',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('xsd:anyURI','rdfs:comment',NULL,'The anyURI datatype.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('xsd:anyURI','rdfs:label',NULL,'any URI','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('xsd:boolean','foundation:hasIcon','foundation:icon-material-symbols-name-toggle_on',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('xsd:boolean','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:31Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
-  ('xsd:boolean','rdf:type','rdfs:Datatype',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0);
-INSERT OR IGNORE INTO triples (subject,predicate,object,object_value,object_datatype,object_language,object_type,object_number,object_integer,object_boolean,tx,origin_id,retracted,created_at) VALUES
-('xsd:boolean','rdfs:comment',NULL,'The boolean datatype.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
+  ('xsd:boolean','rdf:type','rdfs:Datatype',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
+  ('xsd:boolean','rdfs:comment',NULL,'The boolean datatype.','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('xsd:boolean','rdfs:label',NULL,'boolean','xsd:string',NULL,'literal',NULL,NULL,NULL,1,101,0,0),
   ('xsd:date','foundation:hasIcon','foundation:icon-material-symbols-name-calendar_today',NULL,NULL,NULL,'iri',NULL,NULL,NULL,1,101,0,0),
   ('xsd:date','foundation:lastUpdatedAt',NULL,'2026-03-04T04:10:31Z','xsd:dateTime',NULL,'literal',NULL,NULL,NULL,1,101,0,0),

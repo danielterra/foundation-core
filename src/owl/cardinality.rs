@@ -129,6 +129,9 @@ fn add_class_cardinality_bound(
     use sha2::{Digest, Sha256};
 
     let apply = |conn: &mut Connection| -> std::result::Result<(), String> {
+        crate::owl::defaults::check_cardinality(
+            conn, property_iri, is_min.then_some(bound), (!is_min).then_some(bound),
+        ).map_err(|e| e.to_string())?;
         let inspect = || -> Result<(bool, bool)> {
             let links = query::get_by_entity_predicate(conn, class_iri, "rdfs:subClassOf")?;
             let mut direct = false;
@@ -711,6 +714,10 @@ pub fn set_class_cardinality_restrictions(
 ) -> Result<()> {
     use crate::eavto::{query, store, Object, Triple};
     use sha2::{Digest, Sha256};
+
+    for r in restrictions {
+        crate::owl::defaults::check_cardinality(conn, r.property_iri, r.min, r.max)?;
+    }
 
     let subclass_result = query::get_by_entity_predicate(conn, class_iri, "rdfs:subClassOf")?;
     for triple in &subclass_result.triples {

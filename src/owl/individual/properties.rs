@@ -50,6 +50,7 @@ pub fn replace_all_property_iris(
     values: &[&str],
     origin: &str,
 ) -> Result<()> {
+    crate::owl::defaults::guard_edit(conn, entity, predicate)?;
     let old = query::get_by_entity_predicate(conn, entity, predicate)?;
     for triple in old.triples {
         store::retract_triples(
@@ -76,6 +77,7 @@ pub fn replace_all_property_literals(
     values: &[&str],
     origin: &str,
 ) -> Result<()> {
+    crate::owl::defaults::guard_edit(conn, entity, predicate)?;
     let old = query::get_by_entity_predicate(conn, entity, predicate)?;
     for triple in old.triples {
         store::retract_triples(

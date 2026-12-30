@@ -194,6 +194,7 @@ impl Individual {
             let is_meta_property =
                 property.starts_with("rdfs:") || property == "foundation:hasIcon";
             let schema = schema_context.as_deref();
+            crate::owl::defaults::guard_edit(conn, &self.iri, &property)?;
             ensure_property_is_not_derived(conn, &property, schema)?;
 
             if !is_meta_property && !subject_is_property_def {
@@ -404,6 +405,7 @@ impl Individual {
         let t0 = std::time::Instant::now();
 
         crate::owl::check_system_locked(conn, &self.iri, Some(property))?;
+        crate::owl::defaults::guard_edit(conn, &self.iri, property)?;
         let t_lock = t0.elapsed().as_millis();
 
         if values.is_empty() {
@@ -560,6 +562,7 @@ impl Individual {
 
         if values.is_empty() {
             crate::owl::check_system_locked(conn, &self.iri, Some(property))?;
+            crate::owl::defaults::guard_edit(conn, &self.iri, property)?;
             ensure_property_is_not_derived(conn, property, None)?;
             crate::owl::cardinality::validate_property_cardinality(conn, &self.iri, property, 0)?;
             return Self::clear_property(conn, &self.iri, property, origin);
@@ -576,6 +579,7 @@ impl Individual {
         origin: &str,
     ) -> Result<()> {
         crate::owl::check_system_locked(conn, &self.iri, Some(property))?;
+        crate::owl::defaults::guard_edit(conn, &self.iri, property)?;
         if values.is_empty() {
             return Err(OwlError::InvalidOperation(format!(
                 "No values provided for property {}",
@@ -769,6 +773,7 @@ impl Individual {
         origin: &str,
     ) -> Result<Option<Object>> {
         crate::owl::check_system_locked(conn, iri, Some(property_iri))?;
+        crate::owl::defaults::guard_edit(conn, iri, property_iri)?;
         let result = query::get_by_entity_predicate(conn, iri, property_iri)?;
         for triple in result.triples {
             let matches = match &triple.object {
@@ -814,6 +819,7 @@ impl Individual {
         origin: &str,
     ) -> Result<()> {
         crate::owl::check_system_locked(conn, iri, Some(property_iri))?;
+        crate::owl::defaults::guard_edit(conn, iri, property_iri)?;
         let result = query::get_by_entity_predicate(conn, iri, property_iri)?;
         if !result.triples.is_empty() {
             store::retract_triples(conn, &result.triples, origin)?;
@@ -835,6 +841,7 @@ impl Individual {
         origin: &str,
     ) -> Result<()> {
         crate::owl::check_system_locked(conn, iri, Some(property_iri))?;
+        crate::owl::defaults::guard_edit(conn, iri, property_iri)?;
         let existing = query::get_by_entity_predicate(conn, iri, property_iri)?;
         let already_exists = existing
             .triples
@@ -859,6 +866,7 @@ impl Individual {
         origin: &str,
     ) -> Result<()> {
         crate::owl::check_system_locked(conn, iri, Some(property_iri))?;
+        crate::owl::defaults::guard_edit(conn, iri, property_iri)?;
         let result = query::get_by_entity_predicate(conn, iri, property_iri)?;
         let to_retract: Vec<Triple> = result
             .triples

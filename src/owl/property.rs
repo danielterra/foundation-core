@@ -368,6 +368,24 @@ impl Property {
             }
         }
 
+        if crate::owl::defaults::get(conn, &self.iri)
+            .map_err(crate::owl::OwlError::ValidationError)?
+            .is_some()
+        {
+            let previous = Self::get(conn, &self.iri)?
+                .ok_or_else(|| crate::owl::OwlError::ValidationError("Missing property".into()))?;
+            let current: std::collections::BTreeSet<_> =
+                previous.domains.iter().map(String::as_str).collect();
+            if property_type != PropertyType::DatatypeProperty
+                || self.formula.is_some()
+                || (!domains.is_empty() && domains.iter().copied().collect::<std::collections::BTreeSet<_>>() != current)
+                || range.is_some_and(|kind| !previous.ranges.iter().any(|v| v == kind))
+            {
+                return Err(crate::owl::OwlError::ValidationError(
+                    "Remove the initial value before changing the property type, domain or calculation.".into(),
+                ));
+            }
+        }
         let type_iri = match property_type {
             PropertyType::RdfProperty => rdf::PROPERTY,
             PropertyType::ObjectProperty => owl::OBJECT_PROPERTY,

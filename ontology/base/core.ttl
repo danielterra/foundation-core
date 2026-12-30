@@ -8060,6 +8060,14 @@ foundation:defaultFlow rdfs:domain foundation:automation_Gateway .
 foundation:defaultFlow rdfs:label "Fluxo Padrão"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:defaultFlow rdfs:range foundation:automation_SequenceFlow .
 foundation:defaultWidgetType foundation:lastUpdatedAt "2026-04-10T03:24:29.736315+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+foundation:defaultValue foundation:isSystemLocked "true"^^<http://www.w3.org/2001/XMLSchema#boolean> .
+foundation:defaultValue rdf:type owl:DatatypeProperty .
+foundation:defaultValue rdf:type owl:FunctionalProperty .
+foundation:defaultValue rdfs:comment "A typed initial value for a plain data property. Only fill missing values in its domain."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:defaultValue rdfs:domain foundation:MetaProperty .
+foundation:defaultValue rdfs:label "Valor padrão"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:defaultValue rdfs:range rdfs:Literal .
+
 foundation:defaultWidgetType rdf:type owl:DatatypeProperty .
 foundation:defaultWidgetType rdfs:comment "Widget type ID to open by default when viewing instances of this class (e.g. 'workflow_execution'). Falls back to 'inspector' if not set."^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:defaultWidgetType rdfs:domain owl:Class .

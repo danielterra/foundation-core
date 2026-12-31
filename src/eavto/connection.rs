@@ -751,6 +751,37 @@ mod tests {
     }
 
     #[test]
+    fn fresh_seed_declares_three_independent_optional_ai_model_token_limits() {
+        use crate::owl::{cardinality, Property, PropertyType};
+
+        let temp_dir = TempDir::new().unwrap();
+        let conn = initialize_db_with_emit_deferred(
+            &temp_dir.path().join("token-limits.db"),
+            None::<fn(&str, serde_json::Value)>,
+        )
+        .unwrap();
+        let model = "foundation:AIModel";
+        let restrictions = cardinality::get_class_cardinality_restrictions(&conn, model).unwrap();
+
+        for iri in [
+            "foundation:modelSharedContextTokens",
+            "foundation:modelMaxInputTokens",
+            "foundation:modelMaxOutputTokens",
+        ] {
+            let property = Property::get(&conn, iri)
+                .unwrap()
+                .unwrap_or_else(|| panic!("missing model limit {iri}"));
+            assert_eq!(property.property_type, PropertyType::DatatypeProperty);
+            assert_eq!(property.domains, [model]);
+            assert_eq!(property.ranges, ["xsd:integer"]);
+            assert_eq!(property.unit.as_deref(), Some("unit:TokenCount"));
+            assert!(!restrictions.iter().any(|r| r.property_iri == iri && r.is_required()));
+        }
+        let reserve = Property::get(&conn, "foundation:maxOutputTokens").unwrap().unwrap();
+        assert_eq!(reserve.domains, ["foundation:SoftwareAgent"]);
+    }
+
+    #[test]
     fn test_create_schema() {
         let conn = Connection::open_in_memory().expect("Failed to create in-memory db");
         let result = create_schema(&conn);

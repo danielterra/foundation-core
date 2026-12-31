@@ -1125,7 +1125,10 @@ subject foundation:minCardinality
 subject foundation:model
 subject foundation:modelCapability
 subject foundation:modelIdentifier
+subject foundation:modelMaxInputTokens
+subject foundation:modelMaxOutputTokens
 subject foundation:modelNumber
+subject foundation:modelSharedContextTokens
 subject foundation:modelVersion
 subject foundation:modifiedAt
 subject foundation:monitoredProperty

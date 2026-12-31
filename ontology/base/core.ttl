@@ -10496,6 +10496,18 @@ foundation:modelIdentifier rdfs:comment "The unique identifier used to reference
 foundation:modelIdentifier rdfs:domain foundation:AIModel .
 foundation:modelIdentifier rdfs:label "Identificador do Modelo"^^<http://www.w3.org/2001/XMLSchema#string> .
 foundation:modelIdentifier rdfs:range xsd:string .
+foundation:modelMaxInputTokens qudt:hasUnit unit:TokenCount .
+foundation:modelMaxInputTokens rdf:type owl:DatatypeProperty .
+foundation:modelMaxInputTokens rdfs:comment "Independent maximum for input tokens per request. An absent value means the model's independent input limit is unknown."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:modelMaxInputTokens rdfs:domain foundation:AIModel .
+foundation:modelMaxInputTokens rdfs:label "Model Maximum Input Tokens"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:modelMaxInputTokens rdfs:range xsd:integer .
+foundation:modelMaxOutputTokens qudt:hasUnit unit:TokenCount .
+foundation:modelMaxOutputTokens rdf:type owl:DatatypeProperty .
+foundation:modelMaxOutputTokens rdfs:comment "Maximum tokens the model can generate per request. An absent value means the model's output limit is unknown. This property describes model capacity independently of an agent's output reservation."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:modelMaxOutputTokens rdfs:domain foundation:AIModel .
+foundation:modelMaxOutputTokens rdfs:label "Model Maximum Output Tokens"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:modelMaxOutputTokens rdfs:range xsd:integer .
 foundation:modelNumber foundation:lastUpdatedAt "2026-04-10T03:25:55.037364+00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:modelNumber rdf:type owl:DatatypeProperty .
 foundation:modelNumber rdfs:comment "The manufacturer's model number or SKU"^^<http://www.w3.org/2001/XMLSchema#string> .
@@ -10503,6 +10515,12 @@ foundation:modelNumber rdfs:domain foundation:PhysicalProduct .
 foundation:modelNumber rdfs:label "Número do Modelo"^^<http://www.w3.org/2000/01/rdf-schema#Literal> .
 foundation:modelNumber rdfs:range xsd:string .
 foundation:modelNumber rdfs:seeAlso "\nExample:\n  :iPhone15Pro foundation:modelNumber \"A2848\" .\n  :DellXPS13 foundation:modelNumber \"9320\" .\n"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:modelSharedContextTokens qudt:hasUnit unit:TokenCount .
+foundation:modelSharedContextTokens rdf:type owl:DatatypeProperty .
+foundation:modelSharedContextTokens rdfs:comment "Maximum combined input and output tokens per request. An absent value means the shared window is unknown."^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:modelSharedContextTokens rdfs:domain foundation:AIModel .
+foundation:modelSharedContextTokens rdfs:label "Model Shared Context Window"^^<http://www.w3.org/2001/XMLSchema#string> .
+foundation:modelSharedContextTokens rdfs:range xsd:integer .
 foundation:modelVersion foundation:isSystemLocked "true"^^<http://www.w3.org/2001/XMLSchema#boolean> .
 foundation:modelVersion foundation:lastUpdatedAt "2026-03-04T04:10:27Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
 foundation:modelVersion rdf:type owl:DatatypeProperty .

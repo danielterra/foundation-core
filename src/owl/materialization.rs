@@ -158,7 +158,7 @@ pub async fn write_computed_property_if_snapshot_current(
             for (dependency_subject, dependency_predicate) in &dependencies {
                 let changed: bool = if dependency_subject.is_empty() {
                     conn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                        "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)",
                         params![dependency_predicate, source_snapshot_tx],
                         |row| row.get(0),
                     )
@@ -358,7 +358,7 @@ pub fn dependencies_changed_since(
             )
         } else {
             conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)",
                 params![predicate, source_snapshot_tx],
                 |row| row.get(0),
             )
@@ -377,6 +377,142 @@ mod tests {
     use crate::eavto::{initialize_db, query};
     use std::{collections::HashMap, path::PathBuf};
     use tokio::sync::mpsc;
+
+    // Profile the actual guard statement on the real writer connection.
+    static GUARD_STEPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static GUARD_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    unsafe extern "C" fn profile_guard(_: u32, _: *mut std::ffi::c_void, statement: *mut std::ffi::c_void, duration: *mut std::ffi::c_void) -> i32 {
+        let stmt = statement.cast::<rusqlite::ffi::sqlite3_stmt>();
+        let sql = std::ffi::CStr::from_ptr(rusqlite::ffi::sqlite3_sql(stmt)).to_string_lossy();
+        if sql.starts_with("SELECT EXISTS(SELECT 1 FROM triples") && sql.contains("predicate=?1 AND tx>?2") {
+            GUARD_STEPS.store(rusqlite::ffi::sqlite3_stmt_status(stmt, rusqlite::ffi::SQLITE_STMTSTATUS_VM_STEP, 0) as usize, std::sync::atomic::Ordering::Relaxed);
+            GUARD_NS.store(*duration.cast::<u64>(), std::sync::atomic::Ordering::Relaxed);
+        }
+        0
+    }
+
+    async fn run_global_guard_fixture(history: usize) -> (usize, u64, std::time::Duration) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("guard.db");
+        let conn = initialize_db(&path).unwrap();
+        let executor = DbExecutor::new_with_notify(conn, path, None);
+        executor.write(move |conn| {
+            conn.execute_batch("BEGIN; INSERT INTO transactions(origin,created_at) VALUES ('fixture',0);")
+                .map_err(|e| e.to_string())?;
+            let tx = conn.last_insert_rowid();
+            {
+                let mut insert = conn.prepare("INSERT INTO triples(subject,predicate,object,object_type,origin_id,tx,created_at,retracted) VALUES (?1,'rdf:type','test:Class','iri',1,?2,0,0)").map_err(|e| e.to_string())?;
+                for i in 0..history {
+                    insert.execute(params![format!("test:historical:{i}"), tx]).map_err(|e| e.to_string())?;
+                }
+            }
+            conn.execute_batch("COMMIT").map_err(|e| e.to_string())?;
+            crate::owl::assert_raw_triples(conn, &[Triple::new("test:computed", "test:aggregation", Object::Literal { value: "count".into(), datatype: Some("xsd:string".into()), language: None })], "fixture")?;
+            // Fixed, synthetic stale planner statistics model a predicate-selective database.
+            // Keep them identical while only the old type history grows.
+            conn.execute_batch("ANALYZE; UPDATE sqlite_stat1 SET stat='1000000 100' WHERE idx='idx_pos'; UPDATE sqlite_stat1 SET stat='1000000 100000' WHERE idx='idx_tx'; ANALYZE sqlite_schema;").map_err(|e| e.to_string())?;
+            let plan: String = conn.query_row("EXPLAIN QUERY PLAN SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1", params!["rdf:type", tx], |r| r.get(3)).map_err(|e| e.to_string())?;
+            eprintln!("fixture {history}: {plan}");
+            Ok(String::new())
+        }).await.unwrap();
+        let snapshot = executor.current_snapshot_tx().await.unwrap();
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[Triple::new("test:other", "test:unrelated", Object::Integer(1))], "fixture")?;
+            GUARD_STEPS.store(0, std::sync::atomic::Ordering::Relaxed);
+            GUARD_NS.store(0, std::sync::atomic::Ordering::Relaxed);
+            unsafe { rusqlite::ffi::sqlite3_trace_v2(conn.handle(), rusqlite::ffi::SQLITE_TRACE_PROFILE, Some(profile_guard), std::ptr::null_mut()); }
+            Ok(String::new())
+        }).await.unwrap();
+        let started = std::time::Instant::now();
+        write_computed_property_if_snapshot_current(
+            &executor, "test:owner".into(), "test:computed".into(), "0".into(),
+            "xsd:integer".into(), snapshot, vec![(String::new(), "rdf:type".into())], vec![],
+            ComputedPropertyKind::Aggregation, "test:formula".into(), "test:aggregation".into(),
+        ).await.unwrap();
+        let elapsed = started.elapsed();
+        let steps = executor.write(|conn| {
+            unsafe { rusqlite::ffi::sqlite3_trace_v2(conn.handle(), 0, None, std::ptr::null_mut()); }
+            Ok(GUARD_STEPS.load(std::sync::atomic::Ordering::Relaxed).to_string())
+        }).await.unwrap().parse().unwrap();
+        let guard_ns = GUARD_NS.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(steps > 0, "guard SQL was not profiled");
+        (steps, guard_ns, elapsed)
+    }
+
+    #[tokio::test]
+    async fn global_guard_work_does_not_scale_with_old_type_history() {
+        let small = run_global_guard_fixture(1_000).await;
+        let large = run_global_guard_fixture(10_000).await;
+        eprintln!("guard on writer: 1k={} VM steps, {} ns; 10k={} VM steps, {} ns; call latency {:?} / {:?}", small.0, small.1, large.0, large.1, small.2, large.2);
+        assert!(large.0 <= small.0 + 1_000, "old history increased writer work: {small:?} -> {large:?}");
+    }
+
+    #[test]
+    fn global_guard_matches_original_for_old_and_recent_ranges() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE triples(subject TEXT, predicate TEXT, tx INTEGER, retracted INTEGER); CREATE INDEX idx_tx ON triples(tx); CREATE INDEX idx_pos ON triples(predicate,subject,tx);").unwrap();
+        // Insertions, a retraction and reclassification occupy distinct revisions.
+        conn.execute_batch("INSERT INTO triples VALUES
+            ('member','rdf:type',1,0), ('member','test:status',2,0),
+            ('member','rdf:type',3,1), ('member','rdf:type',4,0),
+            ('other','test:noise',5,0), ('other','test:status',6,0);").unwrap();
+        for snapshot in 0..=7 {
+            for predicate in ["rdf:type", "test:status", "test:noise", "test:absent"] {
+                let original: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                    params![predicate, snapshot], |row| row.get(0),
+                ).unwrap();
+                let actual = dependencies_changed_since(&conn, snapshot, &[(None, predicate.into())]).unwrap();
+                assert_eq!(actual, original, "snapshot={snapshot}, predicate={predicate}");
+            }
+        }
+        assert!(!dependencies_changed_since(&conn, 4, &[(Some("member".into()), "test:status".into())]).unwrap());
+        assert!(dependencies_changed_since(&conn, 1, &[(Some("member".into()), "test:status".into())]).unwrap());
+        assert!(dependencies_changed_since(&conn, -1, &[]).is_err());
+    }
+
+    #[test]
+    fn old_snapshot_reports_long_unrelated_suffix_tradeoff() {
+        use rusqlite::StatementStatus;
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE triples(subject TEXT, predicate TEXT, tx INTEGER); CREATE INDEX idx_tx ON triples(tx); CREATE INDEX idx_pos ON triples(predicate,subject,tx); INSERT INTO triples VALUES('member','rdf:type',1); WITH RECURSIVE n(x) AS (SELECT 2 UNION ALL SELECT x+1 FROM n WHERE x<10001) INSERT INTO triples SELECT 'other','noise',x FROM n;").unwrap();
+        let measure = |sql: &str| {
+            let mut stmt = conn.prepare(sql).unwrap();
+            let changed: bool = stmt.query_row(params!["rdf:type", 1], |r| r.get(0)).unwrap();
+            (changed, stmt.get_status(StatementStatus::VmStep))
+        };
+        let baseline = measure("SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)");
+        let candidate = measure("SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)");
+        assert_eq!(baseline.0, candidate.0);
+        assert!(!candidate.0);
+        eprintln!("old snapshot, 10k unrelated subsequent facts: baseline={} candidate={} VM steps", baseline.1, candidate.1);
+    }
+
+    #[tokio::test]
+    async fn global_guard_rejects_post_snapshot_type_changes_without_writing_stale_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("global-conflict.db");
+        let conn = initialize_db(&path).unwrap();
+        let executor = DbExecutor::new_with_notify(conn, path, None);
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[Triple::new("test:computed", "test:aggregation", Object::Literal { value: "count".into(), datatype: Some("xsd:string".into()), language: None })], "fixture")?;
+            Ok(String::new())
+        }).await.unwrap();
+        let snapshot = executor.current_snapshot_tx().await.unwrap();
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[Triple::new("test:member", "rdf:type", Object::Iri("test:Entry".into()))], "fixture")?;
+            Ok(String::new())
+        }).await.unwrap();
+        let error = write_computed_property_if_snapshot_current(
+            &executor, "test:owner".into(), "test:computed".into(), "0".into(), "xsd:integer".into(),
+            snapshot, vec![(String::new(), "rdf:type".into())], vec![], ComputedPropertyKind::Aggregation,
+            "test:formula".into(), "test:aggregation".into(),
+        ).await.unwrap_err();
+        assert!(error.starts_with("calculated-property snapshot conflict"), "{error}");
+        let values = executor.read(|conn| query::get_by_entity_predicate(conn, "test:owner", "test:computed").map(|r| r.triples).map_err(|e| e.to_string())).await.unwrap();
+        assert!(values.is_empty());
+    }
 
     #[tokio::test]
     async fn writes_computed_fact_and_notifies_through_executor() {

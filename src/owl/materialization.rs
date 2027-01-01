@@ -149,55 +149,57 @@ pub async fn write_computed_property_if_snapshot_current(
     };
     executor
         .write(move |conn| {
-            if crate::eavto::query::current_snapshot_tx(conn)
-                .map_err(|error| error.to_string())?
-                < source_snapshot_tx
-            {
-                return Err("calculated-property source snapshot is in the future".into());
-            }
-            for (dependency_subject, dependency_predicate) in &dependencies {
-                let changed: bool = if dependency_subject.is_empty() {
-                    conn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)",
-                        params![dependency_predicate, source_snapshot_tx],
-                        |row| row.get(0),
-                    )
-                } else {
-                    conn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM triples WHERE subject=?1 AND predicate=?2 AND tx>?3 LIMIT 1)",
-                        params![dependency_subject, dependency_predicate, source_snapshot_tx],
-                        |row| row.get(0),
-                    )
+            crate::eavto::store::with_transaction(conn, |conn| {
+                if crate::eavto::query::current_snapshot_tx(conn)
+                    .map_err(|error| error.to_string())?
+                    < source_snapshot_tx
+                {
+                    return Err("calculated-property source snapshot is in the future".into());
                 }
+                for (dependency_subject, dependency_predicate) in &dependencies {
+                    let changed: bool = if dependency_subject.is_empty() {
+                        conn.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                            params![dependency_predicate, source_snapshot_tx],
+                            |row| row.get(0),
+                        )
+                    } else {
+                        conn.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM triples WHERE subject=?1 AND predicate=?2 AND tx>?3 LIMIT 1)",
+                            params![dependency_subject, dependency_predicate, source_snapshot_tx],
+                            |row| row.get(0),
+                        )
+                    }
+                    .map_err(|error| error.to_string())?;
+                    if changed {
+                        return Err(format!("calculated-property snapshot conflict for {dependency_subject} / {dependency_predicate}"));
+                    }
+                }
+                let metadata = crate::eavto::query::get_by_entity_predicate(
+                    conn,
+                    &predicate,
+                    &calculated_metadata_predicate,
+                )
                 .map_err(|error| error.to_string())?;
-                if changed {
-                    return Err(format!("calculated-property snapshot conflict for {dependency_subject} / {dependency_predicate}"));
+                if metadata.triples.is_empty() {
+                    return Err(format!(
+                        "Property '{}' is not marked as the requested calculated property type",
+                        predicate
+                    ));
                 }
-            }
-            let metadata = crate::eavto::query::get_by_entity_predicate(
-                conn,
-                &predicate,
-                &calculated_metadata_predicate,
-            )
-            .map_err(|error| error.to_string())?;
-            if metadata.triples.is_empty() {
-                return Err(format!(
-                    "Property '{}' is not marked as the requested calculated property type",
-                    predicate
+                let mut facts = companion_facts;
+                facts.push(Triple::new(
+                    &subject,
+                    &predicate,
+                    Object::Literal {
+                        value,
+                        datatype: Some(datatype),
+                        language: None,
+                    },
                 ));
-            }
-            let mut facts = companion_facts;
-            facts.push(Triple::new(
-                &subject,
-                &predicate,
-                Object::Literal {
-                    value,
-                    datatype: Some(datatype),
-                    language: None,
-                },
-            ));
-            crate::owl::assert_raw_triples(conn, &facts, "formula_worker")
-                .map(|tx| tx.to_string())
+                crate::owl::assert_raw_triples(conn, &facts, "formula_worker")
+                    .map(|tx| tx.to_string())
+            })
         })
         .await?
         .parse::<i64>()
@@ -512,6 +514,62 @@ mod tests {
         assert!(error.starts_with("calculated-property snapshot conflict"), "{error}");
         let values = executor.read(|conn| query::get_by_entity_predicate(conn, "test:owner", "test:computed").map(|r| r.triples).map_err(|e| e.to_string())).await.unwrap();
         assert!(values.is_empty());
+    }
+
+    struct PausedGuard {
+        entered: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    }
+
+    unsafe extern "C" fn pause_guard(_: u32, context: *mut std::ffi::c_void, statement: *mut std::ffi::c_void, _: *mut std::ffi::c_void) -> i32 {
+        let stmt = statement.cast::<rusqlite::ffi::sqlite3_stmt>();
+        let sql = std::ffi::CStr::from_ptr(rusqlite::ffi::sqlite3_sql(stmt)).to_string_lossy();
+        if sql.starts_with("SELECT EXISTS(SELECT 1 FROM triples") && sql.contains("predicate=?1 AND tx>?2") {
+            let hook = &*context.cast::<PausedGuard>();
+            let _ = hook.entered.send(());
+            let _ = hook.release.recv();
+        }
+        0
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn global_guard_serializes_an_independent_writer_through_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("guard-concurrency.db");
+        let conn = initialize_db(&path).unwrap();
+        let executor = DbExecutor::new_with_notify(conn, path.clone(), None);
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[Triple::new("test:computed", "test:aggregation", Object::Literal { value: "count".into(), datatype: Some("xsd:string".into()), language: None })], "fixture")?;
+            Ok(String::new())
+        }).await.unwrap();
+        let snapshot = executor.current_snapshot_tx().await.unwrap();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let hook = Box::into_raw(Box::new(PausedGuard { entered: entered_tx, release: release_rx })) as usize;
+        executor.write(move |conn| {
+            unsafe { rusqlite::ffi::sqlite3_trace_v2(conn.handle(), rusqlite::ffi::SQLITE_TRACE_PROFILE, Some(pause_guard), hook as *mut _); }
+            Ok(String::new())
+        }).await.unwrap();
+        let writer = executor.clone();
+        let pending = tokio::spawn(async move {
+            write_computed_property_if_snapshot_current(&writer, "test:owner".into(), "test:computed".into(), "0".into(), "xsd:integer".into(), snapshot, vec![(String::new(), "rdf:type".into())], vec![], ComputedPropertyKind::Aggregation, "test:formula".into(), "test:aggregation".into()).await
+        });
+        entered_rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        let mut other = rusqlite::Connection::open(&path).unwrap();
+        other.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let competing = crate::owl::assert_raw_triples(&mut other, &[Triple::new("test:member", "rdf:type", Object::Iri("test:Entry".into()))], "fixture");
+        release_tx.send(()).unwrap();
+        let outcome = pending.await.unwrap();
+        executor.write(move |conn| {
+            unsafe {
+                rusqlite::ffi::sqlite3_trace_v2(conn.handle(), 0, None, std::ptr::null_mut());
+                drop(Box::from_raw(hook as *mut PausedGuard));
+            }
+            Ok(String::new())
+        }).await.unwrap();
+        let error = competing.expect_err("independent writer committed between guard and value");
+        assert!(error.contains("locked") || error.contains("busy"), "unexpected competing writer error: {error}");
+        assert!(outcome.is_ok(), "{outcome:?}");
     }
 
     #[tokio::test]

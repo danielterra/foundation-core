@@ -704,3 +704,47 @@ fn self_iri_resolves_owner_and_preserves_property_references() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn query_snapshot_uses_membership_at_each_change() {
+    let mut conn = crate::eavto::test_helpers::setup_test_db();
+    let iri = |s: &str, p: &str, o: &str| crate::eavto::Triple::new(s, p, crate::eavto::Object::Iri(o.into()));
+    let write = |conn: &mut Connection, facts: &[crate::eavto::Triple]| {
+        crate::eavto::store::assert_triples(conn, facts, "fixture").unwrap()
+    };
+    let related = iri("t:member", "t:owner", "t:a");
+    write(&mut conn, &[
+        related.clone(),
+        iri("t:member", "rdf:type", "t:Entry"),
+        iri("t:member", "t:status", "t:Open"),
+        iri("t:excluded", "rdf:type", "t:Entry"),
+        iri("t:excluded", "t:owner", "t:a"),
+        iri("t:excluded", "t:status", "t:Closed"),
+        iri("t:other", "rdf:type", "t:Entry"),
+        iri("t:other", "t:owner", "t:b"),
+        iri("t:other", "t:status", "t:Closed"),
+    ]);
+    let config = parse_query_config(r#"{
+        "targetClass":"t:Entry",
+        "filters":[
+            {"propertyIri":"t:owner","operator":"eq","value":"{{self.iri}}"},
+            {"propertyIri":"t:status","operator":"eq","value":"t:Open"}
+        ]
+    }"#).unwrap();
+    let proof = QuerySnapshot {
+        members: evaluate_query(&conn, "t:a", &config).unwrap().into_iter().collect(),
+        config,
+        owner: "t:a".into(),
+        member_predicates: HashSet::from(["t:amount".into()]),
+    };
+    assert_eq!(proof.members, HashSet::from(["t:member".into()]));
+    let before = crate::owl::current_snapshot_tx(&conn).unwrap();
+    write(&mut conn, &[iri("t:noise", "rdf:type", "t:Noise")]);
+    write(&mut conn, &[iri("t:excluded", "t:status", "t:Archived")]);
+    write(&mut conn, &[iri("t:other", "t:status", "t:Open")]);
+    assert!(!proof.changed_since(&conn, before).unwrap());
+    crate::eavto::store::retract_triples(&mut conn, &[related.clone()], "fixture").unwrap();
+    assert!(proof.changed_since(&conn, before).unwrap());
+    write(&mut conn, &[related]);
+    assert!(proof.changed_since(&conn, before).unwrap(), "the old candidate crossed an eligible removal");
+}

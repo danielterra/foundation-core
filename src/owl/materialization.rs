@@ -204,6 +204,45 @@ pub async fn write_computed_property_if_snapshot_current(
         .map_err(|error| error.to_string())
 }
 
+/// Read dependencies for a calculated value. Query membership proofs are
+/// checked inside the same transaction as the value and its observation.
+#[derive(Default)]
+pub struct SnapshotDependencies {
+    pub keys: Vec<(Option<String>, String)>,
+    pub queries: Vec<super::query_property::QuerySnapshot>,
+}
+
+impl SnapshotDependencies {
+    pub fn changed_since(&self, conn: &rusqlite::Connection, snapshot: i64) -> Result<bool, String> {
+        if dependencies_changed_since(conn, snapshot, &self.keys)? {
+            return Ok(true);
+        }
+        for query in &self.queries {
+            if query.changed_since(conn, snapshot)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+impl From<Vec<(String, String)>> for SnapshotDependencies {
+    fn from(keys: Vec<(String, String)>) -> Self {
+        Self {
+            keys: keys.into_iter().map(|(subject, predicate)| {
+                ((!subject.is_empty()).then_some(subject), predicate)
+            }).collect(),
+            queries: Vec::new(),
+        }
+    }
+}
+
+impl From<Vec<(Option<String>, String)>> for SnapshotDependencies {
+    fn from(keys: Vec<(Option<String>, String)>) -> Self {
+        Self { keys, queries: Vec::new() }
+    }
+}
+
 /// Persist a calculated-property state for the exact source snapshot that was
 /// evaluated. `value` is absent when an input is not available. In that case,
 /// any prior materialized value is retracted in the same transaction as the
@@ -219,6 +258,29 @@ pub async fn write_computed_property_state_if_snapshot_current(
     state: String,
     source_snapshot_tx: i64,
     dependencies: Vec<(String, String)>,
+    companion_facts: Vec<Triple>,
+    kind: ComputedPropertyKind,
+    formula_metadata_predicate: String,
+    aggregation_metadata_predicate: String,
+) -> Result<i64, String> {
+    write_computed_property_state_with_dependencies(
+        executor, subject, predicate, value, state_subject, state_predicate, state,
+        source_snapshot_tx, dependencies.into(), companion_facts, kind,
+        formula_metadata_predicate, aggregation_metadata_predicate,
+    ).await
+}
+
+/// Persist a calculated value and its observation using key and query dependencies.
+pub async fn write_computed_property_state_with_dependencies(
+    executor: &DbExecutor,
+    subject: String,
+    predicate: String,
+    value: Option<(String, String)>,
+    state_subject: String,
+    state_predicate: String,
+    state: String,
+    source_snapshot_tx: i64,
+    dependencies: SnapshotDependencies,
     mut companion_facts: Vec<Triple>,
     kind: ComputedPropertyKind,
     formula_metadata_predicate: String,
@@ -238,23 +300,8 @@ pub async fn write_computed_property_state_if_snapshot_current(
             {
                 return Err("calculated-property source snapshot is in the future".into());
             }
-            for (dependency_subject, dependency_predicate) in &dependencies {
-                let changed: bool = if dependency_subject.is_empty() {
-                    conn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)",
-                        params![dependency_predicate, source_snapshot_tx],
-                        |row| row.get(0),
-                    )
-                } else {
-                    conn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM triples WHERE subject=?1 AND predicate=?2 AND tx>?3 LIMIT 1)",
-                        params![dependency_subject, dependency_predicate, source_snapshot_tx],
-                        |row| row.get(0),
-                    )
-                }.map_err(|error| error.to_string())?;
-                if changed {
-                    return Err(format!("calculated-property snapshot conflict for {dependency_subject} / {dependency_predicate}"));
-                }
+            if dependencies.changed_since(conn, source_snapshot_tx)? {
+                return Err("calculated-property snapshot conflict: source dependencies changed".into());
             }
             let metadata = crate::eavto::query::get_by_entity_predicate(
                 conn,

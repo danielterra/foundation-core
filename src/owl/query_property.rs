@@ -1,4 +1,5 @@
-use rusqlite::Connection;
+use rusqlite::{types::Value, Connection};
+use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -158,11 +159,42 @@ pub fn evaluate_query(
     owner_iri: &str,
     config: &QueryConfig,
 ) -> Result<Vec<String>, crate::owl::OwlError> {
-    let mut sql = String::from(
-        "SELECT DISTINCT tc.subject FROM triples_current tc \
+    select_matches(conn, owner_iri, config, None)
+}
+
+fn select_matches(
+    conn: &Connection,
+    owner_iri: &str,
+    config: &QueryConfig,
+    candidate: Option<(&str, Option<i64>)>,
+) -> Result<Vec<String>, crate::owl::OwlError> {
+    let mut sql = String::new();
+    let mut params: Vec<Value> = Vec::new();
+    if let Some((subject, Some(tx))) = candidate {
+        // Only reconstruct facts for the changed subject. Use the same latest
+        // subject/predicate group semantics as triples_current.
+        sql.push_str(
+            "WITH latest AS (
+                SELECT predicate, MAX(tx) AS tx FROM triples
+                WHERE subject=?1 AND tx<=?2 GROUP BY predicate
+            ), triples_current AS MATERIALIZED (
+                SELECT t.* FROM triples t JOIN latest l
+                ON t.predicate=l.predicate AND t.tx=l.tx
+                WHERE t.subject=?1 AND t.retracted=0
+            ) ",
+        );
+        params.push(subject.to_owned().into());
+        params.push(tx.into());
+    }
+    sql.push_str(
+        "SELECT DISTINCT tc.subject FROM triples_current tc
          WHERE tc.predicate = 'rdf:type' AND tc.object = ?",
     );
-    let mut params: Vec<String> = vec![config.target_class.clone()];
+    params.push(config.target_class.clone().into());
+    if let Some((subject, None)) = candidate {
+        sql.push_str(" AND tc.subject = ?");
+        params.push(subject.to_owned().into());
+    }
 
     for filter in &config.filters {
         let op = filter.operator.as_str();
@@ -174,14 +206,14 @@ pub fn evaluate_query(
                     " AND EXISTS (SELECT 1 FROM triples_current f \
                      WHERE f.subject = tc.subject AND f.predicate = ?)",
                 );
-                params.push(prop.clone());
+                params.push(prop.clone().into());
             }
             "not_exists" => {
                 sql.push_str(
                     " AND NOT EXISTS (SELECT 1 FROM triples_current f \
                      WHERE f.subject = tc.subject AND f.predicate = ?)",
                 );
-                params.push(prop.clone());
+                params.push(prop.clone().into());
             }
             "between" => {
                 let from_raw = filter.value_from.as_deref().unwrap_or("");
@@ -205,9 +237,9 @@ pub fn evaluate_query(
                      WHERE f.subject = tc.subject AND f.predicate = ? AND {})",
                     cmp_expr
                 ));
-                params.push(prop.clone());
-                params.push(from_val);
-                params.push(to_val);
+                params.push(prop.clone().into());
+                params.push(from_val.into());
+                params.push(to_val.into());
             }
             cmp_op => {
                 let sql_op = match cmp_op {
@@ -245,8 +277,8 @@ pub fn evaluate_query(
                      WHERE f.subject = tc.subject AND f.predicate = ? AND {})",
                     cmp_expr
                 ));
-                params.push(prop.clone());
-                params.push(resolved);
+                params.push(prop.clone().into());
+                params.push(resolved.into());
             }
         }
     }
@@ -260,7 +292,7 @@ pub fn evaluate_query(
             } else {
                 "ASC"
             };
-            params.push(ob.property_iri.clone());
+            params.push(ob.property_iri.clone().into());
             parts.push(format!(
                 "(SELECT COALESCE(f.object, f.object_value) FROM triples_current f \
                  WHERE f.subject = tc.subject AND f.predicate = ? LIMIT 1) {}",
@@ -284,7 +316,84 @@ pub fn evaluate_query(
         })
         .map_err(|e| crate::owl::OwlError::DatabaseError(e.to_string()))?;
 
-    Ok(rows.filter_map(|r| r.ok()).collect())
+    rows.collect::<rusqlite::Result<_>>()
+        .map_err(|e| crate::owl::OwlError::DatabaseError(e.to_string()))
+}
+
+
+/// The owner and members observed by the query at the caller's snapshot.
+pub struct QuerySnapshot {
+    pub owner: String,
+    pub config: QueryConfig,
+    pub members: HashSet<String>,
+    pub member_predicates: HashSet<String>,
+}
+
+impl QuerySnapshot {
+    /// Uses the query's own filter SQL to check the subjects changed since the
+    /// read. Ordering, limits and dynamic owner operands use the conservative
+    /// predicate guard because a single subject cannot prove those results.
+    pub fn changed_since(&self, conn: &Connection, since: i64) -> Result<bool, String> {
+        use super::materialization::dependencies_changed_since;
+
+        let current = super::current_snapshot_tx(conn)?;
+        if since < 0 || since > current {
+            return Err("invalid query snapshot".into());
+        }
+        if since == current {
+            return Ok(false);
+        }
+        let mut selection = HashSet::from(["rdf:type".to_owned()]);
+        let mut owner_keys = HashSet::new();
+        for filter in &self.config.filters {
+            selection.insert(filter.property_iri.clone());
+            let operands = match filter.operator.as_str() {
+                "exists" | "not_exists" => [None, None],
+                "between" => [filter.value_from.as_deref(), filter.value_to.as_deref()],
+                _ => [filter.value.as_deref(), None],
+            };
+            owner_keys.extend(operands.into_iter().flatten().filter_map(extract_self_ref)
+                .filter(|property| *property != "iri"));
+        }
+        if !self.config.order_by.is_empty() || self.config.limit.is_some() || !owner_keys.is_empty() {
+            selection.extend(self.config.order_by.iter().map(|order| order.property_iri.clone()));
+            selection.extend(self.member_predicates.iter().cloned());
+            let mut keys = owner_keys.into_iter().map(|p| (Some(self.owner.clone()), p.into()))
+                .collect::<Vec<_>>();
+            keys.extend(selection.into_iter().map(|p| (None, p)));
+            return dependencies_changed_since(conn, since, &keys);
+        }
+
+        // Bound the work under the writer, including large transactions.
+        // An incomplete scan cannot certify the old snapshot.
+        const MAX_ROWS: usize = 2048;
+        let mut stmt = conn.prepare_cached(
+            "SELECT tx, subject, predicate FROM triples WHERE tx > ?1 ORDER BY tx LIMIT ?2"
+        ).map_err(|e| e.to_string())?;
+        let changes = stmt.query_map(rusqlite::params![since, (MAX_ROWS + 1) as i64], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+        }).map_err(|e| e.to_string())?;
+        let mut checked = HashSet::new();
+        for (index, change) in changes.enumerate() {
+            if index == MAX_ROWS {
+                return Ok(true);
+            }
+            let (tx, subject, predicate) = change.map_err(|e| e.to_string())?;
+            let was_member = self.members.contains(&subject);
+            if was_member && self.member_predicates.contains(&predicate) {
+                return Ok(true);
+            }
+            if selection.contains(&predicate) && checked.insert((tx, subject.clone())) {
+                let historical = (tx < current).then_some(tx);
+                let matches = !select_matches(conn, &self.owner, &self.config, Some((&subject, historical)))
+                    .map_err(|e| e.to_string())?.is_empty();
+                if was_member != matches {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
 }
 
 impl QueryConfig {

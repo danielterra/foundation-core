@@ -683,6 +683,7 @@ fn run_migrations(conn: &Connection, run_optional_analyze: bool) -> Result<(), D
     conn.execute_batch(
         "
         CREATE INDEX IF NOT EXISTS idx_spr ON triples(subject, predicate, retracted, tx);
+        CREATE INDEX IF NOT EXISTS idx_predicate_tx_positive ON triples(predicate, tx) WHERE tx > 0;
     ",
     )?;
 
@@ -779,6 +780,141 @@ mod tests {
         }
         let reserve = Property::get(&conn, "foundation:maxOutputTokens").unwrap().unwrap();
         assert_eq!(reserve.domains, ["foundation:SoftwareAgent"]);
+    }
+
+    #[test]
+    fn existing_database_installs_predicate_tx_index_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("guard-migration.sqlite");
+        let conn = initialize_db(&path).unwrap();
+        conn.execute_batch("DROP INDEX idx_predicate_tx_positive").unwrap();
+        drop(conn);
+        for _ in 0..2 {
+            let conn = initialize_db(&path).unwrap();
+            let columns: Vec<String> = conn.prepare("PRAGMA index_info(idx_predicate_tx_positive)").unwrap()
+                .query_map([], |row| row.get(2)).unwrap().collect::<Result<_, _>>().unwrap();
+            assert_eq!(columns, ["predicate", "tx"]);
+        }
+    }
+
+    #[test]
+    fn index_migration_reports_busy_and_preserves_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index-busy.sqlite");
+        let conn = initialize_db(&path).unwrap();
+        conn.execute_batch("DROP INDEX idx_predicate_tx_positive").unwrap();
+        let before: i64 = conn.query_row("SELECT COUNT(*) FROM triples", [], |row| row.get(0)).unwrap();
+        let blocker = Connection::open(&path).unwrap();
+        blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+        // The production connection uses 30s; use a shorter explicit timeout in this fixture.
+        conn.busy_timeout(std::time::Duration::from_millis(250)).unwrap();
+        let start = std::time::Instant::now();
+        let error = run_migrations(&conn, false).unwrap_err().to_string();
+        assert!(error.contains("locked") || error.contains("busy"), "{error}");
+        eprintln!("synthetic locked migration wait_ms={}", start.elapsed().as_millis());
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        assert!(conn.is_autocommit());
+        blocker.execute_batch("ROLLBACK").unwrap();
+        run_migrations(&conn, false).unwrap();
+        let after: i64 = conn.query_row("SELECT COUNT(*) FROM triples", [], |row| row.get(0)).unwrap();
+        assert_eq!(before, after);
+        let index: i64 = conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_predicate_tx_positive'", [], |row| row.get(0)).unwrap();
+        assert_eq!(index, 1);
+    }
+
+    #[test]
+    #[ignore = "synthetic startup migration measurement"]
+    fn benchmark_predicate_tx_index_startup_scaling() {
+        use sha2::{Digest, Sha256};
+        fn fact_digest(conn: &Connection) -> [u8; 32] {
+            use rusqlite::types::ValueRef;
+            let mut hash = Sha256::new();
+            let mut stmt = conn.prepare("SELECT * FROM triples ORDER BY rowid").unwrap();
+            let columns = stmt.column_count();
+            let mut rows = stmt.query([]).unwrap();
+            while let Some(row) = rows.next().unwrap() {
+                for i in 0..columns {
+                    match row.get_ref(i).unwrap() {
+                        ValueRef::Null => hash.update([0]),
+                        ValueRef::Integer(v) => { hash.update([1]); hash.update(v.to_le_bytes()); },
+                        ValueRef::Real(v) => { hash.update([2]); hash.update(v.to_bits().to_le_bytes()); },
+                        ValueRef::Text(v) => { hash.update([3]); hash.update((v.len() as u64).to_le_bytes()); hash.update(v); },
+                        ValueRef::Blob(v) => { hash.update([4]); hash.update((v.len() as u64).to_le_bytes()); hash.update(v); },
+                    }
+                }
+            }
+            hash.finalize().into()
+        }
+        for size in [10_000, 100_000, 500_000] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("index-growth.sqlite");
+            let conn = initialize_db(&path).unwrap();
+            conn.execute_batch("DROP INDEX idx_predicate_tx_positive; BEGIN; INSERT INTO transactions(origin,created_at) VALUES ('synthetic',0)").unwrap();
+            let tx = conn.last_insert_rowid();
+            {
+                let mut stmt = conn.prepare("INSERT INTO triples(subject,predicate,object,object_type,origin_id,tx,created_at,retracted) VALUES (?1,?2,'test:Class','iri',1,?3,0,0)").unwrap();
+                for i in 0..size {
+                    stmt.execute(rusqlite::params![format!("test:item:{i:08}"), format!("test:p{}", i % 17), tx]).unwrap();
+                }
+            }
+            conn.execute_batch("COMMIT").unwrap();
+            let signature: (i64,i64,i64) = conn.query_row("SELECT COUNT(*), SUM(tx), SUM(LENGTH(subject)) FROM triples", [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+            let digest_before = fact_digest(&conn);
+            drop(conn);
+            let started = std::time::Instant::now();
+            let conn = initialize_db(&path).unwrap();
+            let migration = started.elapsed();
+            assert_eq!(digest_before, fact_digest(&conn));
+            let after: (i64,i64,i64) = conn.query_row("SELECT COUNT(*), SUM(tx), SUM(LENGTH(subject)) FROM triples", [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+            assert_eq!(signature, after);
+            drop(conn);
+            let started = std::time::Instant::now();
+            let conn = initialize_db(&path).unwrap();
+            let reopen = started.elapsed();
+            let final_signature: (i64,i64,i64) = conn.query_row("SELECT COUNT(*), SUM(tx), SUM(LENGTH(subject)) FROM triples", [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+            assert_eq!(signature, final_signature);
+            assert_eq!(digest_before, fact_digest(&conn));
+            let index_bytes: i64 = conn.query_row("SELECT COALESCE(SUM(pgsize),0) FROM dbstat WHERE name='idx_predicate_tx_positive'", [], |r| r.get(0)).unwrap_or(-1);
+            eprintln!("synthetic rows={size} total={} migration_startup_ms={} reopen_ms={} db_bytes={} index_bytes={} digest_preserved=true", signature.0, migration.as_millis(), reopen.as_millis(), std::fs::metadata(&path).unwrap().len(), index_bytes);
+        }
+    }
+
+    #[test]
+    #[ignore = "synthetic normal-write cost measurement"]
+    fn benchmark_predicate_tx_index_write_cost() {
+        use crate::eavto::{Object, Triple};
+        for size in [10_000, 100_000, 500_000] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("index-write-cost.sqlite");
+            let mut conn = initialize_db(&path).unwrap();
+            conn.execute_batch("BEGIN; INSERT INTO transactions(origin,created_at) VALUES ('synthetic',0)").unwrap();
+            let tx = conn.last_insert_rowid();
+            {
+                let mut stmt = conn.prepare("INSERT INTO triples(subject,predicate,object,object_type,origin_id,tx,created_at,retracted) VALUES (?1,?2,'test:Class','iri',1,?3,0,0)").unwrap();
+                for i in 0..size {
+                    stmt.execute(rusqlite::params![format!("test:item:{i:08}"), format!("test:p{}", i % 17), tx]).unwrap();
+                }
+            }
+            conn.execute_batch("COMMIT").unwrap();
+            let mut samples = [Vec::new(), Vec::new()];
+            for round in 0..3 {
+                for indexed in if round % 2 == 0 { [false, true] } else { [true, false] } {
+                    if indexed { conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_predicate_tx_positive ON triples(predicate,tx) WHERE tx > 0").unwrap(); }
+                    else { conn.execute_batch("DROP INDEX IF EXISTS idx_predicate_tx_positive").unwrap(); }
+                    let facts = (0..100).map(|i| Triple::new(
+                        format!("test:normal:{size}:{round}:{indexed}:{i}"),
+                        format!("test:p{}", i % 17), Object::Integer(i),
+                    )).collect::<Vec<_>>();
+                    let start = std::time::Instant::now();
+                    crate::owl::assert_raw_triples(&mut conn, &facts, "synthetic").unwrap();
+                    let elapsed = start.elapsed().as_micros();
+                    samples[indexed as usize].push(elapsed);
+                    eprintln!("normal_write seed_rows={size} round={round} indexed={indexed} micros={elapsed}");
+                }
+            }
+            samples[0].sort(); samples[1].sort();
+            eprintln!("normal_write_summary seed_rows={size} without_median_us={} with_median_us={}", samples[0][1], samples[1][1]);
+        }
     }
 
     #[test]

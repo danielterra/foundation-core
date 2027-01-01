@@ -102,6 +102,10 @@ CREATE INDEX IF NOT EXISTS idx_spo ON triples(subject, predicate, object, object
 -- Index 2: POS (Predicate-Object-Subject) - Find all subjects with a specific predicate-object
 CREATE INDEX IF NOT EXISTS idx_pos ON triples(predicate, object, object_value, subject, tx, origin_id);
 
+-- Global dependency changes after nonnegative snapshots, including retractions.
+-- Keep this partial so historical subject lookups retain their own indexes.
+CREATE INDEX IF NOT EXISTS idx_predicate_tx_positive ON triples(predicate, tx) WHERE tx > 0;
+
 -- Index 3: OSP (Object-Subject-Predicate) - Find subjects by object (reverse lookup for IRIs)
 CREATE INDEX IF NOT EXISTS idx_osp ON triples(object, subject, predicate, tx, origin_id) WHERE object_type = 'iri';
 

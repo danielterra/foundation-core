@@ -158,8 +158,10 @@ pub async fn write_computed_property_if_snapshot_current(
                 }
                 for (dependency_subject, dependency_predicate) in &dependencies {
                     let changed: bool = if dependency_subject.is_empty() {
+                        // A valid snapshot is nonnegative, so later tx values are positive.
+                        // The partial index does not alter historical subject-query plans.
                         conn.query_row(
-                            "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                            "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_predicate_tx_positive WHERE predicate=?1 AND tx>?2 AND tx>0 LIMIT 1)",
                             params![dependency_predicate, source_snapshot_tx],
                             |row| row.get(0),
                         )
@@ -360,7 +362,7 @@ pub fn dependencies_changed_since(
             )
         } else {
             conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)",
+                "SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_predicate_tx_positive WHERE predicate=?1 AND tx>?2 AND tx>0 LIMIT 1)",
                 params![predicate, source_snapshot_tx],
                 |row| row.get(0),
             )
@@ -394,7 +396,7 @@ mod tests {
         0
     }
 
-    async fn run_global_guard_fixture(history: usize) -> (usize, u64, std::time::Duration) {
+    async fn run_global_guard_fixture(history: usize, suffix: usize) -> (usize, u64, std::time::Duration) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("guard.db");
         let conn = initialize_db(&path).unwrap();
@@ -419,8 +421,17 @@ mod tests {
             Ok(String::new())
         }).await.unwrap();
         let snapshot = executor.current_snapshot_tx().await.unwrap();
-        executor.write(|conn| {
+        executor.write(move |conn| {
             crate::owl::assert_raw_triples(conn, &[Triple::new("test:other", "test:unrelated", Object::Integer(1))], "fixture")?;
+            if suffix > 0 {
+                conn.execute_batch("BEGIN; INSERT INTO transactions(origin,created_at) VALUES ('fixture-suffix',0)").map_err(|e| e.to_string())?;
+                let tx = conn.last_insert_rowid();
+                {
+                    let mut insert = conn.prepare("INSERT INTO triples(subject,predicate,object,object_type,origin_id,tx,created_at,retracted) VALUES (?1,'test:unrelated','test:Value','iri',1,?2,0,0)").map_err(|e| e.to_string())?;
+                    for i in 0..suffix { insert.execute(params![format!("test:suffix:{i}"), tx]).map_err(|e| e.to_string())?; }
+                }
+                conn.execute_batch("COMMIT").map_err(|e| e.to_string())?;
+            }
             GUARD_STEPS.store(0, std::sync::atomic::Ordering::Relaxed);
             GUARD_NS.store(0, std::sync::atomic::Ordering::Relaxed);
             unsafe { rusqlite::ffi::sqlite3_trace_v2(conn.handle(), rusqlite::ffi::SQLITE_TRACE_PROFILE, Some(profile_guard), std::ptr::null_mut()); }
@@ -444,18 +455,22 @@ mod tests {
 
     #[tokio::test]
     async fn global_guard_work_does_not_scale_with_old_type_history() {
-        let small = run_global_guard_fixture(1_000).await;
-        let large = run_global_guard_fixture(10_000).await;
+        let small = run_global_guard_fixture(1_000, 0).await;
+        let large = run_global_guard_fixture(10_000, 0).await;
         eprintln!("guard on writer: 1k={} VM steps, {} ns; 10k={} VM steps, {} ns; call latency {:?} / {:?}", small.0, small.1, large.0, large.1, small.2, large.2);
         assert!(large.0 <= small.0 + 1_000, "old history increased writer work: {small:?} -> {large:?}");
+        let long_suffix = run_global_guard_fixture(10_000, 10_000).await;
+        eprintln!("guard with 10k unrelated subsequent facts: {} VM steps, {} ns, call {:?}", long_suffix.0, long_suffix.1, long_suffix.2);
+        assert!(long_suffix.0 <= large.0 + 1_000, "unrelated suffix increased writer work: {large:?} -> {long_suffix:?}");
     }
 
     #[test]
     fn global_guard_matches_original_for_old_and_recent_ranges() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
-        conn.execute_batch("CREATE TABLE triples(subject TEXT, predicate TEXT, tx INTEGER, retracted INTEGER); CREATE INDEX idx_tx ON triples(tx); CREATE INDEX idx_pos ON triples(predicate,subject,tx);").unwrap();
+        conn.execute_batch("CREATE TABLE triples(subject TEXT, predicate TEXT, tx INTEGER, retracted INTEGER); CREATE INDEX idx_tx ON triples(tx); CREATE INDEX idx_pos ON triples(predicate,subject,tx); CREATE INDEX idx_predicate_tx_positive ON triples(predicate,tx) WHERE tx > 0;").unwrap();
         // Insertions, a retraction and reclassification occupy distinct revisions.
         conn.execute_batch("INSERT INTO triples VALUES
+            ('legacy-negative','rdf:type',-1,0), ('legacy-zero','rdf:type',0,0),
             ('member','rdf:type',1,0), ('member','test:status',2,0),
             ('member','rdf:type',3,1), ('member','rdf:type',4,0),
             ('other','test:noise',5,0), ('other','test:status',6,0);").unwrap();
@@ -486,9 +501,13 @@ mod tests {
         };
         let baseline = measure("SELECT EXISTS(SELECT 1 FROM triples WHERE predicate=?1 AND tx>?2 LIMIT 1)");
         let candidate = measure("SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_tx WHERE predicate=?1 AND tx>?2 LIMIT 1)");
+        conn.execute_batch("CREATE INDEX idx_predicate_tx_positive ON triples(predicate,tx) WHERE tx > 0").unwrap();
+        let bounded = measure("SELECT EXISTS(SELECT 1 FROM triples INDEXED BY idx_predicate_tx_positive WHERE predicate=?1 AND tx>?2 AND tx>0 LIMIT 1)");
         assert_eq!(baseline.0, candidate.0);
+        assert_eq!(baseline.0, bounded.0);
         assert!(!candidate.0);
-        eprintln!("old snapshot, 10k unrelated subsequent facts: baseline={} candidate={} VM steps", baseline.1, candidate.1);
+        assert!(bounded.1 <= baseline.1 + 10, "bounded index regressed old snapshot: {baseline:?} -> {bounded:?}");
+        eprintln!("old snapshot, 10k unrelated subsequent facts: baseline={} tx={} composite={} VM steps", baseline.1, candidate.1, bounded.1);
     }
 
     #[tokio::test]
@@ -512,6 +531,34 @@ mod tests {
             "test:formula".into(), "test:aggregation".into(),
         ).await.unwrap_err();
         assert!(error.starts_with("calculated-property snapshot conflict"), "{error}");
+        let values = executor.read(|conn| query::get_by_entity_predicate(conn, "test:owner", "test:computed").map(|r| r.triples).map_err(|e| e.to_string())).await.unwrap();
+        assert!(values.is_empty());
+    }
+
+    #[tokio::test]
+    async fn global_guard_rejects_retraction_and_reclassification() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("type-events.db");
+        let conn = initialize_db(&path).unwrap();
+        let executor = DbExecutor::new_with_notify(conn, path, None);
+        executor.write(|conn| {
+            crate::owl::assert_raw_triples(conn, &[
+                Triple::new("test:computed", "test:aggregation", Object::Literal { value: "count".into(), datatype: Some("xsd:string".into()), language: None }),
+                Triple::new("test:member", "rdf:type", Object::Iri("test:First".into())),
+            ], "fixture")?;
+            Ok(String::new())
+        }).await.unwrap();
+        for retraction in [true, false] {
+            let snapshot = executor.current_snapshot_tx().await.unwrap();
+            executor.write(move |conn| {
+                let fact = Triple::new("test:member", "rdf:type", Object::Iri(if retraction { "test:First" } else { "test:Second" }.into()));
+                if retraction { crate::eavto::store::retract_triples(conn, &[fact], "fixture").map_err(|e| e.to_string())?; }
+                else { crate::owl::assert_raw_triples(conn, &[fact], "fixture")?; }
+                Ok(String::new())
+            }).await.unwrap();
+            let result = write_computed_property_if_snapshot_current(&executor, "test:owner".into(), "test:computed".into(), "0".into(), "xsd:integer".into(), snapshot, vec![(String::new(), "rdf:type".into())], vec![], ComputedPropertyKind::Aggregation, "test:formula".into(), "test:aggregation".into()).await;
+            assert!(result.unwrap_err().starts_with("calculated-property snapshot conflict"));
+        }
         let values = executor.read(|conn| query::get_by_entity_predicate(conn, "test:owner", "test:computed").map(|r| r.triples).map_err(|e| e.to_string())).await.unwrap();
         assert!(values.is_empty());
     }

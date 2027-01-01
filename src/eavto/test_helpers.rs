@@ -130,6 +130,7 @@ pub fn setup_test_db() -> Connection {
         CREATE INDEX IF NOT EXISTS idx_triples_predicate ON triples(predicate);
         CREATE INDEX IF NOT EXISTS idx_triples_object ON triples(object);
         CREATE INDEX IF NOT EXISTS idx_triples_tx ON triples(tx);
+        CREATE INDEX IF NOT EXISTS idx_predicate_tx_positive ON triples(predicate, tx) WHERE tx > 0;
         CREATE INDEX IF NOT EXISTS idx_triples_retracted ON triples(retracted);
         CREATE INDEX IF NOT EXISTS idx_spr ON triples(subject, predicate, retracted, tx);
         CREATE INDEX IF NOT EXISTS idx_backlinks_active ON triples(object, subject, predicate, tx)

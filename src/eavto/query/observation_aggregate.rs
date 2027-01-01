@@ -659,6 +659,39 @@ mod tests {
         conn.execute_batch("ROLLBACK").unwrap();
     }
     #[test]
+    fn snapshot_aggregation_work_stays_bounded_with_guard_index() {
+        use rusqlite::StatementStatus;
+        let mut conn = fixture();
+        let mut facts = Vec::new();
+        for i in 0..200 {
+            let subject = format!("t:guard-plan-{i:04}");
+            facts.push(Triple::new(&subject, "t:target", Object::Iri("t:person".into())));
+            facts.push(Triple::new(&subject, "t:source", literal("profile")));
+            facts.push(Triple::new(&subject, "t:value", literal("same")));
+            facts.push(Triple::new(&subject, "t:time", Object::Integer(i)));
+        }
+        store::assert_triples(&mut conn, &facts, "fixture").unwrap();
+        let snapshot = super::super::current_snapshot_tx(&conn).unwrap();
+        conn.execute_batch("DROP INDEX IF EXISTS idx_predicate_tx_positive").unwrap();
+        let measure = |conn: &Connection| {
+            let mut stmt = conn.prepare(SQL).unwrap();
+            let count = {
+                let mut rows = stmt.query(params!["t:target", "t:person", "t:source", "profile", "t:value", "t:time", "t:other", "t:third", snapshot, Option::<&str>::None, Option::<&str>::None]).unwrap();
+                let mut count = 0;
+                while rows.next().unwrap().is_some() { count += 1; }
+                count
+            };
+            (count, stmt.get_status(StatementStatus::VmStep))
+        };
+        let before = measure(&conn);
+        conn.execute_batch("CREATE INDEX idx_predicate_tx_positive ON triples(predicate,tx) WHERE tx > 0").unwrap();
+        let after = measure(&conn);
+        eprintln!("observation aggregation without/with guard index: {before:?} / {after:?}");
+        assert_eq!(before.0, after.0);
+        assert!(after.1 <= before.1 * 2, "guard index increased unrelated aggregation work: {before:?} -> {after:?}");
+    }
+
+    #[test]
     fn aggregation_uses_relation_index_at_scale() {
         let mut conn = fixture();
         let mut triples = Vec::new();
